@@ -105,7 +105,7 @@ export function PlaybackSettings() {
       areas={PLAYBACK_AREAS}
       routeBase={PLAYBACK_SETTINGS}
       section={PLAYBACK_PATH}
-      titleAction={<SettingsToggle open page={PLAYBACK_PATH} settings={PLAYBACK_SETTINGS} title="Playback settings" />}
+      titleAction={<SettingsToggle open page={PLAYBACK_PATH} settings={PLAYBACK_SETTINGS} title="Playback Settings" />}
     />
   )
 }
@@ -116,7 +116,7 @@ export function JobsSettings() {
       title="Jobs"
       areas={JOBS_AREAS}
       section={JOBS_PATH}
-      titleAction={<SettingsToggle open page={JOBS_PATH} settings={JOBS_SETTINGS} title="Jobs settings" />}
+      titleAction={<SettingsToggle open page={JOBS_PATH} settings={JOBS_SETTINGS} title="Jobs Settings" />}
     />
   )
 }
@@ -383,17 +383,17 @@ function SettingsPage({ title, areas, library = false, keepTabs = false, routeBa
           </SettingsSection>
         )}
         {open.id === 'signin' && (
-          <SettingsSection title="Sign-in providers" about="People can sign in with an account at a provider of your own, such as Pocket ID, Authelia or Authentik. The buttons show on the sign-in page in this order. People link their account in Sign-in & security while they are signed in.">
+          <SettingsSection title="Sign-in Providers" about="People can sign in with an account at a provider of your own, such as Pocket ID, Authelia or Authentik. The buttons show on the sign-in page in this order. People link their account in Sign-in & Security while they are signed in.">
             <SignInProviders publicUrlSet={publicUrlSet} />
           </SettingsSection>
         )}
         {open.id === 'playback' && open.rows.some(isTracks) && (
-          <SettingsSection title="Audio and subtitles" about="Choose server defaults for audio and subtitle track selection.">
+          <SettingsSection title="Audio and Subtitles" about="Choose server defaults for audio and subtitle track selection.">
             {rowsPanel(open.rows.filter(isTracks))}
           </SettingsSection>
         )}
         {open.id === 'playback' && open.rows.some(isResume) && (
-          <SettingsSection title="Resume and watched" about="Choose when playback can be resumed and when a title is marked watched.">
+          <SettingsSection title="Resume and Watched" about="Choose when playback can be resumed and when a title is marked watched.">
             {rowsPanel(open.rows.filter(isResume))}
           </SettingsSection>
         )}
@@ -408,12 +408,12 @@ function SettingsPage({ title, areas, library = false, keepTabs = false, routeBa
           </SettingsSection>
         )}
         {open.id === 'segments' && (
-          <SettingsSection title="Series with their own rule" about="Scheduled detection reads these series always or never, whatever their library says.">
+          <SettingsSection title="Series With Their Own Rule" about="Scheduled detection reads these series always or never, whatever their library says.">
             <SegmentSeriesRules />
           </SettingsSection>
         )}
         {open.id === 'segments' && open.rows.some(isCommunity) && (
-          <SettingsSection title="Community sources" about="Intro and credits times that other people marked. kownip uses a source only while it is on. TheIntroDB and AniSkip get the title ids of the episodes in scope, and TheIntroDB also gets each file's length, so these services know which titles you have. IntroDB is one file that kownip downloads each day; it sends nothing.">
+          <SettingsSection title="Community Sources" about="Intro and credits times that other people marked. kownip uses a source only while it is on. TheIntroDB and AniSkip get the title ids of the episodes in scope, and TheIntroDB also gets each file's length, so these services know which titles you have. IntroDB is one file that kownip downloads each day; it sends nothing.">
             <div className="set-stack">
               {rowsPanel(open.rows.filter(isCommunity))}
               <Attributions />
@@ -421,17 +421,17 @@ function SettingsPage({ title, areas, library = false, keepTabs = false, routeBa
           </SettingsSection>
         )}
         {keyRows.length > 0 && (
-          <SettingsSection title="API keys" about="Only the keys the chosen metadata server uses are listed. kownip may come with a shared TMDB key; bring your own to avoid sharing its rate limit. TVDB needs a key of your own. A key is stored on the server and is never shown again.">
+          <SettingsSection title="API Keys" about="Only the keys the chosen metadata server uses are listed. kownip may come with a shared TMDB key; bring your own to avoid sharing its rate limit. TVDB needs a key of your own. A key is stored on the server and is never shown again.">
             {rowsPanel(keyRows)}
           </SettingsSection>
         )}
         {open.id === 'metadata' && open.rows.some((r) => !isProvider(r) && !isApiKey(r) && !isSearch(r) && !isStills(r)) && (
-          <SettingsSection title="Language and region" about="The language and country titles are looked up in, and how kownip talks to the metadata servers.">
+          <SettingsSection title="Language and Region" about="The language and country titles are looked up in, and how kownip talks to the metadata servers.">
             {rowsPanel(open.rows.filter((r) => !isProvider(r) && !isApiKey(r) && !isSearch(r) && !isStills(r)))}
           </SettingsSection>
         )}
         {open.id === 'metadata' && open.rows.some(isStills) && (
-          <SettingsSection title="Episode stills" about="Full-size episode stills are shown in episode details; the small ones are always kept. A full-size still that is over a limit is deleted and downloaded again when someone opens it.">
+          <SettingsSection title="Episode Stills" about="Full-size episode stills are shown in episode details; the small ones are always kept. A full-size still that is over a limit is deleted and downloaded again when someone opens it.">
             <div className="set-stack">
               <StillsUsage />
               {rowsPanel(open.rows.filter(isStills))}
@@ -444,12 +444,12 @@ function SettingsPage({ title, areas, library = false, keepTabs = false, routeBa
           </SettingsSection>
         )}
         {open.id === 'network' && open.rows.some(isPublicUrl) && (
-          <SettingsSection title="Public address" about="The address people type to open kownip. Passkeys, sign-in providers and signing in to other apps need it. If it starts with https, the kownip apps use it away from home.">
+          <SettingsSection title="Public Address" about="The address people type to open kownip. Passkeys, sign-in providers and signing in to other apps need it. If it starts with https, the kownip apps use it away from home.">
             {rowsPanel(open.rows.filter(isPublicUrl))}
           </SettingsSection>
         )}
         {open.id === 'network' && open.rows.some(isDiscovery) && (
-          <SettingsSection title="Local network" about="kownip apps on the same network can find this server, so nobody has to type its address. They see its name; people still sign in.">
+          <SettingsSection title="Local Network" about="kownip apps on the same network can find this server, so nobody has to type its address. They see its name; people still sign in.">
             {rowsPanel(open.rows.filter(isDiscovery))}
           </SettingsSection>
         )}
@@ -481,7 +481,7 @@ function SettingsPage({ title, areas, library = false, keepTabs = false, routeBa
           </SettingsSection>
         )}
         {open.id === 'general' && open.rows.some(isStartup) && (
-          <SettingsSection title="Sign-in and setup" about="Startup settings for the first-run setup and secure sign-in cookies.">
+          <SettingsSection title="Sign-in and Setup" about="Startup settings for the first-run setup and secure sign-in cookies.">
             {rowsPanel(open.rows.filter(isStartup))}
           </SettingsSection>
         )}
@@ -520,7 +520,7 @@ function SettingsPage({ title, areas, library = false, keepTabs = false, routeBa
       </PageHeader>
 
       {loading ? (
-        <Panel aria-label="Loading settings" className="set-loading">
+        <Panel aria-label="Loading Settings" className="set-loading">
           <div className="set-skeleton" />
           <div className="set-skeleton" />
           <div className="set-skeleton" />

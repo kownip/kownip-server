@@ -425,18 +425,18 @@ pub fn start(
     layouts: bool,
     background: &Background,
 ) {
-    schedules.register(PRUNE.job, "Job history prune", &plans.prune.get(), true);
+    schedules.register(PRUNE.job, "Job History Prune", &plans.prune.get(), true);
     schedules.set_setting(PRUNE.job, "KOWNIP_JOBS_PRUNE_SCHEDULE");
     schedules.register(
         SWEEP.job,
-        "Stored title data sweep",
+        "Stored Title Data Sweep",
         &plans.sweep.get(),
         true,
     );
     schedules.set_setting(SWEEP.job, "KOWNIP_METADATA_SWEEP_SCHEDULE");
     schedules.register(
         PURGE.job,
-        "Stored log purge",
+        "Stored Log Purge",
         &moss_platform::schedule::Schedule::Every(Duration(HOUR.0)),
         true,
     );
@@ -448,7 +448,7 @@ pub fn start(
     if layouts {
         schedules.register(
             LAYOUTS.job,
-            "Usenet post list cleanup",
+            "Usenet Post List Cleanup",
             &moss_platform::schedule::Schedule::Every(Duration(DAY.0)),
             true,
         );
@@ -465,7 +465,7 @@ pub fn start(
     if snapshots {
         schedules.register(
             SNAPSHOT.job,
-            "Database snapshot",
+            "Database Snapshot",
             &plans.snapshot.get(),
             true,
         );

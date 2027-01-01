@@ -42,9 +42,9 @@ export default async function titleTruth({ page, open, app, expect, step, eviden
 
   // On a phone the title is a sheet over Home, which has a Play of its own.
   const title = phone ? page.getByRole('dialog').last() : page
-  const row = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Continue watching' }) })
+  const row = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Continue Watching' }) })
   const inRow = async () => (await viewer.get('/api/v1/continue-watching')).items.map((i) => i.title)
-  const home = async () => { await page.goto(app('/')); await page.reload(); await expect(page.getByRole('heading', { name: 'Just added' })).toBeVisible({ timeout: 30_000 }) }
+  const home = async () => { await page.goto(app('/')); await page.reload(); await expect(page.getByRole('heading', { name: 'Just Added' })).toBeVisible({ timeout: 30_000 }) }
   const at = async (id) => { await page.goto(app(`/title/${id}`)); await page.reload() }
 
   // --- a film whose file is gone ---
@@ -96,7 +96,7 @@ export default async function titleTruth({ page, open, app, expect, step, eviden
   expect(await inRow()).not.toContain(AGAIN)
   await at(again.id)
   await expect(mark).toBeVisible()
-  await expect(title.getByRole('button', { name: 'Play from beginning' }).first()).toBeVisible()
+  await expect(title.getByRole('button', { name: 'Play From Beginning' }).first()).toBeVisible()
   await evidence(page, 'tt-replay.title')
   await home()
   await expect(row.getByText(AGAIN)).toHaveCount(0)
@@ -125,9 +125,9 @@ export default async function titleTruth({ page, open, app, expect, step, eviden
   try {
     const other = await open('viewer', { phone })
     await other.goto(app('/'))
-    await expect(other.getByRole('heading', { name: 'Just added' })).toBeVisible({ timeout: 30_000 })
+    await expect(other.getByRole('heading', { name: 'Just Added' })).toBeVisible({ timeout: 30_000 })
     await other.goto(app(`/title/${show.id}`))
-    await expect(other.getByRole('heading', { name: 'Title not found' })).toBeVisible()
+    await expect(other.getByRole('heading', { name: 'Title Not Found' })).toBeVisible()
     await expect(other.getByText('your account cannot open its library')).toBeVisible()
     await expect(other.locator('main')).toHaveCount(1)
     await evidence(other, 'tt-refused')
@@ -164,7 +164,7 @@ export default async function titleTruth({ page, open, app, expect, step, eviden
     await card.getByRole('button', { name: 'Show Season 7' }).click()
     await expect(card.getByRole('button', { name: 'Hide Season 7' })).toBeVisible()
     await card.getByRole('button', { name: 'Show Season 1' }).click()
-    await expect(card.getByText('In your library', { exact: true })).toBeVisible()
+    await expect(card.getByText('In Your Library', { exact: true })).toBeVisible()
     await card.getByRole('button', { name: 'Hide Season 7' }).scrollIntoViewIfNeeded()
     await evidence(seeker, 'tt-unheld')
     saveJson('tt-unheld', asked)

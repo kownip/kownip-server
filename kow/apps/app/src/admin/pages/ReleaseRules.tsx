@@ -33,11 +33,11 @@ export function ReleaseRules({ view }: { view: RuleView }) {
       <PageHeader
         title={title}
         {...pageLead(`requests.${view}`)}
-        actions={<SettingsToggle open={false} page={REQUESTS_PATH} settings={REQUESTS_SETTINGS} title="Requests settings" />}
+        actions={<SettingsToggle open={false} page={REQUESTS_PATH} settings={REQUESTS_SETTINGS} title="Requests Settings" />}
         phoneActions={<SectionGear page={REQUESTS_PATH} />}
       />
       <SectionNav page={REQUESTS_PATH} />
-      {!bar && <LineTabs label="Release rules" prefix="rules" tabs={TABS} value={view} onChange={(id) => navigate(rulePath(id as RuleView), { replace: true })} />}
+      {!bar && <LineTabs label="Release Rules" prefix="rules" tabs={TABS} value={view} onChange={(id) => navigate(rulePath(id as RuleView), { replace: true })} />}
       <div key={view} role="tabpanel" id={ids.panel} aria-labelledby={bar ? undefined : ids.tab} aria-label={bar ? title : undefined} className="acq-view">
         <Panel />
       </div>

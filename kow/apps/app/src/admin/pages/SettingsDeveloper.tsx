@@ -23,10 +23,10 @@ function ApiRows() {
     toast(ok ? 'Link copied' : "Can't copy on this page.")
   }
   return (
-    <Row name="OpenAPI specification" desc="Download the spec to generate a client or import it into another tool." meta="GET /openapi.yaml · /openapi.json">
+    <Row name="OpenAPI Specification" desc="Download the spec to generate a client or import it into another tool." meta="GET /openapi.yaml · /openapi.json">
       <a className="btn" href={links.yaml} download><DownloadIcon /> YAML</a>
       <a className="btn" href={links.json} download><DownloadIcon /> JSON</a>
-      <button type="button" className="btn text" onClick={() => void copy()}>Copy link</button>
+      <button type="button" className="btn text" onClick={() => void copy()}>Copy Link</button>
     </Row>
   )
 }
@@ -43,11 +43,11 @@ function DiagnosticsRows() {
   const options = setting?.options ?? ['debug', 'info', 'warn', 'error']
   const value = String(setting?.value ?? setting?.default ?? 'info')
   return (
-    <Row name="Log level" desc="How much kownip writes to its log. Debug is detailed and noisy; go back to Info when you are done.">
+    <Row name="Log Level" desc="How much kownip writes to its log. Debug is detailed and noisy; go back to Info when you are done.">
       {setting && !setting.writable && <span className="dev-needs">kownip does not allow changing this here.</span>}
       {error && <span className="dev-error" role="alert">{error}</span>}
       <Segmented
-        label="Log level"
+        label="Log Level"
         options={options.map(cap)}
         value={cap(value)}
         disabled={!setting?.writable || patch.isPending}
@@ -79,7 +79,7 @@ function DebugRows() {
   return (
     <>
       <Row
-        name="Debug logging"
+        name="Debug Logging"
         desc="Stores debug lines for a limited time, to find a problem. It stops by itself when the time is up."
         meta={until ? `On until ${clock(until)}` : 'Off'}
       >
@@ -88,14 +88,14 @@ function DebugRows() {
           <button type="button" className="btn" disabled={patch.isPending} onClick={() => change(null)}>Stop</button>
         ) : (
           <>
-            <button type="button" className="btn" disabled={patch.isPending} onClick={() => change('1h')}>For 1 hour</button>
-            <button type="button" className="btn" disabled={patch.isPending} onClick={() => change('24h')}>For 24 hours</button>
+            <button type="button" className="btn" disabled={patch.isPending} onClick={() => change('1h')}>For 1 Hour</button>
+            <button type="button" className="btn" disabled={patch.isPending} onClick={() => change('24h')}>For 24 Hours</button>
           </>
         )}
       </Row>
-      <Row name="Server log" desc="Read the log, find a request by its id, and download the log files.">
+      <Row name="Server Log" desc="Read the log, find a request by its id, and download the log files.">
         <Link className="btn" to="/logs">Open Logs</Link>
-        <Link className="btn" to="/settings?area=logs">Log settings</Link>
+        <Link className="btn" to="/settings?area=logs">Log Settings</Link>
       </Row>
     </>
   )

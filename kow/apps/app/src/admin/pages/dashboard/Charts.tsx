@@ -24,13 +24,13 @@ const liveRange = (range: string | undefined): LiveRange => LIVE_RANGES.find((r)
 const rankRange = (range: string | undefined): RankRange => RANK_RANGES.find((r) => r === range) ?? '7d'
 
 const METHODS: ChartSeries[] = [
-  { id: 'direct', name: 'Not transcoded', color: CHART_COLOR.direct },
+  { id: 'direct', name: 'Not Transcoded', color: CHART_COLOR.direct },
   { id: 'transcode', name: 'Transcode', color: CHART_COLOR.transcode },
 ]
 /** The plays of the last 7 or 30 days: the insights split them in three, so the chart has a Direct stream series. */
 const PLAY_METHODS: ChartSeries[] = [
-  { id: 'direct', name: 'Direct play', color: CHART_COLOR.direct },
-  { id: 'direct-stream', name: 'Direct stream', color: CHART_COLOR.directStream },
+  { id: 'direct', name: 'Direct Play', color: CHART_COLOR.direct },
+  { id: 'direct-stream', name: 'Direct Stream', color: CHART_COLOR.directStream },
   { id: 'transcode', name: 'Transcode', color: CHART_COLOR.transcode },
 ]
 
@@ -56,7 +56,7 @@ function PlaybackLive({ range, picker }: { range: '1h' | '24h'; picker: ReactNod
   const peak = query.data ? peakOf(query.data, hour, now) : undefined
   return (
     <Widget
-      title="Playback activity" range={LIVE_TITLE[range]} keys={METHODS} to="/insights" picker={picker}
+      title="Playback Activity" range={LIVE_TITLE[range]} keys={METHODS} to="/insights" picker={picker}
       stats={peak === undefined ? undefined : `Peak ${plural(peak, 'stream', 'streams')} open`}
     >
       <QueryBody query={query} what="the playback activity">
@@ -84,7 +84,7 @@ function PlaybackDays({ range, picker }: { range: '7d' | '30d'; picker: ReactNod
   const query = useInsightsPlayback(useRangeFilters(range))
   return (
     <Widget
-      title="Playback activity" range={LIVE_TITLE[range]} keys={PLAY_METHODS} to="/insights" picker={picker}
+      title="Playback Activity" range={LIVE_TITLE[range]} keys={PLAY_METHODS} to="/insights" picker={picker}
       stats={query.data ? plural(query.data.summary.plays, 'play', 'plays') : undefined}
     >
       <QueryBody query={query} what="the playback activity">
@@ -112,7 +112,7 @@ function PlaybackDays({ range, picker }: { range: '7d' | '30d'; picker: ReactNod
     the insights), split into not transcoded and transcoded; the plays are split in three, with direct stream. */
 export function PlaybackWidget({ range: saved, onRange }: Omit<RangeProps, 'size'>) {
   const range = liveRange(saved)
-  const picker = <LivePicker what="Playback activity" value={range} onChange={onRange} />
+  const picker = <LivePicker what="Playback Activity" value={range} onChange={onRange} />
   return range === '1h' || range === '24h' ? <PlaybackLive range={range} picker={picker} /> : <PlaybackDays range={range} picker={picker} />
 }
 
@@ -133,7 +133,7 @@ function EgressLive({ range, picker }: { range: '1h' | '24h'; picker: ReactNode 
         {(history) => (
           <LineChart
             compact
-            label="Media send speed in megabits per second"
+            label="Media Send Speed in Megabits per Second"
             category={hour ? 'Minute' : '5 minutes'}
             series={EGRESS}
             points={slotsOf(history, hour ? 6 : 5, now).map((s) => ({ key: s.start.toISOString(), label: slotLabel(s, true), long: slotName(s), values: [megabits(meanBytesPerS(s))] }))}
@@ -157,9 +157,9 @@ function EgressDays({ range, picker }: { range: '7d' | '30d'; picker: ReactNode 
         {({ days }) => (
           <LineChart
             compact
-            label="Fastest media send speed per day in megabits per second"
+            label="Fastest Media Send Speed per Day in Megabits per Second"
             category="Day"
-            series={[{ id: 'egress', name: 'Peak speed', color: CHART_COLOR.total }]}
+            series={[{ id: 'egress', name: 'Peak Speed', color: CHART_COLOR.total }]}
             points={everyUtcDay(days).map(({ day, record }) => ({ key: day, label: utcDay.short(day), long: utcDay.long(day), values: record && [megabits(record.peak_bytes_per_s)] }))}
             format={formatMbps}
             empty={`The server sent no media in the ${LIVE_TITLE[range]}.`}
@@ -194,8 +194,8 @@ export function TopTitlesWidget({ size, range: saved, onRange }: RangeProps) {
   const to = `/insights?tab=titles&range=${range}`
   return (
     <Widget
-      title="Top titles" range={RANK_TITLE[range]} to={to}
-      picker={<RankPicker what="Top titles" value={range} onChange={onRange} />}
+      title="Top Titles" range={RANK_TITLE[range]} to={to}
+      picker={<RankPicker what="Top Titles" value={range} onChange={onRange} />}
     >
       <QueryBody query={query} what="the top titles">
         {(data) => {
@@ -220,8 +220,8 @@ export function TopPeopleWidget({ size, range: saved, onRange }: RangeProps) {
   const to = `/insights?tab=people&range=${range}`
   return (
     <Widget
-      title="Most active people" range={RANK_TITLE[range]} to={to}
-      picker={<RankPicker what="Most active people" value={range} onChange={onRange} />}
+      title="Most Active People" range={RANK_TITLE[range]} to={to}
+      picker={<RankPicker what="Most Active People" value={range} onChange={onRange} />}
     >
       <QueryBody query={query} what="the most active people">
         {({ users }) => (

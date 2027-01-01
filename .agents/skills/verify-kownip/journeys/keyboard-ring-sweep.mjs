@@ -88,8 +88,8 @@ export default async function sweep({ page, open, app, step, saveJson, expect })
   // A Watch Party room needs two clicks (Create room opens a form, the second Create room makes it), so discovery cannot find it.
   // A viewer is in one room at most: a second create answers 409, and the room the viewer is in is the one to sweep.
   await page.goto(app('/watch-party'))
-  await page.getByRole('button', { name: 'Create room' }).click()
-  await page.getByRole('button', { name: 'Create room' }).click()
+  await page.getByRole('button', { name: 'Create Room' }).click()
+  await page.getByRole('button', { name: 'Create Room' }).click()
   const room = await expect.poll(() => page.evaluate(() => fetch('/api/v1/watch-party/rooms/current').then((r) => (r.ok ? r.json() : null)))).not.toBeNull().then(() => page.evaluate(() => fetch('/api/v1/watch-party/rooms/current').then((r) => r.json())))
   discover(`#/watch-party/${room.code}`)
   for (const r of VIEWER) if (!ONLY || ONLY.includes(r)) await sweepRoute(page, r)

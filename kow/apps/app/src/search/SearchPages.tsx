@@ -189,7 +189,7 @@ export function SearchPage() {
       <label className="sr-group">
         <span className="sr-legend">Library</span>
         <select value={libraryId} onChange={(e) => patch({ library: e.target.value || undefined })}>
-          <option value="">All libraries</option>
+          <option value="">All Libraries</option>
           {libraries.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
         </select>
       </label>
@@ -208,7 +208,7 @@ export function SearchPage() {
         <form className="sr-form" role="search" onSubmit={submit}>
           <label className="sr-field"><SearchIcon /><input ref={field} type="search" enterKeyHint="search" aria-label="Search" maxLength={SEARCH_MAX} placeholder="Title, library or setting" value={draft} onChange={(e) => setDraft(e.target.value)} />
             {phone && draft && (
-              <button type="button" className="sr-clear" aria-label="Clear search" onPointerDown={(e) => e.preventDefault()}
+              <button type="button" className="sr-clear" aria-label="Clear Search" onPointerDown={(e) => e.preventDefault()}
                 onClick={() => { setDraft(''); patch({ q: undefined }); field.current?.focus() }}><CloseIcon /></button>
             )}
           </label>
@@ -216,24 +216,24 @@ export function SearchPage() {
           {!phone && <button type="button" className="btn" aria-expanded={advanced} aria-controls="sr-advanced" onClick={() => setAdvanced((v) => !v)}>Advanced</button>}
         </form>
         {phone ? (
-          <button type="button" className="icon-btn sr-gear" data-material="control" aria-label="Advanced search" aria-haspopup="dialog" onClick={() => setAdvanced(true)}>
+          <button type="button" className="icon-btn sr-gear" data-material="control" aria-label="Advanced Search" aria-haspopup="dialog" onClick={() => setAdvanced(true)}>
             <SlidersIcon />{filtered && <i className="sr-gear-dot" aria-hidden="true" />}
           </button>
         ) : (
           <div className="sr-views">
-            <ViewSwitch label="Show results as" views={['list', 'cards']} value={view} onChange={setView} />
+            <ViewSwitch label="Show Results As" views={['list', 'cards']} value={view} onChange={setView} />
           </div>
         )}
       </div>
-      {advanced && !phone && <Panel title="Advanced search">{filters}</Panel>}
-      {advanced && phone && <Drawer variant="bottom" title="Advanced search" onClose={() => setAdvanced(false)} className="sr-adv-sheet">{filters}</Drawer>}
+      {advanced && !phone && <Panel title="Advanced Search">{filters}</Panel>}
+      {advanced && phone && <Drawer variant="bottom" title="Advanced Search" onClose={() => setAdvanced(false)} className="sr-adv-sheet">{filters}</Drawer>}
       {!q && <p className="sr-hint">Type a title, library or setting. Open Advanced to narrow your search.</p>}
       {q && owned.isFetching && !owned.isFetchingNextPage && <p className="sr-hint" aria-live="polite">Searching for “{q}”…</p>}
       {q && owned.isError && <ErrorPanel error={owned.error} title="Couldn't search" onRetry={() => void owned.refetch()} />}
       {q && retried && <p className="sr-hint" role="status">No title matched “{q}” online. Showing results for “{retried}”.</p>}
       {q && owned.data && (
-        <Panel className="sr-wide" title="In your library">
-          {inLibrary.length === 0 ? <p className="sr-hint">No library has a match.</p> : titles(inLibrary, 'In your library')}
+        <Panel className="sr-wide" title="In Your Library">
+          {inLibrary.length === 0 ? <p className="sr-hint">No library has a match.</p> : titles(inLibrary, 'In Your Library')}
         </Panel>
       )}
       {/* Where the catalog could not be asked either, its error above says it once. */}
@@ -246,8 +246,8 @@ export function SearchPage() {
           {notInLibrary.length === 0 && !online?.isFetching && !online?.isError && (!online || online.data) && <p className="sr-hint">Nothing found.</p>}
         </Panel>
       )}
-      {places.length > 0 && <Panel className="sr-wide" title="Libraries and settings">{list(places)}</Panel>}
-      {owned.hasNextPage && <button type="button" className="btn" disabled={owned.isFetchingNextPage} onClick={() => void owned.fetchNextPage()}>{owned.isFetchingNextPage ? 'Loading…' : 'Show more'}</button>}
+      {places.length > 0 && <Panel className="sr-wide" title="Libraries and Settings">{list(places)}</Panel>}
+      {owned.hasNextPage && <button type="button" className="btn" disabled={owned.isFetchingNextPage} onClick={() => void owned.fetchNextPage()}>{owned.isFetchingNextPage ? 'Loading…' : 'Show More'}</button>}
       {card && <RequestCard key={`${card.kind}:${card.id}`} hit={card} libraryItem={!card.discovery} onClose={() => setCard(null)} />}
     </Frame>
   )

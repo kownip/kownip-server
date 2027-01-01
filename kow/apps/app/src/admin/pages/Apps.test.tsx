@@ -90,7 +90,7 @@ function renderApps() {
   )
 }
 
-const toolbar = () => screen.getByRole('toolbar', { name: 'App actions' })
+const toolbar = () => screen.getByRole('toolbar', { name: 'App Actions' })
 const table = () => screen.getByRole('table', { name: 'Apps' })
 /** The submit button is in the drawer's footer, outside the form it sends. */
 const submitOf = (form: HTMLElement) => document.querySelector<HTMLElement>(`button[type="submit"][form="${form.id}"]`)!
@@ -100,19 +100,19 @@ const sent = (key: string) => calls.filter((c) => c.key === key)
 async function openAdd() {
   renderApps()
   await screen.findByText('Wiki')
-  fireEvent.click(within(toolbar()).getByRole('button', { name: 'Add app' }))
-  return screen.findByRole('form', { name: 'Add app' })
+  fireEvent.click(within(toolbar()).getByRole('button', { name: 'Add App' }))
+  return screen.findByRole('form', { name: 'Add App' })
 }
 
 test('shows the refusal of a field beside the field it names', async () => {
   createRefusal = refuse(400, 'invalid_client_field', { field: 'redirect_uris' }, 'redirect_uris: http needs allow_http_redirects')
   const form = await openAdd()
   fireEvent.change(within(form).getByLabelText('Name'), { target: { value: 'Bad' } })
-  fireEvent.change(within(form).getByLabelText('Redirect addresses'), { target: { value: 'http://x.example.com/cb' } })
+  fireEvent.change(within(form).getByLabelText('Redirect Addresses'), { target: { value: 'http://x.example.com/cb' } })
   fireEvent.click(submitOf(form))
   const text = await within(form).findByText('redirect_uris: http needs allow_http_redirects')
-  expect(text.closest('.field')!.querySelector('textarea')).toBe(within(form).getByLabelText('Redirect addresses'))
-  expect(within(form).getByLabelText('Redirect addresses').getAttribute('aria-invalid')).toBe('true')
+  expect(text.closest('.field')!.querySelector('textarea')).toBe(within(form).getByLabelText('Redirect Addresses'))
+  expect(within(form).getByLabelText('Redirect Addresses').getAttribute('aria-invalid')).toBe('true')
 })
 
 async function openEdit(name = 'Wiki') {
@@ -125,7 +125,7 @@ async function openEdit(name = 'Wiki') {
 test('edits an app and sends every field in a PUT', async () => {
   const form = await openEdit()
   fireEvent.change(within(form).getByLabelText('Name'), { target: { value: 'Wiki 2' } })
-  fireEvent.click(within(form).getByRole('switch', { name: 'Skip the consent screen' }))
+  fireEvent.click(within(form).getByRole('switch', { name: 'Skip the Consent Screen' }))
   fireEvent.click(submitOf(form))
   await waitFor(() => expect(sent('PUT /api/v1/admin/oidc/clients/c-wiki')).toHaveLength(1))
   expect(sent('PUT /api/v1/admin/oidc/clients/c-wiki')[0]!.body).toEqual({
@@ -150,20 +150,20 @@ test('says plainly when an app has too many secrets', async () => {
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) =>
     String(url).endsWith('/secrets') && init?.method === 'POST' ? refuse(409, 'too_many_secrets') : original(url, init)))
   const section = await screen.findByRole('region', { name: 'Secrets' })
-  fireEvent.click(await within(section).findByRole('button', { name: 'Add a secret' }))
+  fireEvent.click(await within(section).findByRole('button', { name: 'Add a Secret' }))
   expect((await within(section).findByRole('alert')).textContent).toContain('most secrets it can have')
 })
 
 test('previews the claims of a person and shows the setup values', async () => {
   await openEdit()
-  const section = await screen.findByRole('region', { name: 'Claims preview' })
+  const section = await screen.findByRole('region', { name: 'Claims Preview' })
   const picker = await within(section).findByLabelText('Person')
   await within(section).findByRole('option', { name: /Linus/ })
   fireEvent.change(picker, { target: { value: 'u-linus' } })
   expect(await within(section).findByText('Allowed to sign in')).toBeTruthy()
   expect(within(section).getByText('linus@example.com')).toBeTruthy()
 
-  const setup = screen.getByRole('region', { name: 'Setup help' })
+  const setup = screen.getByRole('region', { name: 'Setup Help' })
   expect(await within(setup).findByText('https://kownip.example.com/.well-known/openid-configuration')).toBeTruthy()
   expect(within(setup).getByText('c-wiki')).toBeTruthy()
   expect(within(setup).getByRole('button', { name: 'Copy discovery url' })).toBeTruthy()

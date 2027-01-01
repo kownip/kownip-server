@@ -15,7 +15,7 @@ function NoTitleYet() {
   return (
     <div className="dk-stage-in" data-material="pending">
       <span className="dk-stage-icon" aria-hidden="true"><MovieIcon /></span>
-      <b>No title yet</b>
+      <b>No Title Yet</b>
       {watchParty.stoppedBy && <span className="dk-note" role="status">{watchParty.stoppedBy} stopped the video</span>}
       <span className="dk-note">{hint}</span>
     </div>
@@ -37,12 +37,12 @@ function Standin({ stopped }: { stopped: boolean }) {
     <div className="dk-stage-in">
       <Still srcs={title.info?.stills} className="dk-stage-still" />
       <div className="dk-stage-cap">
-        <span className="dk-label">{notice?.by ? `${notice.by} started` : 'Now playing'}</span>
+        <span className="dk-label">{notice?.by ? `${notice.by} started` : 'Now Playing'}</span>
         <b>{name}</b>
         {stopped && (
           <div className="dk-acts">
-            <button type="button" className="btn primary" onClick={() => play(item)}><PlayIcon />Watch here</button>
-            <button type="button" className="btn" data-material="control" onClick={() => play({ ...item, page: true })}><OpenPlayerIcon />Open player</button>
+            <button type="button" className="btn primary" onClick={() => play(item)}><PlayIcon />Watch Here</button>
+            <button type="button" className="btn" data-material="control" onClick={() => play({ ...item, page: true })}><OpenPlayerIcon />Open Player</button>
           </div>
         )}
       </div>

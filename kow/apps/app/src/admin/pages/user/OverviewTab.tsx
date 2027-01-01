@@ -43,15 +43,15 @@ function Recent({ user }: { user: UserTabProps['user'] }) {
   const filters = useMemo(() => filtersOf({ range: '30d' }, now, null, user.id), [now, user.id])
   const { query: history } = useInsightsHistory(filters, RECENT)
   return (
-    <Card title="Recently watched" actions={<Link className="btn" to={userPath(user.id, 'activity')}><Arrow>All activity</Arrow></Link>}>
+    <Card title="Recently Watched" actions={<Link className="btn" to={userPath(user.id, 'activity')}><Arrow>All Activity</Arrow></Link>}>
       {history.isPending ? (
-        <ListSkeleton label="Loading recently watched" />
+        <ListSkeleton label="Loading Recently Watched" />
       ) : history.isError ? (
         <ErrorPanel error={history.error} title="Could not load the play history" onRetry={() => void history.refetch()} />
       ) : history.data.items.length === 0 ? (
         <CardEmpty>Nothing watched in the last 30 days.</CardEmpty>
       ) : (
-        <Rows label="Recently watched">
+        <Rows label="Recently Watched">
           {history.data.items.slice(0, RECENT).map((s) => <Played key={s.session_id} session={s} />)}
         </Rows>
       )}
@@ -75,8 +75,8 @@ function Played({ session }: { session: InsightsHistoryItem }) {
 function WatchingNow({ sessions }: { sessions: StreamSession[] }) {
   const now = useNow()
   return (
-    <Card title="Watching now">
-      <Rows label="Watching now">
+    <Card title="Watching Now">
+      <Rows label="Watching Now">
         {sessions.map((s) => (
           <Item
             key={s.id}
@@ -96,9 +96,9 @@ function Access({ user, acquisition }: { user: UserTabProps['user']; acquisition
   const access = accessOf(user, libraries.data?.items ?? [])
   let libraryRow: ReactNode
   if (access.kind === 'admin') {
-    libraryRow = <Item icon={<LibrariesIcon />} name="All libraries" desc="Admins view every library and manage users." />
+    libraryRow = <Item icon={<LibrariesIcon />} name="All Libraries" desc="Admins view every library and manage users." />
   } else if (access.kind === 'none') {
-    libraryRow = <Item icon={<LibrariesIcon />} name="No libraries" desc="This user sees nothing until you allow a library." />
+    libraryRow = <Item icon={<LibrariesIcon />} name="No Libraries" desc="This user sees nothing until you allow a library." />
   } else if (libraries.isPending) {
     libraryRow = <li aria-hidden="true"><SkeletonBar className="user-sk-row" /></li>
   } else {
@@ -109,19 +109,19 @@ function Access({ user, acquisition }: { user: UserTabProps['user']; acquisition
   }
   const advanced = user.permissions.includes('request_advanced')
   return (
-    <Card title="Access" actions={<Link className="btn" to={userPath(user.id, 'access')}><Arrow>Access & limits</Arrow></Link>}>
-      <Rows label="What this user can see and do">
+    <Card title="Access" actions={<Link className="btn" to={userPath(user.id, 'access')}><Arrow>Access & Limits</Arrow></Link>}>
+      <Rows label="What This User Can See and Do">
         {libraryRow}
         {acquisition ? (
           <Item
             icon={<RequestsIcon />}
-            name="Can request media"
+            name="Can Request Media"
             desc={advanced ? 'Can also choose the quality profile and tags.' : 'Chooses the library and seasons only.'}
           />
         ) : (
-          <Item icon={<RequestsIcon />} name="Requests are off" desc="This server does not take requests." />
+          <Item icon={<RequestsIcon />} name="Requests Are Off" desc="This server does not take requests." />
         )}
-        <Item icon={<CrownIcon />} name={user.is_admin ? 'Admin' : 'Not an admin'} desc={user.is_admin ? 'Manages users and settings.' : 'Cannot manage users or settings.'} />
+        <Item icon={<CrownIcon />} name={user.is_admin ? 'Admin' : 'Not an Admin'} desc={user.is_admin ? 'Manages users and settings.' : 'Cannot manage users or settings.'} />
       </Rows>
     </Card>
   )
@@ -130,13 +130,13 @@ function Access({ user, acquisition }: { user: UserTabProps['user']; acquisition
 function Details({ user }: { user: UserTabProps['user'] }) {
   const facts: [string, ReactNode][] = [
     ['Username', <span key="u" className="ins-mono">@{user.username}</span>],
-    ['Email', user.email ? `${user.email} · ${user.email_verified ? 'Verified' : 'Not verified'}` : 'Not set'],
+    ['Email', user.email ? `${user.email} · ${user.email_verified ? 'Verified' : 'Not verified'}` : 'Not Set'],
     ['Created', momentText(user.created_at)],
-    ['Last change', momentText(user.updated_at)],
+    ['Last Change', momentText(user.updated_at)],
   ]
   return (
     <Card title="Details">
-      <Rows className="user-facts" label="Details of this account">
+      <Rows className="user-facts" label="Details of This Account">
         {facts.map(([term, value]) => <Item key={term} name={term} end={value} />)}
       </Rows>
     </Card>
@@ -163,12 +163,12 @@ export function OverviewTab({ user }: UserTabProps) {
     <div className="ins-tab user-overview">
       <Kpis>
         <Tile
-          label="Streams now"
+          label="Streams Now"
           value={figure(streams.isPending, streamsFailed, () => count(mine.length))}
           note={streamsFailed ? failedNote : cappedNote}
         />
         <Tile
-          label="Transcodes now"
+          label="Transcodes Now"
           value={figure(streams.isPending, streamsFailed, () => count(mine.filter((s) => s.play_method === 'transcode').length))}
           note={streamsFailed ? failedNote : cappedNote}
         />
@@ -182,7 +182,7 @@ export function OverviewTab({ user }: UserTabProps) {
           note={acquisition && open.data ? `${count(open.data.total)} open` : undefined}
         />
         <Tile
-          label="Watched, last 30 days"
+          label="Watched, Last 30 Days"
           value={figure(person.isPending, person.isError, () => formatDuration(person.data!.summary.watch_ms))}
           note={person.data ? plural(person.data.summary.plays, 'play', 'plays') : person.isError ? failedNote : undefined}
         />

@@ -68,7 +68,7 @@ export default async function searchPane({ page, app, expect, step, evidence, sa
 
   step('pane-chip: the Libraries filter shows library hits only')
   await field.fill('silver')
-  await pane.getByRole('group', { name: 'Filter results' }).getByRole('button', { name: 'Libraries' }).click()
+  await pane.getByRole('group', { name: 'Filter Results' }).getByRole('button', { name: 'Libraries' }).click()
   await expect(pane.getByRole('button', { name: /^Silver Screen/ })).toBeVisible()
   await expect(pane.locator('.hm-lab', { hasText: /^Titles/ })).toBeHidden() // the section label, not the Titles filter button
   await evidence(page, 'pane-chip')
@@ -84,7 +84,7 @@ export default async function searchPane({ page, app, expect, step, evidence, sa
   await page.evaluate(() => localStorage.removeItem('kow.tip.slash'))
   await page.goto(app('/'))
   await page.getByRole('toolbar', { name: 'Main' }).getByRole('button', { name: 'Search' }).click()
-  await expect(page.getByText('Search from anywhere')).toBeVisible()
+  await expect(page.getByText('Search From Anywhere')).toBeVisible()
   await evidence(page, 'pane-tip')
   expect(await page.evaluate(() => localStorage.getItem('kow.tip.slash'))).toBe('1')
 }

@@ -79,7 +79,7 @@ test('390 px: the tab bar goes to Library, More and Search; the Search tab puts 
   await expect(page).toHaveURL(/#\/search\?q=farm$/)
   await noSideways(page)
   await field.tap()
-  await page.getByRole('button', { name: 'Clear search' }).tap()
+  await page.getByRole('button', { name: 'Clear Search' }).tap()
   await expect(field).toHaveValue('')
   await expect(field).toBeFocused()
   await expect(page).toHaveURL(/#\/search$/)
@@ -109,8 +109,8 @@ test('390 px: Watch Party opens from More and goes back to it; a member is back 
   await expect(page).toHaveURL(/#\/watch-party$/)
   await expect(page.getByRole('heading', { name: 'Watch Party', level: 1 })).toBeVisible()
   await expect(tabs.getByRole('link', { name: 'More' })).toHaveAttribute('aria-current', 'page') // it has no tab of its own
-  await page.getByRole('button', { name: 'Join with code' }).tap()
-  expect(await fontPx(page.getByRole('textbox', { name: 'Join with a code' })), 'iOS zooms into a field under 16px').toBeGreaterThanOrEqual(16)
+  await page.getByRole('button', { name: 'Join With Code' }).tap()
+  expect(await fontPx(page.getByRole('textbox', { name: 'Join With a Code' })), 'iOS zooms into a field under 16px').toBeGreaterThanOrEqual(16)
   await expect(page.getByRole('button', { name: 'Resume', exact: true })).toHaveCount(0)
   await noSideways(page)
   await page.getByRole('banner').getByRole('button', { name: 'Back' }).tap()
@@ -141,7 +141,7 @@ test('390 px: Watch Party opens from More and goes back to it; a member is back 
   await settings.tap()
   await expect(page).toHaveURL(/#\/watch-party\/settings$/)
   await page.getByRole('button', { name: 'Leave Room' }).tap()
-  await expect(page.getByRole('alertdialog', { name: 'Leave or end the room?' }).getByRole('button', { name: 'End room' })).toBeVisible()
+  await expect(page.getByRole('alertdialog', { name: 'Leave or end the room?' }).getByRole('button', { name: 'End Room' })).toBeVisible()
 })
 
 test('390 px: the hero swipes to the next page, a row swipe is not a tap, and a poster tap opens its title', async ({ browser }) => {
@@ -318,7 +318,7 @@ test('800 px with a mouse: the admin rail is a bottom bar with Dashboard, Librar
 
 test('390 px: on admin pages with settings, the settings button is on the title row at the far right of the content', async ({ browser }) => {
   const page = await adminPhone(browser)
-  for (const [path, name] of [['/admin/download', 'Downloads settings'], ['/admin/requests', 'Requests settings'], ['/admin/library', 'Library settings'], ['/admin/requests/profiles', 'Requests settings']] as const) {
+  for (const [path, name] of [['/admin/download', 'Downloads Settings'], ['/admin/requests', 'Requests Settings'], ['/admin/library', 'Library Settings'], ['/admin/requests/profiles', 'Requests Settings']] as const) {
     await page.goto(appUrl(path))
     const gear = page.getByRole('button', { name, exact: true })
     await expect(gear).toBeVisible()
@@ -492,7 +492,7 @@ test('390 px: a title opens as a sheet over Home: no top bar or tab strip, X and
   await page.goto(appUrl('/'))
   await expect(page.locator('.hm-main > .hero')).toBeVisible()
   // A poster of a shelf. (A Continue watching card opens the episode's page over the title.)
-  const card = page.locator('.hm-shelf').filter({ hasNot: page.getByRole('heading', { name: 'Continue watching' }) }).locator('.hm-open').first()
+  const card = page.locator('.hm-shelf').filter({ hasNot: page.getByRole('heading', { name: 'Continue Watching' }) }).locator('.hm-open').first()
   await card.evaluate((el) => window.scrollTo(0, window.scrollY + el.getBoundingClientRect().top - 200))
   await page.waitForTimeout(300)
   const scrolled = await page.evaluate(() => window.scrollY)
@@ -612,7 +612,7 @@ test('390 px: the Requests sections fit the width; an in-progress row has its st
 
   const row = page.locator('.rq-row', { hasText: 'Past Lives' })
   const stage = (await row.locator('.rq-row-state').boundingBox())!
-  const search = (await row.getByRole('button', { name: /^Search now/ }).boundingBox())!
+  const search = (await row.getByRole('button', { name: /^Search Now/ }).boundingBox())!
   const name = (await row.locator('.rq-row-main').boundingBox())!
   expect(stage.y, 'the stage is under the name').toBeGreaterThanOrEqual(name.y + name.height - 1)
   expect(search.y, 'Search now is under the stage').toBeGreaterThanOrEqual(stage.y + stage.height - 1)
@@ -629,9 +629,9 @@ test('390 px: with nothing waiting and nothing in progress, Requests shows one "
   const page = await adminPhone(browser)
   await mockRequests(page, [fakeRequest('Harbor', { state: 'available' })])
   await page.goto(appUrl('/admin/requests'))
-  await expect(page.getByRole('region', { name: 'All caught up' })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'All Caught Up' })).toBeVisible()
   await expect(page.locator('.rq-quiet')).toHaveCount(0)
-  await expect(page.getByRole('region', { name: 'Recently added' })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Recently Added' })).toBeVisible()
   await noSideways(page)
   await page.context().close()
 })
@@ -664,15 +664,15 @@ test('390 px: the host taps a member for Make host and Remove from room; Room Se
   expect(made.ok()).toBeTruthy()
   const { code } = (await made.json()) as { code: string }
   await guest.page.goto(appUrl(`/watch-party/${code}`))
-  await guest.page.getByRole('button', { name: 'Join room' }).click()
+  await guest.page.getByRole('button', { name: 'Join Room' }).click()
   const { page } = host
   await page.goto(appUrl('/watch-party'))
   await expect(page.getByRole('heading', { name: 'Phone room', level: 1 })).toBeVisible()
   await expect(page.getByRole('list', { name: 'Members' }).locator('.wp-member')).toHaveCount(2)
   await page.getByRole('button', { name: new RegExp(`^${guest.user.username}.*Actions$`) }).tap()
   const menu = page.getByRole('menu', { name: new RegExp(`Actions for ${guest.user.username}`) })
-  await expect(menu.getByRole('menuitem', { name: 'Make host' })).toBeVisible()
-  await expect(menu.getByRole('menuitem', { name: 'Remove from room' })).toBeVisible()
+  await expect(menu.getByRole('menuitem', { name: 'Make Host' })).toBeVisible()
+  await expect(menu.getByRole('menuitem', { name: 'Remove From Room' })).toBeVisible()
   await page.screenshot({ path: '/tmp/kow-phone-shots/watch-party-member-menu-390.png' })
   await page.keyboard.press('Escape')
   await expect(menu).toHaveCount(0)
@@ -741,7 +741,7 @@ test('390 px: screenshots of the hero (wide, no clear art), a movie title sheet,
   if (movieId) {
     await page.goto(appUrl(`/title/${movieId}`))
     const sheet = page.locator('.td-sheet-page')
-    await expect(sheet.getByRole('group', { name: 'Title actions' })).toBeVisible()
+    await expect(sheet.getByRole('group', { name: 'Title Actions' })).toBeVisible()
     for (const act of await sheet.locator('.td-ph .la-act').all()) await expect(act.locator('.la-label')).toBeVisible()
     await page.waitForTimeout(800)
     await page.screenshot({ path: '/tmp/kow-phone-shots/title-movie-labelled-actions-390.png' })

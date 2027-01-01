@@ -42,7 +42,7 @@ export function AccountMenu({ navigate, onSettings, keyboardNavigation }: { navi
       returnOnFirstUp={keyboardNavigation}
       triggerClassName="account-btn"
       triggerMaterial="control"
-      triggerLabel="Account menu"
+      triggerLabel="Account Menu"
       header={
         <>
           <div className="who">

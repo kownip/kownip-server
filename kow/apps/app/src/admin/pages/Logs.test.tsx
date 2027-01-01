@@ -66,7 +66,7 @@ test('the Files tab lists the files and shows the end of one', async () => {
 test('the log has pages: their count, a page by its number, and the size of a page', async () => {
   renderAt('/logs')
   expect(await screen.findByText('60 rows')).toBeInTheDocument()
-  const pager = within(screen.getByRole('navigation', { name: 'Log pages' }))
+  const pager = within(screen.getByRole('navigation', { name: 'Log Pages' }))
   const asked = () => new URL(calls.filter((c) => c.startsWith('/api/v1/admin/logs?')).at(-1)!, 'http://moss').searchParams
   expect([asked().get('limit'), asked().get('offset')]).toEqual(['25', '0'])
   fireEvent.click(pager.getByRole('button', { name: 'Page 1 of 3' }))
@@ -75,15 +75,15 @@ test('the log has pages: their count, a page by its number, and the size of a pa
   fireEvent.keyDown(field, { key: 'Enter' })
   await waitFor(() => expect(asked().get('offset')).toBe('50'))
   // Another size starts again at the newest page.
-  fireEvent.click(screen.getByRole('button', { name: /per page/ }))
-  fireEvent.click(await screen.findByRole('menuitemradio', { name: '50 per page' }))
+  fireEvent.click(screen.getByRole('button', { name: /per Page/ }))
+  fireEvent.click(await screen.findByRole('menuitemradio', { name: '50 per Page' }))
   await waitFor(() => expect([asked().get('limit'), asked().get('offset')]).toEqual(['50', '0']))
   expect(await pager.findByRole('button', { name: 'Page 1 of 2' })).toBeInTheDocument()
 })
 
 test('the page of the log is in the address, and another filter starts at the newest page', async () => {
   renderAt('/logs?page=3')
-  const pager = within(await screen.findByRole('navigation', { name: 'Log pages' }))
+  const pager = within(await screen.findByRole('navigation', { name: 'Log Pages' }))
   expect(await pager.findByRole('button', { name: 'Page 3 of 3' })).toBeInTheDocument()
   const asked = () => new URL(calls.filter((c) => c.startsWith('/api/v1/admin/logs?')).at(-1)!, 'http://moss').searchParams
   expect(asked().get('offset')).toBe('50')

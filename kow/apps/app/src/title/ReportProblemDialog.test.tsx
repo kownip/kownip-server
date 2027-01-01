@@ -34,12 +34,12 @@ test('a viewer picks the problem, adds a note and sends it with the title', asyn
   open('episode', onClose)
   const send = screen.getByRole('button', { name: 'Send' })
   expect(send).toBeDisabled()
-  fireEvent.click(screen.getByRole('radio', { name: /The subtitles are wrong or missing/ }))
+  fireEvent.click(screen.getByRole('radio', { name: /The Subtitles Are Wrong or Missing/ }))
   fireEvent.change(screen.getByRole('textbox', { name: /Note/ }), { target: { value: 'English shows Spanish' } })
   fireEvent.click(send)
   await waitFor(() => expect(onClose).toHaveBeenCalled())
   const sent = JSON.parse(calls.find((c) => c.url.endsWith('/api/v1/issues'))?.body ?? '{}')
-  expect(sent).toMatchObject({ item_id: 'e7', note: 'English shows Spanish', client: { message: 'The subtitles are wrong or missing' } })
+  expect(sent).toMatchObject({ item_id: 'e7', note: 'English shows Spanish', client: { message: 'The Subtitles Are Wrong or Missing' } })
   expect(sent.request_id).toBeUndefined()
   expect(sent.client.details).toContain('problem: subtitles')
   expect(await screen.findByText('Sent to the admin.')).toBeInTheDocument()
@@ -48,7 +48,7 @@ test('a viewer picks the problem, adds a note and sends it with the title', asyn
 test('Something else needs a note', () => {
   server()
   open('movie')
-  fireEvent.click(screen.getByRole('radio', { name: /Something else/ }))
+  fireEvent.click(screen.getByRole('radio', { name: /Something Else/ }))
   expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled()
   fireEvent.change(screen.getByRole('textbox', { name: /Note/ }), { target: { value: 'The trailer plays instead' } })
   expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled()
@@ -58,16 +58,16 @@ test('a series offers the problems a series can have', () => {
   server()
   open('series')
   expect(screen.getAllByRole('radio').map((r) => r.closest('label')?.querySelector('.kow-choice-label')?.textContent)).toEqual([
-    'Episodes are missing',
-    'The title, poster or details are wrong',
-    'Something else',
+    'Episodes Are Missing',
+    'The Title, Poster or Details Are Wrong',
+    'Something Else',
   ])
 })
 
 test('What is sent opens and closes', () => {
   server()
   open('series')
-  const toggle = screen.getByRole('button', { name: 'What is sent' })
+  const toggle = screen.getByRole('button', { name: 'What Is Sent' })
   const list = screen.getByText('The title and its files').closest('.kow-collapse')
   expect(toggle).toHaveAttribute('aria-expanded', 'false')
   expect(list).toHaveAttribute('inert')
@@ -83,7 +83,7 @@ test('Cancel closes an untouched report at once, and asks once a note is typed',
   fireEvent.change(screen.getByRole('textbox', { name: /Note/ }), { target: { value: 'The sound is late' } })
   fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
   expect(onClose).not.toHaveBeenCalled()
-  fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Keep Editing' }))
   expect(screen.getByRole('textbox', { name: /Note/ })).toHaveValue('The sound is late')
   fireEvent.change(screen.getByRole('textbox', { name: /Note/ }), { target: { value: '' } })
   fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))

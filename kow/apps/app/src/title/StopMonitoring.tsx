@@ -5,7 +5,7 @@ import { Checkbox } from '@kow/shared'
 export function StopMonitoring({ checked, onChange }: { checked: boolean; onChange: (on: boolean) => void }) {
   return (
     <div className="tdf-checks">
-      <Checkbox label="Stop monitoring" checked={checked} onChange={(e) => onChange(e.currentTarget.checked)} />
+      <Checkbox label="Stop Monitoring" checked={checked} onChange={(e) => onChange(e.currentTarget.checked)} />
       <span className="tdf-hint">{checked
         ? 'Episodes with no file left are not downloaded again.'
         : 'Episodes with no file left can be downloaded again.'}</span>

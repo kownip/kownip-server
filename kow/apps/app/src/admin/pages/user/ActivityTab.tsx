@@ -54,12 +54,12 @@ export function ActivityTab({ user }: UserTabProps) {
   return (
     <div className="usr-activity">
       <Card
-        title="Watch history"
+        title="Watch History"
         about={`The playback sessions of ${user.display_name} that started in this range, newest first.`}
         actions={rangeMenu}
       >
         {history.isPending ? (
-          <div role="status" aria-label="Loading the watch history" aria-busy="true" className="usr-sk">
+          <div role="status" aria-label="Loading the Watch History" aria-busy="true" className="usr-sk">
             {Array.from({ length: 4 }, (_, i) => <SkeletonBar key={i} className="ins-sk-line" />)}
           </div>
         ) : history.isError ? (
@@ -73,7 +73,7 @@ export function ActivityTab({ user }: UserTabProps) {
                 <p className="ins-count" role="status">{plural(history.data.total, 'session', 'sessions')}</p>
                 <DataTable
                   className="ins-table ins-sessions dt-flat"
-                  label="Playback sessions, newest first"
+                  label="Playback Sessions, Newest First"
                   rows={history.data.items}
                   columns={columns}
                   rowKey={(s) => s.session_id}
@@ -85,7 +85,7 @@ export function ActivityTab({ user }: UserTabProps) {
             )}
             {pages > 1 && (
               <Pagination
-                label="Watch history pages"
+                label="Watch History Pages"
                 page={page}
                 pages={pages}
                 busy={history.isPlaceholderData}
@@ -98,7 +98,7 @@ export function ActivityTab({ user }: UserTabProps) {
       <Pair>
         <Card title="Devices" about="The apps and browsers this user played with in the range above, most sessions first.">
           {person.isPending ? (
-            <div role="status" aria-label="Loading the devices" aria-busy="true" className="usr-sk">
+            <div role="status" aria-label="Loading the Devices" aria-busy="true" className="usr-sk">
               <SkeletonBar className="ins-sk-line" />
               <SkeletonBar className="ins-sk-line" />
             </div>
@@ -119,9 +119,9 @@ export function ActivityTab({ user }: UserTabProps) {
             </Rows>
           )}
         </Card>
-        <Card title="IP addresses" about="Where this user played from, over the whole history, latest first.">
+        <Card title="IP Addresses" about="Where this user played from, over the whole history, latest first.">
           {addresses.isPending ? (
-            <div role="status" aria-label="Loading the addresses" aria-busy="true" className="usr-sk">
+            <div role="status" aria-label="Loading the Addresses" aria-busy="true" className="usr-sk">
               <SkeletonBar className="ins-sk-line" />
               <SkeletonBar className="ins-sk-line" />
             </div>
@@ -130,7 +130,7 @@ export function ActivityTab({ user }: UserTabProps) {
           ) : addresses.data.length === 0 ? (
             <CardEmpty>No playback session has been recorded for this user.</CardEmpty>
           ) : (
-            <Rows label="IP addresses">
+            <Rows label="IP Addresses">
               {addresses.data.map((a) => (
                 <Item
                   key={a.address}

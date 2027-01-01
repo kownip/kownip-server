@@ -34,9 +34,9 @@ export interface LibraryDetailsProps {
 
 const JOB_NOTE_LABEL: Partial<Record<Job['kind'], string>> = {
   scan: 'Scan',
-  metadata: 'Metadata refresh',
-  segments: 'Intro and credits detection',
-  'segments.community': 'Community segments',
+  metadata: 'Metadata Refresh',
+  segments: 'Intro and Credits Detection',
+  'segments.community': 'Community Segments',
 }
 
 const plural = (n: number, one: string, many: string) => `${num(n)} ${n === 1 ? one : many}`
@@ -55,7 +55,7 @@ function attentionRows(row: LibraryRow, counts: LibraryCounts | undefined, jobs:
       key: 'failed',
       text: `${plural(failed, 'file', 'files')} failed in the last scan`,
       tone: 'negative',
-      link: row.scan ? { to: `/jobs/${row.scan.id}`, label: 'View files' } : undefined,
+      link: row.scan ? { to: `/jobs/${row.scan.id}`, label: 'View Files' } : undefined,
     })
   }
   const skipped = isScanResult(result) ? result.skipped_total : 0
@@ -87,7 +87,7 @@ function NeedsAttention({ row, counts, jobs }: Pick<LibraryDetailsProps, 'row' |
   const rows = attentionRows(row, counts, jobs)
   if (rows.length === 0) return null
   return (
-    <ul className="lib-attention lib-group" data-material="well" aria-label="Needs attention">
+    <ul className="lib-attention lib-group" data-material="well" aria-label="Needs Attention">
       {rows.map((item) => (
         <li key={item.key} data-tone={item.tone}>
           {item.tone === 'negative' ? <StateTriangleIcon /> : <StateRingIcon />}
@@ -146,25 +146,25 @@ export function LibraryDetails({ row, counts, jobs, now, onOpen, onScan, onRefre
   const facts = useScheduleFacts(lib, now)
   return (
     <div className="lib-details" role="group" aria-label={`${lib.name} details`}>
-      <section className="lib-section" aria-label="In this library">
+      <section className="lib-section" aria-label="In This Library">
         <dl className="lib-metrics">{metrics}</dl>
       </section>
       <NeedsAttention row={row} counts={counts} jobs={jobs} />
       <dl className="lib-facts">
         <div><dt>Folder</dt><dd className="mono">{breakable(lib.root_path)}</dd><dd className="sub">{lib.storage_type}</dd></div>
-        <div><dt>Scan schedule</dt><dd>{facts.schedule}</dd>{facts.next && <dd className="sub">Next {facts.next}</dd>}</div>
-        <div><dt>Last scan</dt><dd>{facts.lastScan}</dd></div>
-        <div><dt>Metadata lookup</dt><dd>{facts.lookup}</dd></div>
+        <div><dt>Scan Schedule</dt><dd>{facts.schedule}</dd>{facts.next && <dd className="sub">Next {facts.next}</dd>}</div>
+        <div><dt>Last Scan</dt><dd>{facts.lastScan}</dd></div>
+        <div><dt>Metadata Lookup</dt><dd>{facts.lookup}</dd></div>
       </dl>
       <DisabledTitles libraryId={lib.id} now={now} />
       <div className="lib-actions">
         <div className="lib-actions-group">
-          <button type="button" className="btn primary" onClick={() => onScan(lib.id)}><ScanIcon />Scan library</button>
-          <button type="button" className="btn" onClick={() => onRefreshMetadata(lib.id)}><RefreshIcon />Refresh metadata</button>
+          <button type="button" className="btn primary" onClick={() => onScan(lib.id)}><ScanIcon />Scan Library</button>
+          <button type="button" className="btn" onClick={() => onRefreshMetadata(lib.id)}><RefreshIcon />Refresh Metadata</button>
         </div>
         <div className="lib-actions-group">
-          <button type="button" className="btn" onClick={() => onOpen(lib.id)}>Open library</button>
-          <button type="button" className="btn" onClick={() => onEdit(lib.id)}><PencilIcon />Edit library</button>
+          <button type="button" className="btn" onClick={() => onOpen(lib.id)}>Open Library</button>
+          <button type="button" className="btn" onClick={() => onEdit(lib.id)}><PencilIcon />Edit Library</button>
         </div>
       </div>
     </div>
@@ -198,11 +198,11 @@ export function LibrarySheet({ onClose, ...props }: LibraryDetailsProps & { onCl
       title={lib.name}
       onClose={onClose}
       className="library-sheet"
-      actions={<button type="button" className="icon-btn" aria-label="Edit library" onClick={() => onEdit(lib.id)}><PencilIcon /></button>}
+      actions={<button type="button" className="icon-btn" aria-label="Edit Library" onClick={() => onEdit(lib.id)}><PencilIcon /></button>}
       footer={
         <div className="lib-sheet-bar">
-          <button type="button" className="btn primary" onClick={() => onScan(lib.id)}><ScanIcon />Scan library</button>
-          <button type="button" className="btn" onClick={() => onRefreshMetadata(lib.id)}><RefreshIcon />Refresh metadata</button>
+          <button type="button" className="btn primary" onClick={() => onScan(lib.id)}><ScanIcon />Scan Library</button>
+          <button type="button" className="btn" onClick={() => onRefreshMetadata(lib.id)}><RefreshIcon />Refresh Metadata</button>
         </div>
       }
     >
@@ -215,7 +215,7 @@ export function LibrarySheet({ onClose, ...props }: LibraryDetailsProps & { onCl
         </div>
         <div role="tabpanel" id={tabPanelId(panel(tab))} aria-labelledby={`tab-${panel(tab)}`} className="lib-sheet-panel" key={tab}>
           {tab === 'overview' && <>
-            <section className="lib-section" aria-label="In this library">
+            <section className="lib-section" aria-label="In This Library">
               <dl className="lib-metrics">{metrics.slice(0, 3)}</dl>
               {chips.length > 0 && <p className="lib-checks">{chips}</p>}
             </section>
@@ -223,24 +223,24 @@ export function LibrarySheet({ onClose, ...props }: LibraryDetailsProps & { onCl
             <ul className="lib-group" data-material="well">
               <li>
                 <button type="button" className="lib-row-btn" onClick={() => onOpen(lib.id)}>
-                  <LibraryIcon /><span><b>Open library</b><small>Browse titles</small></span><ChevronIcon className="lib-row-chev" />
+                  <LibraryIcon /><span><b>Open Library</b><small>Browse titles</small></span><ChevronIcon className="lib-row-chev" />
                 </button>
               </li>
             </ul>
           </>}
           {tab === 'schedule' && <>
             <dl className="lib-group" data-material="well">
-              <div><dt>Scan schedule</dt><dd>{facts.schedule}</dd></div>
-              {facts.next && <div><dt>Next scan</dt><dd>{facts.next}</dd></div>}
-              <div><dt>Metadata lookup</dt><dd>{facts.lookup}</dd></div>
-              <div><dt>Last scan</dt><dd>{lastScan}</dd></div>
+              <div><dt>Scan Schedule</dt><dd>{facts.schedule}</dd></div>
+              {facts.next && <div><dt>Next Scan</dt><dd>{facts.next}</dd></div>}
+              <div><dt>Metadata Lookup</dt><dd>{facts.lookup}</dd></div>
+              <div><dt>Last Scan</dt><dd>{lastScan}</dd></div>
             </dl>
           </>}
           {tab === 'details' && <>
             <dl className="lib-group" data-material="well">
               <div><dt>Storage</dt><dd>{lib.storage_type}</dd></div>
               <div><dt>Added</dt><dd>{when(lib.created_at, now)}</dd></div>
-              <div><dt>Last scan</dt><dd>{lastScan}</dd></div>
+              <div><dt>Last Scan</dt><dd>{lastScan}</dd></div>
               <div className="stack"><dt>Folder</dt><dd className="mono">{breakable(lib.root_path)}</dd></div>
             </dl>
             <DisabledTitles libraryId={lib.id} now={now} />

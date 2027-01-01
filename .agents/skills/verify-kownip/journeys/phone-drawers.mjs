@@ -50,7 +50,7 @@ export default async function phoneDrawers({ open, api, app, expect, step, evide
     return page.evaluate(() => window.film)
   }
   await page.goto(app('/'))
-  const shelf = page.locator('.hm-shelf').filter({ has: page.getByRole('heading', { name: 'Continue watching' }) })
+  const shelf = page.locator('.hm-shelf').filter({ has: page.getByRole('heading', { name: 'Continue Watching' }) })
   await expect(shelf).toBeVisible()
   await page.waitForTimeout(1500)
   const title = page.locator('.td-sheet-page')
@@ -126,7 +126,7 @@ export default async function phoneDrawers({ open, api, app, expect, step, evide
   await expect(sheet).toHaveCount(0)
   await page.goto(app('/admin/users'))
   await page.waitForTimeout(1000)
-  await page.getByRole('button', { name: 'Add user' }).first().click()
+  await page.getByRole('button', { name: 'Add User' }).first().click()
   await expect(page.locator('.drawer-bottom .kow-folder')).toBeVisible()
   await page.waitForTimeout(700)
   await evidence(page, 'pd-add-user')

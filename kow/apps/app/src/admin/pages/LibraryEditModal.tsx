@@ -86,9 +86,9 @@ export function LibraryEditModal({ library, onClose }: LibraryEditModalProps) {
             />
           </Field>
           <div className="mform-field">
-            <span className="mform-label">Scan schedule</span>
+            <span className="mform-label">Scan Schedule</span>
             <ScheduleInput
-              label="Scan schedule"
+              label="Scan Schedule"
               allowManual
               value={scanSchedule}
               onChange={(text, valid) => { setScanSchedule(text); setScheduleOk(valid); clearErrors() }}
@@ -108,9 +108,9 @@ export function LibraryEditModal({ library, onClose }: LibraryEditModalProps) {
           lead="kownip fixes the kind and root folder at creation. To change them, remove the library and add it again."
           columns={1}
         >
-          <FactList label="Fixed at creation">
+          <FactList label="Fixed at Creation">
             <FactRow term="Kind">{KIND_LABEL[library.kind]}</FactRow>
-            <FactRow term="Root folder" path>{library.root_path}</FactRow>
+            <FactRow term="Root Folder" path>{library.root_path}</FactRow>
           </FactList>
         </FormGroup>
       ),
@@ -123,7 +123,7 @@ export function LibraryEditModal({ library, onClose }: LibraryEditModalProps) {
         <FormGroup title="Metadata" lead="How titles in this library are matched and described." columns={1}>
           <ToggleList>
             <ToggleRow
-              label="Automatically look up metadata"
+              label="Automatically Look Up Metadata"
               hint="After a scan, kownip matches new files to titles and fetches their details and artwork."
               checked={autoMetadata}
               onChange={(on) => { setAutoMetadata(on); clearErrors() }}
@@ -140,7 +140,7 @@ export function LibraryEditModal({ library, onClose }: LibraryEditModalProps) {
         <FormGroup title="Sharing" lead="Who else can watch titles from this library." columns={1}>
           <ToggleList>
             <ToggleRow
-              label="Allow sharing in Watch Party"
+              label="Allow Sharing in Watch Party"
               hint="A host can share titles from this library with people who cannot open it."
               checked={watchPartySharing}
               onChange={(on) => { setWatchPartySharing(on); clearErrors() }}
@@ -155,13 +155,13 @@ export function LibraryEditModal({ library, onClose }: LibraryEditModalProps) {
     <>
       {error && <FormNotice tone="negative">{error}</FormNotice>}
       <DrawerCancel />
-      <button className="btn primary" type="submit" form={formId} disabled={update.isPending}>{update.isPending ? 'Saving…' : 'Save changes'}</button>
+      <button className="btn primary" type="submit" form={formId} disabled={update.isPending}>{update.isPending ? 'Saving…' : 'Save Changes'}</button>
     </>
   )
 
   return (
     <Drawer
-      title="Edit library"
+      title="Edit Library"
       description={<>Configure how “{library.name}” is scanned and matched.</>}
       onClose={onClose}
       unsaved={changed && !update.isPending}
@@ -170,7 +170,7 @@ export function LibraryEditModal({ library, onClose }: LibraryEditModalProps) {
       footer={footer}
     >
       <form id={formId} className="mform" onSubmit={submit} aria-label={`Edit ${library.name}`}>
-        <FormSections label="Library settings" sections={sections} value={section} onChange={setSection} />
+        <FormSections label="Library Settings" sections={sections} value={section} onChange={setSection} />
       </form>
     </Drawer>
   )

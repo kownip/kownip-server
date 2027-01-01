@@ -27,14 +27,14 @@ export function episodeMenu({ watched, play, playFromStart, toggleWatched, onDet
   /** An administrator's Delete of the episode's file; left out for anyone else and for an episode with no file. */ onDelete?: () => void }): MenuEntry[] {
   return [
     ...(play ? [{ label: play.resume ? 'Resume' : 'Play', icon: <PlayIcon />, onSelect: play.onSelect }] : []),
-    ...(!play || play.resume ? [{ label: 'Play from beginning', icon: <RefreshIcon />, onSelect: playFromStart }] : []),
+    ...(!play || play.resume ? [{ label: 'Play From Beginning', icon: <RefreshIcon />, onSelect: playFromStart }] : []),
     { label: setWatchedLabel(watched), icon: <WatchedIcon on={watched} />, onSelect: toggleWatched },
     ...withSeparator(adminEntries),
     ...withSeparator(status),
     'separator',
     { label: 'Details', icon: <InfoIcon />, onSelect: onDetails },
     ...(download ? [{ label: 'Download', icon: <DownloadIcon />, onSelect: download }] : []),
-    { label: 'Report a problem', icon: <WarningIcon />, onSelect: onReport },
+    { label: 'Report a Problem', icon: <WarningIcon />, onSelect: onReport },
     ...(onDelete ? ['separator' as const, { label: 'Delete', icon: <TrashIcon />, tone: 'danger' as const, onSelect: onDelete }] : []),
   ]
 }
@@ -103,7 +103,7 @@ export function EpisodeRow({ ep, progress, eyebrow, selected, marked = false, on
             <div className="td-acts" ref={acts}>
               <PlayBtn label={partial ? 'Continue' : 'Play'} progress={progress} onClick={() => playEp(from)} />
               <span className="td-grp">
-                <IconBtn label="Play from beginning" onClick={() => playEp(0)}><RefreshIcon /></IconBtn>
+                <IconBtn label="Play From Beginning" onClick={() => playEp(0)}><RefreshIcon /></IconBtn>
                 <IconBtn label={setWatchedLabel(watched)} pressed={watched} onClick={() => toggleWatched(ep.id, progress, durationMs, ep.series_id)}><WatchedIcon on={watched} /></IconBtn>
               </span>
               {status.active && <StatusPill a={status.active} onOpen={status.onStatus} compact />}
@@ -129,8 +129,8 @@ export function EpisodeRow({ ep, progress, eyebrow, selected, marked = false, on
 export function episodeMeta(ep: EpisodeListItem, owned: boolean): string {
   const aired = airDate(ep.air_date)
   const parts = ep.availability === 'unaired'
-    ? [aired ? `Airs ${aired}` : 'Not aired yet', minutes(ep.runtime_s)]
-    : [aired, minutes(ep.runtime_s), owned ? '' : 'Not downloaded']
+    ? [aired ? `Airs ${aired}` : 'Not Aired Yet', minutes(ep.runtime_s)]
+    : [aired, minutes(ep.runtime_s), owned ? '' : 'Not Downloaded']
   return parts.filter(Boolean).join(' · ')
 }
 

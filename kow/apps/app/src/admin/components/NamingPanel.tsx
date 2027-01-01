@@ -121,27 +121,27 @@ function NamingForm({ settings }: { settings: NamingSettings }) {
   const multi = MULTI_EPISODE_CHOICES.find((c) => c.value === draft.multiEpisode)
 
   return (
-    <form id={formId} className="naming-form" onSubmit={submit} aria-label="File naming">
+    <form id={formId} className="naming-form" onSubmit={submit} aria-label="File Naming">
       <FormSection title="Characters" about="What happens to characters a file name cannot hold, and to a colon in a title.">
         <Surface variant="panel" className="naming-panel">
-          <FormRow label="Illegal characters" htmlFor={`${formId}-illegal`} hint="Off: kownip removes them.">
+          <FormRow label="Illegal Characters" htmlFor={`${formId}-illegal`} hint="Off: kownip removes them.">
             <Checkbox
               id={`${formId}-illegal`}
-              label="Replace illegal characters"
+              label="Replace Illegal Characters"
               checked={draft.replaceIllegal}
               onChange={(e) => setDraft({ ...draft, replaceIllegal: e.target.checked })}
             />
           </FormRow>
-          <FormRow label="Colon replacement" id={`${formId}-colon`} error={problems.fields.colon}>
+          <FormRow label="Colon Replacement" id={`${formId}-colon`} error={problems.fields.colon}>
             <Select
               field
-              name="Colon replacement"
+              name="Colon Replacement"
               value={colonLabel}
               items={COLON_CHOICES.map((c) => ({ label: c.label, checked: c.value === draft.colon, onSelect: () => setDraft({ ...draft, colon: c.value }) }))}
             />
             {draft.colon === 'custom' && (
               <TextInput
-                aria-label="Custom colon replacement"
+                aria-label="Custom Colon Replacement"
                 className="naming-input"
                 value={draft.colonCustom}
                 onChange={(e) => setDraft({ ...draft, colonCustom: e.target.value })}
@@ -160,10 +160,10 @@ function NamingForm({ settings }: { settings: NamingSettings }) {
       <FormSection title="Episodes" about="The name of an episode file, its series folder and its season folder. The tokens are the ones Sonarr uses.">
         <Surface variant="panel" className="naming-panel">
           {EPISODE_FIELDS.slice(0, 3).map(row)}
-          <FormRow label="Multi-episode style" id={`${formId}-multi`} error={problems.fields.multi_episode} hint={multi ? `Example: ${multi.example}` : undefined}>
+          <FormRow label="Multi-episode Style" id={`${formId}-multi`} error={problems.fields.multi_episode} hint={multi ? `Example: ${multi.example}` : undefined}>
             <Select
               field
-              name="Multi-episode style"
+              name="Multi-episode Style"
               value={multi?.label ?? draft.multiEpisode}
               items={MULTI_EPISODE_CHOICES.map((c) => ({ label: c.label, checked: c.value === draft.multiEpisode, onSelect: () => setDraft({ ...draft, multiEpisode: c.value }) }))}
             />
@@ -172,7 +172,7 @@ function NamingForm({ settings }: { settings: NamingSettings }) {
         </Surface>
       </FormSection>
 
-      <FormSection title="Release group" about="A file with no release group in its name still gets one where a format asks for it.">
+      <FormSection title="Release Group" about="A file with no release group in its name still gets one where a format asks for it.">
         <Surface variant="panel" className="naming-panel">{GROUP_FIELDS.map(row)}</Surface>
       </FormSection>
 

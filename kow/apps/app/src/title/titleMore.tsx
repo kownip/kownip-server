@@ -47,7 +47,7 @@ export function FileInfoDialog({ file, pending, label, what, onClose }: { file?:
   const rows = file ? fileRows(file) : []
   return (
     <dialog ref={setDialog} className="td-info" data-material="sheet" onClose={onClose}>
-      <h3>File info</h3>
+      <h3>File Info</h3>
       <p className="td-info-sub">{label}</p>
       {pending ? <p>Loading…</p> : !file ? <p>No file is attached to this {what}.</p> : (
         <dl className="td-kv">{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
@@ -90,14 +90,14 @@ export function useTitleMore({ kind, id, name, title, fileId, canOpenInfo = true
   }
   const ref = { kind, id, title: name }
   const [reporting, setReporting] = useState(false)
-  const reportEntry: MenuEntry = { label: 'Report a problem', icon: <WarningIcon />, onSelect: () => setReporting(true) }
+  const reportEntry: MenuEntry = { label: 'Report a Problem', icon: <WarningIcon />, onSelect: () => setReporting(true) }
   const calendar = useSeriesCalendar(title?.kind === 'series' ? title.series : undefined)
   const onContinue = useQuery({ ...continueQuery(), enabled: !!title, select: (list) => continueEntryOf(list, { kind, id }) }).data
   const removeFromContinue = useRemoveFromContinue()
-  const continueEntries: MenuEntry[] = onContinue ? [{ label: 'Remove from Continue watching', icon: <MinusIcon />, onSelect: () => removeFromContinue({ itemId: onContinue.item_id, title: name }) }] : []
+  const continueEntries: MenuEntry[] = onContinue ? [{ label: 'Remove From Continue Watching', icon: <MinusIcon />, onSelect: () => removeFromContinue({ itemId: onContinue.item_id, title: name }) }] : []
   const baseMore: MenuEntry[] = kind === 'movie'
-    ? [...continueEntries, { label: 'File info', icon: <InfoIcon />, onSelect: () => setShowInfo(true) }, ...(downloadMovie ? [{ label: 'Download', icon: <DownloadIcon />, onSelect: downloadMovie }] : []), reportEntry]
-    : [...continueEntries, ...(calendar ? [{ label: calendar.on ? 'Remove from calendar' : 'Add to calendar', icon: <CalendarIcon />, onSelect: calendar.toggle }] : []), reportEntry]
+    ? [...continueEntries, { label: 'File Info', icon: <InfoIcon />, onSelect: () => setShowInfo(true) }, ...(downloadMovie ? [{ label: 'Download', icon: <DownloadIcon />, onSelect: downloadMovie }] : []), reportEntry]
+    : [...continueEntries, ...(calendar ? [{ label: calendar.on ? 'Remove From Calendar' : 'Add to Calendar', icon: <CalendarIcon />, onSelect: calendar.toggle }] : []), reportEntry]
   const manualMovieEntry: MenuEntry = { label: 'Manual Search', icon: <UserIcon />, onSelect: () => setManualMovie(true) }
   // An administrator finds the title actions at the top, with the general items below them. Search Movie there is the
   // film's one automatic search, with Manual Search after it.

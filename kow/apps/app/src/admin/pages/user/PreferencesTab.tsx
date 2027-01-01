@@ -22,7 +22,7 @@ export function PreferencesTab({ user }: UserTabProps) {
   if (prefs.isError) return <ErrorPanel error={prefs.error} title="Could not load the preferences" onRetry={() => void prefs.refetch()} />
   if (prefs.isPending || libraries.isPending) {
     return (
-      <div className="usr-prefs" role="status" aria-label="Loading the preferences" aria-busy="true">
+      <div className="usr-prefs" role="status" aria-label="Loading the Preferences" aria-busy="true">
         <SkeletonBar className="ins-sk-line" />
         <SkeletonBar className="ins-sk-chart" />
         <SkeletonBar className="ins-sk-chart" />

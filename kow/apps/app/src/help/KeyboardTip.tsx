@@ -65,28 +65,28 @@ export function KeyboardTip() {
   return (
     <>
       {(preview || (help.ready && help.shown && !hidden)) && (
-        <button ref={button} type="button" className="icon-btn kb-help" data-material="menu" aria-label="Keyboard shortcuts" aria-keyshortcuts="?" aria-haspopup="dialog" onClick={() => setOpen(true)}>
+        <button ref={button} type="button" className="icon-btn kb-help" data-material="menu" aria-label="Keyboard Shortcuts" aria-keyshortcuts="?" aria-haspopup="dialog" onClick={() => setOpen(true)}>
           <HelpIcon />
-          <span className="tip" aria-hidden="true" data-material="tip">Keyboard shortcuts · <Keycap>?</Keycap></span>
+          <span className="tip" aria-hidden="true" data-material="tip">Keyboard Shortcuts · <Keycap>?</Keycap></span>
         </button>
       )}
       <KeypressTip key={`${state.user.id}:${key}`} userId={state.user.id} helpShown={help.shown}
         ready={help.tipsReady} disabled={help.tipsDisabled} />
       {preview && (
-        <Spotlight target={previewTarget} label="Keyboard tip preview" title="Keyboard tips" animateCard={false} onClose={closePreview}
+        <Spotlight target={previewTarget} label="Keyboard Tip Preview" title="Keyboard Tips" animateCard={false} onClose={closePreview}
           overlay={<KeyboardTipExample />}>
           Keyboard tips appear here when you navigate with the keyboard.
         </Spotlight>
       )}
       {open && (
         <Preview
-          title="Keyboard shortcuts"
+          title="Keyboard Shortcuts"
           onClose={() => setOpen(false)}
           actions={<Switch label="Show ? button" checked={help.shown} disabled={!help.ready} onChange={help.set} />}
         >
           {help.failed && <p className="kb-error" role="alert">Could not save that. Try again.</p>}
           <KeyList keys={state.status === 'signedIn' && state.user.is_admin
-            ? [...KEYS.slice(0, 2), ['.', 'Open system'], ['G then .', 'Go to system'], ...KEYS.slice(2)]
+            ? [...KEYS.slice(0, 2), ['.', 'Open System'], ['G then .', 'Go to System'], ...KEYS.slice(2)]
             : KEYS} />
         </Preview>
       )}

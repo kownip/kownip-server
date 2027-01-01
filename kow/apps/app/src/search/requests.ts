@@ -230,7 +230,7 @@ export function knownServers(): Array<{ id: string; name: string }> {
   const base = getConfig().apiBase
   let name = base
   try { name = new URL(base || window.location.origin, window.location.href).host } catch { /* keep the raw value */ }
-  return [{ id: base, name: name || 'This server' }]
+  return [{ id: base, name: name || 'This Server' }]
 }
 
 /** A request's state for the person who made it, in the stage names of the title page. */
@@ -342,8 +342,8 @@ export function requestBody(o: RequestOptions, draft: RequestDraft): RequestBody
 
 /** The fields of the dialog's More options view, by the name the view shows. */
 const MORE_FIELDS: Array<[keyof RequestBody, string]> = [
-  ['client_id', 'Download client'], ['monitor', 'Monitor'], ['monitor_new_seasons', 'Monitor new seasons'], ['series_type', 'Series type'],
-  ['minimum_availability', 'Minimum availability'], ['folder', 'Folder name'], ['search', 'Search now'],
+  ['client_id', 'Download Client'], ['monitor', 'Monitor'], ['monitor_new_seasons', 'Monitor New Seasons'], ['series_type', 'Series Type'],
+  ['minimum_availability', 'Minimum Availability'], ['folder', 'Folder Name'], ['search', 'Search Now'],
 ]
 
 /** The More options that differ from the defaults, or what the view holds when none does. */
@@ -369,7 +369,7 @@ export function folderProblem(raw: string): string | null {
 
 const FIELD_NAMES: Record<string, string> = {
   profile_id: 'the quality profile', client_id: 'the download client', tags: 'the tags', folder: 'the folder name',
-  search: 'Search now', monitor: 'Monitor', monitor_new_seasons: 'Monitor new seasons', series_type: 'the series type',
+  search: 'Search Now', monitor: 'Monitor', monitor_new_seasons: 'Monitor New Seasons', series_type: 'the series type',
   minimum_availability: 'the minimum availability',
 }
 

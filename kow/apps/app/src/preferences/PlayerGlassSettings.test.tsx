@@ -12,10 +12,10 @@ beforeEach(() => { localStorage.clear(); applyLook(); act(() => setGlassLimit(nu
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
 const show = () => render(<><LiquidGlassControl /><LiquidGlassNote /><GlassPresetControl /><GlassSlider label="Transparency" field="transparency" /><GlassSlider label="Blur" field="blur" /></>)
-const glass = () => screen.getByRole('switch', { name: 'Liquid glass' })
+const glass = () => screen.getByRole('switch', { name: 'Liquid Glass' })
 const slider = (name: string) => screen.getByRole('slider', { name })
 const preset = (name: string) => screen.getByRole('radio', { name })
-const reset = () => screen.getByRole('button', { name: 'Reset to default' })
+const reset = () => screen.getByRole('button', { name: 'Reset to Default' })
 
 test('a preset sets the sliders, a slider leaves the preset, and Reset brings Balanced back', () => {
   show()
@@ -55,7 +55,7 @@ test('off keeps the transparency, which the plain buttons take too', () => {
 test('no line about the state of a setting stands above its control, where it would push the control away', () => {
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
   const tab = PLAYBACK.find(({ id }) => id === 'video')!
-  render(<MemoryRouter><TabSection tab={{ ...tab, groups: tab.groups.filter(({ title }) => title === 'Glass buttons') }} /></MemoryRouter>)
+  render(<MemoryRouter><TabSection tab={{ ...tab, groups: tab.groups.filter(({ title }) => title === 'Glass Buttons') }} /></MemoryRouter>)
   const row = document.querySelector('[data-setting="liquid-glass"]')!
   const above = () => row.querySelector('.kow-set-text')!.textContent
   const before = above()
@@ -89,5 +89,5 @@ test('Reduce transparency turns every row off and says why', () => {
   setLook({ reduceTransparency: 'on' })
   show()
   for (const control of [glass(), preset('Clear'), slider('Transparency'), slider('Blur')]) expect(control).toBeDisabled()
-  expect(screen.getByText('Reduce transparency is on, so the buttons are solid.')).toBeInTheDocument()
+  expect(screen.getByText('Reduce Transparency is on, so the buttons are solid.')).toBeInTheDocument()
 })

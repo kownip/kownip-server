@@ -60,7 +60,7 @@ export default async function reduceMotion({ page, app, expect, step, evidence, 
   /** Chooses `choice` in Preferences on page `p`. The choice is kept per browser, so each context sets its own. */
   const setMotion = async (choice, p = page) => {
     await p.goto(app('/preferences/appearance?tab=effects'))
-    const group = p.getByRole('radiogroup', { name: 'Reduce motion' })
+    const group = p.getByRole('radiogroup', { name: 'Reduce Motion' })
     await group.getByRole('radio', { name: choice, exact: true }).click()
     await expect(group.getByRole('radio', { name: choice, exact: true })).toBeChecked()
     return group
@@ -93,7 +93,7 @@ export default async function reduceMotion({ page, app, expect, step, evidence, 
     else await phoneJourney()
 
     step('rm-system: Follow system takes the device setting, and follows a change while the app runs')
-    await setMotion('Follow system')
+    await setMotion('Follow System')
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await expect.poll(reduced).toBe(true)
     await page.emulateMedia({ reducedMotion: 'no-preference' })
@@ -150,7 +150,7 @@ export default async function reduceMotion({ page, app, expect, step, evidence, 
     await admin.context().close()
 
     step('rm-menu: the account menu fades in, it does not scale or slide')
-    r = await measure('rm-menu', '[role=menu]', () => page.getByRole('button', { name: 'Account menu' }).click())
+    r = await measure('rm-menu', '[role=menu]', () => page.getByRole('button', { name: 'Account Menu' }).click())
     await expect(page.getByRole('menu')).toBeVisible()
     expect(r.moving, 'only fades run').toEqual([])
     expect(r.boxes.length, JSON.stringify(r.boxes)).toBeLessThanOrEqual(1)
@@ -202,7 +202,7 @@ export default async function reduceMotion({ page, app, expect, step, evidence, 
     expect(await reduced()).toBe(false)
     await page.goto(app('/preferences/general'))
     await settle(rail, 'General')
-    r = await measure('rm-control', '[role=menu]', () => page.getByRole('button', { name: 'Account menu' }).click())
+    r = await measure('rm-control', '[role=menu]', () => page.getByRole('button', { name: 'Account Menu' }).click())
     expect(r.moving.length, 'the control sees a non-fade transition').toBeGreaterThan(0)
     expect(r.boxes.length, 'the control sees the menu move').toBeGreaterThanOrEqual(3)
     await page.keyboard.press('Escape')

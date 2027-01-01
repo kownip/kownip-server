@@ -69,7 +69,7 @@ export interface Choices {
 /** What a person can pick for a format, the first one being what happens with no pick. Empty: there is no choice. */
 export function formatChoices(kind: RuleFileKind, format: RuleFileFormat): { value: FormatChoice; label: string }[] {
   if (format.state === 'clash') {
-    const here = { value: 'here', label: 'Use the one here' } as const
+    const here = { value: 'here', label: 'Use the One Here' } as const
     const add = { value: 'add', label: `Add as “${format.free_name}”` } as const
     // The scores of a preset are made for its own formats, so it brings them.
     return format.guide_id ? [add, here] : [here, add]
@@ -77,8 +77,8 @@ export function formatChoices(kind: RuleFileKind, format: RuleFileFormat): { val
   // A profile brings the formats it scores, so a new one is left out only when its meaning changes.
   if (format.state === 'new' && (kind === 'custom-formats' || format.needs_choice)) {
     return [
-      { value: 'add', label: format.needs_choice ? 'Add as translated' : 'Add' },
-      { value: 'skip', label: 'Leave out' },
+      { value: 'add', label: format.needs_choice ? 'Add As Translated' : 'Add' },
+      { value: 'skip', label: 'Leave Out' },
     ]
   }
   return []

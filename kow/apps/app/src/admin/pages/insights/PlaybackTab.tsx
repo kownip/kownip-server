@@ -14,14 +14,14 @@ type Metric = 'plays' | 'watch'
 type Split = 'type' | 'method'
 type PeakView = 'lines' | 'stacked' | 'total'
 
-const METRIC_LABEL: Record<Metric, string> = { plays: 'Plays', watch: 'Watch time' }
-const SPLIT_LABEL: Record<Split, string> = { type: 'By type', method: 'By method' }
+const METRIC_LABEL: Record<Metric, string> = { plays: 'Plays', watch: 'Watch Time' }
+const SPLIT_LABEL: Record<Split, string> = { type: 'By Type', method: 'By Method' }
 
 const PEAK_VIEW_LABEL: Record<PeakView, string> = { lines: 'Lines', stacked: 'Stacked', total: 'Total' }
 
 const SERIES: Record<Split, ChartSeries[]> = {
   type: [{ id: 'movies', name: 'Movies', color: CHART_COLOR.movies }, { id: 'episodes', name: 'Episodes', color: CHART_COLOR.shows }],
-  method: [{ id: 'direct', name: 'Direct play', color: CHART_COLOR.direct }, { id: 'direct-stream', name: 'Direct stream', color: CHART_COLOR.directStream }, { id: 'transcode', name: 'Transcode', color: CHART_COLOR.transcode }],
+  method: [{ id: 'direct', name: 'Direct Play', color: CHART_COLOR.direct }, { id: 'direct-stream', name: 'Direct Stream', color: CHART_COLOR.directStream }, { id: 'transcode', name: 'Transcode', color: CHART_COLOR.transcode }],
 }
 
 type Bucket = InsightsPlayback['series'][number]
@@ -34,7 +34,7 @@ function split(b: Bucket, metric: Metric, by: Split): number[] {
 
 const PEAK_SERIES: Record<PeakView, ChartSeries[]> = {
   lines: [{ id: 'streams', name: 'Streams', color: CHART_COLOR.total }, { id: 'transcodes', name: 'Transcodes', color: CHART_COLOR.transcode }],
-  stacked: [{ id: 'direct', name: 'Not transcoded', color: CHART_COLOR.direct }, { id: 'transcodes', name: 'Transcodes', color: CHART_COLOR.transcode }],
+  stacked: [{ id: 'direct', name: 'Not Transcoded', color: CHART_COLOR.direct }, { id: 'transcodes', name: 'Transcodes', color: CHART_COLOR.transcode }],
   total: [{ id: 'streams', name: 'Streams', color: CHART_COLOR.total }],
 }
 
@@ -60,16 +60,16 @@ export function PlaybackTab({ filters, all }: TabProps) {
           <>
             <Kpis about="A play is a viewing of a movie or an episode that finished or lasted at least 30 seconds. Watch time is how far the picture moved forward.">
               <Tile label="Plays" value={count(summary.plays)} note={`${plural(summary.movie_plays, 'movie', 'movies')} · ${plural(summary.episode_plays, 'episode', 'episodes')}`} />
-              <Tile label="Watch time" value={formatDuration(summary.watch_ms)} />
-              <Tile label="Completion rate" value={shareOf(summary.completed, summary.plays)} note={`${count(summary.completed)} of ${plural(summary.plays, 'play', 'plays')} finished`} />
+              <Tile label="Watch Time" value={formatDuration(summary.watch_ms)} />
+              <Tile label="Completion Rate" value={shareOf(summary.completed, summary.plays)} note={`${count(summary.completed)} of ${plural(summary.plays, 'play', 'plays')} finished`} />
               <Tile
-                label="Peak streams"
+                label="Peak Streams"
                 value={count(summary.peak_streams)}
                 note={summary.peak_at ? `On ${momentText(summary.peak_at)}` : 'No peak recorded in this range'}
               />
             </Kpis>
             <Card
-              title="Plays over time"
+              title="Plays Over Time"
               about={`Plays or watch time per ${BUCKET_WORD[range.bucket].toLowerCase()}, split into movies and episodes, or into direct play, direct stream and transcode. ${PLAY_METHOD_ABOUT}`}
               actions={
                 <>
@@ -90,9 +90,9 @@ export function PlaybackTab({ filters, all }: TabProps) {
               />
             </Card>
             <Pair>
-              <Card title="When people watch" about={`Plays by the hour of the week they started, in the ${zonePlace(range.tz)} time zone. A brighter cell had more plays.`}>
+              <Card title="When People Watch" about={`Plays by the hour of the week they started, in the ${zonePlace(range.tz)} time zone. A brighter cell had more plays.`}>
                 <Heatmap
-                  label="Plays by hour of the week"
+                  label="Plays By Hour of the Week"
                   rows={[...WEEKDAYS_SHORT]}
                   columns={HOURS}
                   marks={HOUR_MARKS}
@@ -104,13 +104,13 @@ export function PlaybackTab({ filters, all }: TabProps) {
                 />
               </Card>
               <Card
-                title="Peak streams"
+                title="Peak Streams"
                 about="The most streams open at once on each day (UTC), and how many of them transcoded. Lines draw streams and transcodes; Stacked splits each day's peak into not transcoded and transcodes; Total draws the peak alone. This counts the whole server: the library and user filters do not apply."
                 actions={<Segmented label="View" options={['lines', 'stacked', 'total']} labels={PEAK_VIEW_LABEL} value={peakView} onChange={(v) => setPeakView(v as PeakView)} />}
               >
                 {peakView === 'stacked' ? (
                   <ColumnChart
-                    label="Most streams open at once per day, not transcoded and transcoded, whole server"
+                    label="Most Streams Open at Once per Day, Not Transcoded and Transcoded, Whole Server"
                     category="Day"
                     series={PEAK_SERIES.stacked}
                     columns={peaks.map(({ day, record }) => ({ key: day, label: utcDay.short(day), long: utcDay.long(day), values: record && [directPeak(record), record.peak_transcodes] }))}
@@ -120,7 +120,7 @@ export function PlaybackTab({ filters, all }: TabProps) {
                   />
                 ) : (
                   <LineChart
-                    label={peakView === 'lines' ? 'Most streams and transcodes open at once per day, whole server' : 'Most streams open at once per day, whole server'}
+                    label={peakView === 'lines' ? 'Most Streams and Transcodes Open at Once per Day, Whole Server' : 'Most Streams Open at Once per Day, Whole Server'}
                     category="Day"
                     series={PEAK_SERIES[peakView]}
                     points={peaks.map(({ day, record }) => ({
@@ -136,10 +136,10 @@ export function PlaybackTab({ filters, all }: TabProps) {
                 )}
               </Card>
             </Pair>
-            <Card title="Viewing time" about={CARD_ABOUT['viewing-time'](range.tz)} pin="viewing-time">
+            <Card title="Viewing Time" about={CARD_ABOUT['viewing-time'](range.tz)} pin="viewing-time">
               <ViewingTimeBody data={data} />
             </Card>
-            <Card title="Active people" about={`How many different people played something each ${BUCKET_WORD[range.bucket].toLowerCase()}.`}>
+            <Card title="Active People" about={`How many different people played something each ${BUCKET_WORD[range.bucket].toLowerCase()}.`}>
               <LineChart
                 label={`People who played something per ${BUCKET_WORD[range.bucket].toLowerCase()}`}
                 category={BUCKET_WORD[range.bucket]}

@@ -15,13 +15,13 @@ export const usePageSize = (initial: PageSize) => useState<PageSize>(initial)
     server pages has no Unlimited). */
 export function PageSizeMenu<S extends number | 'all' = PageSize>({ noun, size, sizes, onChange }: { noun: string; size: S; sizes?: readonly S[]; onChange: (size: S) => void }) {
   const items: MenuEntry[] = (sizes ?? PAGE_SIZES as readonly (number | 'all')[] as readonly S[]).map((each) => ({
-    label: each === 'all' ? 'Unlimited' : `${each} per page`,
+    label: each === 'all' ? 'Unlimited' : `${each} per Page`,
     checked: each === size,
     onSelect: () => onChange(each),
   }))
   return (
-    <Menu label={`${noun} per page`} triggerClassName="pager-size" triggerTitle={`${noun} per page`} selection="single" items={items}>
-      {size === 'all' ? 'Unlimited' : `${size} per page`}
+    <Menu label={`${noun} per Page`} triggerClassName="pager-size" triggerTitle={`${noun} per page`} selection="single" items={items}>
+      {size === 'all' ? 'Unlimited' : `${size} per Page`}
     </Menu>
   )
 }

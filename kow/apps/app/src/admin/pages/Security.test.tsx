@@ -83,12 +83,12 @@ test('Security has the Sign-in, Apps and Access keys tabs, and Sign-in holds the
   mount('/security/signin')
   expect(screen.getByRole('heading', { level: 1, name: 'Security' })).toBeInTheDocument()
   await screen.findByRole('radiogroup', { name: 'Sign-in Artwork' })
-  expect(within(tabs()).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Sign-in', 'Apps', 'Access keys'])
+  expect(within(tabs()).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Sign-in', 'Apps', 'Access Keys'])
   expect(within(tabs()).getByRole('tab', { name: 'Sign-in' })).toHaveAttribute('aria-selected', 'true')
-  expect(screen.getByRole('list', { name: 'Sign-in methods' })).toBeInTheDocument()
-  expect(screen.getByRole('heading', { name: 'Sign-in providers' })).toBeInTheDocument()
+  expect(screen.getByRole('list', { name: 'Sign-in Methods' })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: 'Sign-in Providers' })).toBeInTheDocument()
   // The status's link to the apps opens the Apps tab.
-  expect(within(screen.getByRole('list', { name: 'Sign-in methods' })).getByRole('link', { name: 'Apps' })).toHaveAttribute('href', adminPath('/security/apps'))
+  expect(within(screen.getByRole('list', { name: 'Sign-in Methods' })).getByRole('link', { name: 'Apps' })).toHaveAttribute('href', adminPath('/security/apps'))
   // A server setting of another page is not here.
   expect(screen.queryByText('Server Name')).toBeNull()
   expect(screen.queryByRole('textbox', { name: 'Public URL' })).toBeNull()
@@ -119,7 +119,7 @@ test('Passkeys and Passwords are switches that write the one setting, and the la
 test('passkeys that cannot work yet say so, and passwords then stay on', async () => {
   signIn = ['password']
   mount('/security/signin')
-  expect(await screen.findByText('Needs a public URL')).toBeInTheDocument()
+  expect(await screen.findByText('Needs a Public URL')).toBeInTheDocument()
   expect(await toggle('Passkeys')).toHaveAttribute('aria-checked', 'true')
   expect(await toggle('Passwords')).toBeDisabled()
   const row = (await toggle('Passkeys')).closest('li')!
@@ -161,7 +161,7 @@ test('the Networking page holds the public URL, HTTPS and the proxies, and Setti
   mount('/networking')
   const field = await screen.findByRole('textbox', { name: 'Public URL' })
   expect(screen.getByRole('heading', { level: 1, name: 'Networking' })).toBeInTheDocument()
-  expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(['Public address', 'HTTPS', 'Proxy'])
+  expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(['Public Address', 'HTTPS', 'Proxy'])
   fireEvent.change(field, { target: { value: 'https://media.example.com' } })
   fireEvent.blur(field)
   await waitFor(() => expect(patches).toEqual([{ KOWNIP_SERVER_PUBLIC_URL: 'https://media.example.com' }]))
@@ -175,18 +175,18 @@ test('the Networking page holds the public URL, HTTPS and the proxies, and Setti
 test('choosing a tab opens its route', async () => {
   const at = mount('/security/signin')
   await screen.findByRole('switch', { name: 'Passkeys' })
-  fireEvent.click(within(tabs()).getByRole('tab', { name: 'Access keys' }))
+  fireEvent.click(within(tabs()).getByRole('tab', { name: 'Access Keys' }))
   await waitFor(() => expect(at.where).toBe(adminPath('/security/keys')))
-  expect(await screen.findByRole('toolbar', { name: 'Access key actions' })).toBeInTheDocument()
+  expect(await screen.findByRole('toolbar', { name: 'Access Key Actions' })).toBeInTheDocument()
   fireEvent.click(within(tabs()).getByRole('tab', { name: 'Apps' }))
   await waitFor(() => expect(at.where).toBe(adminPath('/security/apps')))
-  expect(await screen.findByRole('toolbar', { name: 'App actions' })).toBeInTheDocument()
+  expect(await screen.findByRole('toolbar', { name: 'App Actions' })).toBeInTheDocument()
 })
 
 test('the Apps and Access keys tabs do not wait for the settings list', async () => {
   config = () => json({ error: { code: 'internal', message: 'down' } }, 500)
   mount('/security/apps')
-  expect(await screen.findByRole('toolbar', { name: 'App actions' })).toBeInTheDocument()
+  expect(await screen.findByRole('toolbar', { name: 'App Actions' })).toBeInTheDocument()
   expect(within(tabs()).getByRole('tab', { name: 'Apps' })).toHaveAttribute('aria-selected', 'true')
   expect(screen.queryByText("Couldn't load the settings")).toBeNull()
 })

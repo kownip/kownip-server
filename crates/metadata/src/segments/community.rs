@@ -835,7 +835,7 @@ impl Community {
         use moss_jobs::schedules::RunError;
         schedules.register(
             SCHEDULE_ID,
-            "Community intro and credits data",
+            "Community Intro and Credits Data",
             &moss_platform::schedule::Schedule::Every(moss_platform::timestamp::Duration(
                 PASS_EVERY.as_nanos() as i64,
             )),

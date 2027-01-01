@@ -41,7 +41,7 @@ export function unreachableText(cls: string | null | undefined): string {
     case 'tls': return 'kownip does not trust the certificate of the provider. Add its CA certificate, or use a certificate that browsers trust.'
     case 'connect': return 'kownip cannot connect to the provider.'
     case 'refused_address': return 'kownip may not connect to this address.'
-    case 'insecure_http': return 'The provider uses plain http. Turn on "Allow plain http" only for a provider on your home network.'
+    case 'insecure_http': return 'The provider uses plain http. Turn on "Allow plain HTTP" only for a provider on your home network.'
     case 'too_large': return 'The answer from the provider is too large.'
     case 'not_json': return 'The answer from the provider is not JSON. Make sure that the issuer is correct.'
     case 'issuer_mismatch': return 'The provider gives a different issuer. Use the issuer exactly as the provider shows it.'
@@ -58,7 +58,7 @@ export function unreachableClass(err: unknown): string | undefined {
   return typeof cls === 'string' ? cls : ''
 }
 
-/** The text for a start that moss refused (the sign-in button, or Link in Sign-in & security). `label` names the
+/** The text for a start that moss refused (the sign-in button, or Link in Sign-in & Security). `label` names the
     provider. */
 export function startErrorText(err: unknown, label: string): string {
   if (err instanceof ApiError) {
@@ -88,14 +88,14 @@ export const CALLBACK_CODES = [
     An unknown code gets a general text. */
 export function callbackErrorText(code: string, label?: string): string {
   const name = label || 'the provider'
-  const Name = label || 'The provider'
+  const subject = label || 'The provider'
   switch (code) {
     case 'signin_expired': return 'The sign-in took too long, or it started in a different browser. Try again.'
     case 'signin_cancelled': return 'The sign-in was cancelled.'
-    case 'signin_provider_error': return `${Name} could not sign you in. Try again later.`
+    case 'signin_provider_error': return `${subject} could not sign you in. Try again later.`
     case 'signin_invalid_response': return `kownip cannot check the answer from ${name}. Ask the server admin to look at the provider settings.`
     case 'signin_provider_off': return `Sign-in with ${name} is turned off.`
-    case 'signin_unknown_account': return `No kownip account uses this ${label ? `${label} ` : ''}account. Sign in a different way and link it in Sign-in & security, or ask the server admin for a sign-in link.`
+    case 'signin_unknown_account': return `No kownip account uses this ${label ? `${label} ` : ''}account. Sign in a different way and link it in Sign-in & Security, or ask the server admin for a sign-in link.`
     case 'signin_pending_approval': return 'kownip made your account. The server admin must approve it before you can sign in.'
     case 'account_disabled': return 'This account is disabled. Ask the server admin.'
     case 'link_taken': return `That ${label ? `${label} ` : ''}account is linked to a different kownip account.`

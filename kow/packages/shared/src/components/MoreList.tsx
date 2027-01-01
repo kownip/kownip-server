@@ -37,7 +37,7 @@ export function MoreScreen({ title = 'More', children }: { title?: string; child
 /** The card at the top of More: the avatar, the name, then a line (username, role) and an optional quiet line (the server). */
 export function ProfileCard({ name, line, note }: { name: string; line?: string; note?: string }) {
   return (
-    <Surface variant="panel" className="kow-more-profile" aria-label="Signed in as">
+    <Surface variant="panel" className="kow-more-profile" aria-label="Signed in As">
       <span className="kow-more-avatar"><Avatar name={name} /></span>
       <span className="kow-more-who">
         <b>{name}</b>

@@ -9,7 +9,7 @@ import './pages.css'
 import './Settings.css'
 
 export function RequestSettings() {
-  const toggle = <SettingsToggle open page={REQUESTS_PATH} settings={REQUESTS_SETTINGS} title="Requests settings" />
+  const toggle = <SettingsToggle open page={REQUESTS_PATH} settings={REQUESTS_SETTINGS} title="Requests Settings" />
   return (
     <div className="list-page page-head settings-page kow-set-page">
       <PageHeader title="Requests" {...pageLead('requests.settings')} actions={toggle} phoneActions={<SectionGear page={REQUESTS_PATH} />} />

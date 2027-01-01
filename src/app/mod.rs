@@ -1007,7 +1007,7 @@ impl App {
         let services = Arc::new(moss_jobs::services::Services::new());
         schedules.register(
             "metadata.changes",
-            "Metadata changes feed",
+            "Metadata Changes Feed",
             &cfg.changes_schedule(),
             true,
         );
@@ -1058,7 +1058,7 @@ impl App {
         if let Some(t) = segments_tasks.clone() {
             schedules.register(
                 "segments.detect",
-                "Intro and credits detection",
+                "Intro and Credits Detection",
                 &segments_live.get(),
                 true,
             );

@@ -11,7 +11,7 @@ export interface Refusal { field?: string; text: string }
     applies to it; another program's folder is mapped in the Path mappings section of its own dialog. */
 export function folderNote(readable: boolean, builtin: boolean): string {
   if (readable) return 'kownip can read it'
-  return builtin ? 'kownip cannot open its own download folder; check the disk and folder permissions' : 'kownip cannot read it; map the folder in Path mappings'
+  return builtin ? 'kownip cannot open its own download folder; check the disk and folder permissions' : 'kownip cannot read it; map the folder in Path Mappings'
 }
 
 /** The text of a 409 `client_in_use`: which indexers and how many open requests send their downloads here. */

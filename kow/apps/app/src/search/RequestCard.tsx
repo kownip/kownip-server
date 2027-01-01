@@ -73,13 +73,13 @@ function titleFacts(t: Title): [string, string][] {
   const maker = series ? 'Network' : 'Studio'
   const names = [...new Set(t.aliases.map((a) => a.text))].filter((a) => a !== t.title && a !== t.original_title)
   const rows: [string, string | undefined][] = [
-    ['Original title', t.original_title === t.title ? undefined : t.original_title],
+    ['Original Title', t.original_title === t.title ? undefined : t.original_title],
     ['Status', t.status],
-    [series ? 'First air date' : 'Release date', longDate(t.date)],
-    [series ? 'Episode runtime' : 'Runtime', formatRuntime(t.runtime_s)],
-    ['Original language', languageName(t.original_language)],
+    [series ? 'First Air Date' : 'Release Date', longDate(t.date)],
+    [series ? 'Episode Runtime' : 'Runtime', formatRuntime(t.runtime_s)],
+    ['Original Language', languageName(t.original_language)],
     [makers.length > 1 ? `${maker}s` : maker, makers.slice(0, 3).join(', ')],
-    ['Other names', names.length > MAX_NAMES ? undefined : names.join(', ')],
+    ['Other Names', names.length > MAX_NAMES ? undefined : names.join(', ')],
   ]
   return rows.filter((row): row is [string, string] => !!row[1])
 }
@@ -148,9 +148,9 @@ function SeasonRow({ season, seriesId }: { season: Season; seriesId?: string }) 
   const cast = stored ? episodeCredits(stored.cast).cast.slice(0, MAX_SEASON_CAST).map((p) => p.name).join(', ') : ''
   const poster = posterSrc(stored?.poster_url, getConfig().apiBase, imageWidthFor(SEASON_POSTER_W))
   const rows = [
-    ['First aired', longDate(airDate)],
+    ['First Aired', longDate(airDate)],
     ['Episodes', total ? String(total) : undefined],
-    ['In your library', stored ? `${stored.available_count} of ${stored.episode_count}` : undefined],
+    ['In Your Library', stored ? `${stored.available_count} of ${stored.episode_count}` : undefined],
     ['Cast', cast],
   ].filter((row): row is [string, string] => !!row[1])
   return (
@@ -314,18 +314,18 @@ export function RequestCard({ hit, match, libraryItem, canOpen = true, onClose, 
                 {asks && (
                   <>
                     <HeroButton data-checking={hidden || undefined} disabled={hidden || inFlight} onClick={() => setGranular(true)}>
-                      {!hidden && offer === 'more' && series ? 'Request more…' : 'Request…'}
+                      {!hidden && offer === 'more' && series ? 'Request More…' : 'Request…'}
                     </HeroButton>
                     {(hidden || offer === 'new') && (
                       <HeroButton primary data-checking={hidden || undefined} disabled={hidden || inFlight} onClick={() => quick.mutate({ metadata_id: metadataId ?? '' })}>
-                        {quick.isPending ? 'Requesting…' : 'Quick request'}
+                        {quick.isPending ? 'Requesting…' : 'Quick Request'}
                       </HeroButton>
                     )}
                   </>
                 )}
                 {cancels.map((g) => (
                   <HeroButton key={g.key} disabled={cancel.isPending} onClick={() => cancel.mutate(g.cancel)}>
-                    {cancel.isPending && cancel.variables === g.cancel ? 'Canceling…' : g.seasons ? `Cancel request for ${g.seasons}` : 'Cancel request'}
+                    {cancel.isPending && cancel.variables === g.cancel ? 'Canceling…' : g.seasons ? `Cancel Request for ${g.seasons}` : 'Cancel Request'}
                   </HeroButton>
                 ))}
                 {/* A title with no file can still be opened on purpose, to monitor it or to search it. */}
@@ -357,7 +357,7 @@ export function RequestCard({ hit, match, libraryItem, canOpen = true, onClose, 
               <EpisodeFacts credits={details.data} what={what} pending={false} links={[]} makers={false} crew={false} />
             )}
             {crew.length > 0 && (
-              <dl className="rqc-crew" aria-label="Key crew">
+              <dl className="rqc-crew" aria-label="Key Crew">
                 {crew.map(([job, names]) => <div key={job}><dt>{job}</dt><dd>{names}</dd></div>)}
               </dl>
             )}

@@ -66,13 +66,13 @@ test('General has the Acquisition switch, off; turning it on saves the setting a
   const acquisition = await section()
   expect(acquisition.getByText(/only serves the libraries you have/)).toBeInTheDocument()
   expect(acquisition.getByText('Find and Download Media')).toBeInTheDocument()
-  expect(acquisition.queryByText('Restart needed')).toBeNull()
+  expect(acquisition.queryByText('Restart Needed')).toBeNull()
   const toggle = acquisition.getByRole('switch', { name: 'Off' })
   expect(toggle).not.toBeChecked()
   fireEvent.click(toggle)
   await waitFor(() => expect(patched).toEqual([{ KOWNIP_ACQUISITION_ENABLED: 'true' }]))
   expect(await acquisition.findByRole('switch', { name: 'On' })).toBeChecked()
-  expect(await acquisition.findByText('Restart needed')).toBeInTheDocument()
+  expect(await acquisition.findByText('Restart Needed')).toBeInTheDocument()
 })
 
 test('the switch stays on a server that has acquisition, to turn it off', async () => {

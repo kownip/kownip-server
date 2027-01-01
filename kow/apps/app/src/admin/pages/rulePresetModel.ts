@@ -108,7 +108,7 @@ export function introText(body: Required<RuleImportInput>, here: number, first: 
 }
 
 export const presetSaveLabel = ({ formats }: Required<RuleImportInput>) =>
-  formats.length > 0 ? `Add profile and ${formats.length} ${formats.length === 1 ? 'format' : 'formats'}` : 'Add profile'
+  formats.length > 0 ? `Add Profile and ${formats.length} ${formats.length === 1 ? 'Format' : 'Formats'}` : 'Add Profile'
 
 /** A date with no time, so no time zone can move it. */
 const dayOf = (iso: string) => dateText(`${iso}T00:00:00Z`, 'UTC')

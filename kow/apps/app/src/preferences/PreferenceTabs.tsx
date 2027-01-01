@@ -21,7 +21,7 @@ function PlanRow({ row }: { row: Row }) {
       id={row.id}
       name={row.name}
       desc={<MarkedText text={row.desc} />}
-      tag={planned ? 'Coming soon' : undefined}
+      tag={planned ? 'Coming Soon' : undefined}
       tone={planned ? 'planned' : undefined}
       extra={(note || row.preview || row.below) && <>{note}{row.preview}{row.below}</>}
     >

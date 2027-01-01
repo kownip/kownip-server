@@ -676,7 +676,7 @@ function Player({ session, full, stage, asked, onMinimize, onStop, onBack, onExp
       categories={[
         {
           id: 'quality',
-          label: 'Video quality',
+          label: 'Video Quality',
           icon: <QualityIcon />,
           options: qualities.map((q) => ({ key: q.id ?? q.label, label: q.label, badge: q.badge, checked: q.id === shownQuality, onSelect: () => pickQuality(q.id) })),
           footer: videoNote,
@@ -687,7 +687,7 @@ function Player({ session, full, stage, asked, onMinimize, onStop, onBack, onExp
           icon: <AudioIcon />,
           // One track still opens the tab, so that its language and codec show.
           disabled: tracksPending || audios.length === 0,
-          unavailableNote: tracksPending ? 'Loading audio tracks' : audios.length === 0 ? 'No audio tracks for this title' : undefined,
+          unavailableNote: tracksPending ? 'Loading Audio Tracks' : audios.length === 0 ? 'No audio tracks for this title' : undefined,
           options: audios.map((a) => ({ key: String(a.number), label: a.name, badge: a.badge, checked: a.number === activeAudio, onSelect: () => pickAudio(a) })),
           footer: audioNote,
         },
@@ -696,7 +696,7 @@ function Player({ session, full, stage, asked, onMinimize, onStop, onBack, onExp
           label: 'Subtitles',
           icon: <SubtitlesIcon />,
           disabled: tracksPending,
-          unavailableNote: tracksPending ? 'Loading subtitles' : undefined,
+          unavailableNote: tracksPending ? 'Loading Subtitles' : undefined,
           footer: choices.length === 0 ? 'No subtitles for this title' : undefined,
           options: [
             { key: 'off', label: 'Off', checked: activeSub === 0, onSelect: () => pickSub('off') },
@@ -705,9 +705,9 @@ function Player({ session, full, stage, asked, onMinimize, onStop, onBack, onExp
         },
         {
           id: 'other',
-          label: 'Other settings',
+          label: 'Other Settings',
           icon: <SettingsIcon />,
-          switches: [{ key: 'debug', label: 'Debug info', hint: 'Video specs and player stats', checked: debugInfo, onChange: setDebugInfo }],
+          switches: [{ key: 'debug', label: 'Debug Info', hint: 'Video specs and player stats', checked: debugInfo, onChange: setDebugInfo }],
         },
       ]}
     />
@@ -721,7 +721,7 @@ function Player({ session, full, stage, asked, onMinimize, onStop, onBack, onExp
   const cornerEl = (
     <div className="pl-corner">
       <div className="pl-corner-top">
-        <Btn label={['Medium window', 'Large window', 'Small window'][mini.size]!} onClick={mini.cycle} className="pl-size"><ResizeIcon level={(['small', 'medium', 'large'] as const)[mini.size]} /></Btn>
+        <Btn label={['Medium Window', 'Large Window', 'Small Window'][mini.size]!} onClick={mini.cycle} className="pl-size"><ResizeIcon level={(['small', 'medium', 'large'] as const)[mini.size]} /></Btn>
         <span className="pl-sp" />
         <Btn label="Close" onClick={stop}><CloseIcon /></Btn>
       </div>
@@ -731,7 +731,7 @@ function Player({ session, full, stage, asked, onMinimize, onStop, onBack, onExp
         <Btn label={`Forward ${skipSeconds} seconds`} onClick={() => skip(skipSeconds)} className="pl-more"><SkipForwardIcon seconds={skipSeconds} /></Btn>
       </div>
       <div className="pl-corner-title">{title}</div>
-      <div className="pl-corner-open"><Btn label="Open player" onClick={openPage}><OpenPlayerIcon /></Btn></div>
+      <div className="pl-corner-open"><Btn label="Open Player" onClick={openPage}><OpenPlayerIcon /></Btn></div>
       <CornerLine controller={controller} />
     </div>
   )
@@ -750,10 +750,10 @@ function Player({ session, full, stage, asked, onMinimize, onStop, onBack, onExp
           <div className="pl-error-more">
             {failed.details && (
               <button type="button" className="pl-error-link" aria-expanded={detailsOpen} aria-controls={detailsId} onClick={() => setDetailsFor(detailsOpen ? null : failed)}>
-                Technical details<DisclosureChevronIcon className="pl-error-chev" />
+                Technical Details<DisclosureChevronIcon className="pl-error-chev" />
               </button>
             )}
-            {canReport && <button type="button" className="pl-error-link" onClick={() => setReport(playbackError(failed, { id: session.id, title, sub }, controller.diagnostics()))}>Report problem</button>}
+            {canReport && <button type="button" className="pl-error-link" onClick={() => setReport(playbackError(failed, { id: session.id, title, sub }, controller.diagnostics()))}>Report Problem</button>}
           </div>
         )}
       </div>
@@ -868,9 +868,9 @@ function Player({ session, full, stage, asked, onMinimize, onStop, onBack, onExp
           <div className="pl-foot">
             <SeekBar controller={controller} disabled={hostOff || bootOff} room={driven} />
             <div className="pl-tools">
-              <Btn label="Minimise to a small window" onClick={minimize}><MiniPlayerIcon /></Btn>
+              <Btn label="Minimise to a Small Window" onClick={minimize}><MiniPlayerIcon /></Btn>
               {/* In a Watch Party room the room owns the speed (small changes keep the devices in sync). */}
-              {!(driven && watchParty?.room) && <Btn label="Playback speed" disabled={bootOff} onClick={() => keepAlso({ speed: nextSpeed(speed) })} className="pl-text">{speed}×</Btn>}
+              {!(driven && watchParty?.room) && <Btn label="Playback Speed" disabled={bootOff} onClick={() => keepAlso({ speed: nextSpeed(speed) })} className="pl-text">{speed}×</Btn>}
               {volumeEl}
               <span className="pl-sp" />
               {episodeNavEl}
@@ -892,7 +892,7 @@ function Player({ session, full, stage, asked, onMinimize, onStop, onBack, onExp
               {episodeNavEl}
               {playbackMenuEl}
               <Btn label="Fullscreen" onClick={openPageFullscreen}><FullscreenIcon /></Btn>
-              <Btn label="Open player" onClick={openPage}><OpenPlayerIcon /></Btn>
+              <Btn label="Open Player" onClick={openPage}><OpenPlayerIcon /></Btn>
             </div>
           </div>
           {toast && <div className="kow-glass kow-glass--toast pl-toast" data-material="toast" role="status">{toast}</div>}
@@ -900,7 +900,7 @@ function Player({ session, full, stage, asked, onMinimize, onStop, onBack, onExp
         </>
       ) : !over && cornerEl}
 
-      {full && helpOpen && <Preview title="Keyboard shortcuts" className="pl-keys" container={root} onClose={() => setHelpOpen(false)}><KeyList keys={playerKeys(skipSeconds)} /></Preview>}
+      {full && helpOpen && <Preview title="Keyboard Shortcuts" className="pl-keys" container={root} onClose={() => setHelpOpen(false)}><KeyList keys={playerKeys(skipSeconds)} /></Preview>}
       {full && confirmExit && (
         <ConfirmDialog layer="page" focusConfirm title="Close the player?" confirmLabel="Close" onConfirm={stop} onCancel={() => setConfirmExit(false)}>
           <p>Playback will stop.</p>
@@ -910,7 +910,7 @@ function Player({ session, full, stage, asked, onMinimize, onStop, onBack, onExp
       {!over && errorEl}
       {over && createPortal(
         // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions, jsx-a11y/click-events-have-key-events -- the picture's click, as on the video; the keyboard has the Open player button
-        <div ref={overControls} className="pl pl-over" popover={HAS_POPOVER ? 'manual' : undefined} role="group" aria-label="Mini player" {...looks} style={mini.style}
+        <div ref={overControls} className="pl pl-over" popover={HAS_POPOVER ? 'manual' : undefined} role="group" aria-label="Mini Player" {...looks} style={mini.style}
           onClick={(e) => { if (e.target === e.currentTarget && !mini.moved.current) openPage() }}>
           {cornerEl}
           {errorEl}

@@ -96,13 +96,13 @@ export function ImportDialog({ kind, onClose, onSaved, onFormat }: ImportDialogP
         unsaved={!save.isPending}
         variant="modal"
         className="rule-transfer"
-        back={{ label: 'Back to the file', onBack: back, asks: JSON.stringify(choices) !== JSON.stringify(startChoices(reading)) }}
+        back={{ label: 'Back to the File', onBack: back, asks: JSON.stringify(choices) !== JSON.stringify(startChoices(reading)) }}
         footer={
           <>
             {error && <FormNotice tone="negative">{error}</FormNotice>}
             <DrawerCancel />
             {single
-              ? <button className="btn primary" type="button" onClick={() => { const format = formatToAdd(single); if (format) onFormat?.(format) }}>Open in the editor</button>
+              ? <button className="btn primary" type="button" onClick={() => { const format = formatToAdd(single); if (format) onFormat?.(format) }}>Open in the Editor</button>
               : !nothing && (
                 <button className="btn primary" type="button" disabled={save.isPending || open.length > 0 || unnamed} onClick={store}>
                   {save.isPending ? 'Saving…' : saveLabel(body)}
@@ -171,7 +171,7 @@ function Review({ reading, choices, single, nothing, onChange }: {
       {reading.notes.length > 0 && <Notes notes={reading.notes} />}
 
       {reading.profiles.length > 0 && (
-        <section aria-label="Quality profiles">
+        <section aria-label="Quality Profiles">
           <h3>Profiles</h3>
           <ul className="rule-items">
             {reading.profiles.map((draft, i) => {
@@ -188,7 +188,7 @@ function Review({ reading, choices, single, nothing, onChange }: {
                     ) : (
                       <>
                         <span className="rule-item-name">{draft.name || 'Profile with no name'}</span>
-                        <span className="rule-item-state">Left out</span>
+                        <span className="rule-item-state">Left Out</span>
                       </>
                     )}
                   </div>
@@ -201,8 +201,8 @@ function Review({ reading, choices, single, nothing, onChange }: {
       )}
 
       {reading.formats.length > 0 && (
-        <section aria-label="Custom formats">
-          {kind === 'quality-profiles' && <h3>Custom formats they score</h3>}
+        <section aria-label="Custom Formats">
+          {kind === 'quality-profiles' && <h3>Custom Formats They Score</h3>}
           <ul className="rule-items">
             {reading.formats.map((format) => (
               <FormatItem key={format.ref} format={format}
@@ -241,8 +241,8 @@ export function Change({ label, from, to }: { label: string; from: string; to: s
 
 /** How a format of the file stands, beside its name. A format with a choice says it in the choice. */
 export function stateText(format: RuleFileFormat, choice: string | undefined, single: boolean): string | undefined {
-  if (format.state === 'left_out') return 'Left out'
-  if (format.state === 'same') return 'Already here'
+  if (format.state === 'left_out') return 'Left Out'
+  if (format.state === 'same') return 'Already Here'
   if (format.state === 'changed') return 'Already here, changed. Yours is used'
   if (format.state === 'older') return 'Already here, an older version. Yours is used'
   if (format.state === 'clash') return single ? `Its name is taken here. It opens as “${format.free_name}”.` : 'Another format here has this name'
@@ -287,7 +287,7 @@ export function FormatPick({ kind, format, choices, onChange }: { kind: RuleFile
 
 export function Notes({ notes }: { notes: RuleFileNote[] }) {
   return (
-    <ul className="rule-notes" aria-label="What changed">
+    <ul className="rule-notes" aria-label="What Changed">
       {notes.map((note, i) => (
         <li key={i}>{note.condition && <><strong>{note.condition}</strong>: </>}{note.text}</li>
       ))}

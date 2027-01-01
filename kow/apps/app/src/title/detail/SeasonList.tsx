@@ -455,7 +455,7 @@ export function SeasonList({ series, progress, progressPending, play, onCurrent,
         </div>
         <span className="td-lhead-end">
           {/* A phone's table has no header row: the box that marks all sits before the count. */}
-          {admin && narrow && <span className="td-all" data-open={table || undefined} inert={!table}><span><Checkbox aria-label="Select all episodes" checked={allMarked} indeterminate={!allMarked && marked.size > 0} onChange={() => markAll(!allMarked)} /></span></span>}
+          {admin && narrow && <span className="td-all" data-open={table || undefined} inert={!table}><span><Checkbox aria-label="Select All Episodes" checked={allMarked} indeterminate={!allMarked && marked.size > 0} onChange={() => markAll(!allMarked)} /></span></span>}
           <span className="td-count">{admin && seasonCount ? <SeasonSummary count={seasonCount} /> : guide.data ? <>{items.length} {items.length === 1 ? 'episode' : 'episodes'}</> : !guide.isError && <SkeletonBar width={80} />}</span>
           {(phone || !fillViewport) && viewSwitch}
         </span>

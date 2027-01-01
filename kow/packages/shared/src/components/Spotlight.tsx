@@ -98,7 +98,7 @@ function takeRoom({ scroller, before }: Room) {
     spotlight closes. In a window too small for both, the card gets lower and its words scroll. Any key, a click on the dimmed page, or the button calls `onClose` (and focus goes back to where it was); Escape and Enter are swallowed so
     they close only the spotlight, not what is under it. A click inside it is marked `data-spotlight`, so a popover under it does not take it for a click outside. `target` must be stable (a `useCallback`): it finds the
     element to light, and returns null when there is nothing to light. The caller decides whether it shows. `mark` also gives the target the keyboard-focus outline while the tip shows. */
-export function Spotlight({ target, label, title, children, action = 'Got it', overlay, mark = false, animateCard = true, onClose }: { target: () => HTMLElement | null; label: string; title: string; children: ReactNode; action?: string; overlay?: ReactNode; mark?: boolean; animateCard?: boolean; onClose: () => void }) {
+export function Spotlight({ target, label, title, children, action = 'Got It', overlay, mark = false, animateCard = true, onClose }: { target: () => HTMLElement | null; label: string; title: string; children: ReactNode; action?: string; overlay?: ReactNode; mark?: boolean; animateCard?: boolean; onClose: () => void }) {
   const [box, setBox] = useState<DOMRect>()
   const [place, setPlace] = useState<Place>()
   const card = useRef<HTMLDivElement>(null)
@@ -179,7 +179,7 @@ export function Spotlight({ target, label, title, children, action = 'Got it', o
   const vars = { '--x': `${box.left + box.width / 2}px`, '--y': `${box.top + box.height / 2}px`, '--rx': `${box.width / 2 + 520}px`, '--ry': `${box.height / 2 + 380}px` } as CSSProperties
   return createPortal(
     <div className="spot" data-spotlight role="dialog" aria-label={label} style={vars}>
-      <button type="button" className="spot-dim" tabIndex={-1} aria-label="Close tip" onClick={onClose} />
+      <button type="button" className="spot-dim" tabIndex={-1} aria-label="Close Tip" onClick={onClose} />
       {overlay}
       <div
         ref={card} className="spot-card" data-static={!animateCard || undefined} data-side={place?.side ?? 'below'} data-capped={place?.cap !== undefined || undefined}

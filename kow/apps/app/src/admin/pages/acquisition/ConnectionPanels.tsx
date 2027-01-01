@@ -77,7 +77,7 @@ export function IndexersPanel() {
             </SettingsCard>
           )
         })}
-        <AddCard label="Add indexer" icon={<AddIcon />} onPress={() => setOpen({})} />
+        <AddCard label="Add Indexer" icon={<AddIcon />} onPress={() => setOpen({})} />
       </ul>
       {open && (
         <IndexerModal
@@ -111,7 +111,7 @@ export function ClientsPanel() {
       {all.length > 0
         ? <ClientList clients={all} onEdit={(client) => setOpen({ client })} onQueue={setQueue} />
         : <EmptyState className="acq-empty" fill={false}>No download clients yet. Add one to download releases.</EmptyState>}
-      <button type="button" className="btn client-add" onClick={() => setOpen({})}><AddIcon /> Add client</button>
+      <button type="button" className="btn client-add" onClick={() => setOpen({})}><AddIcon /> Add Client</button>
       {open && (
         <ClientModal
           key={open.client?.id ?? 'new'}

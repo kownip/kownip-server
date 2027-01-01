@@ -22,8 +22,8 @@ export function SelectTools({ select, count, all, buttonRef, tipEnd, children }:
 }) {
   const { selecting, visibleCount, allVisibleSelected } = select
   const selected = select.selection.size
-  const modeLabel = selecting ? 'Leave select mode' : 'Select mode'
-  const allLabel = visibleCount === 0 ? `Select all ${all}` : `${allVisibleSelected ? 'Deselect' : 'Select'} all ${count(visibleCount)}`
+  const modeLabel = selecting ? 'Leave Select Mode' : 'Select Mode'
+  const allLabel = visibleCount === 0 ? `Select All ${all}` : `${allVisibleSelected ? 'Deselect' : 'Select'} All ${count(visibleCount)}`
   return (
     <>
       {selecting && (

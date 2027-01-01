@@ -41,7 +41,7 @@ export function ResetPasswordDialog({ user, onClose, onSaved }: {
       {formError && <FormNotice tone="negative">{formError}</FormNotice>}
       <DrawerCancel />
       <button className="btn primary" type="submit" form={formId} disabled={update.isPending}>
-        {update.isPending ? 'Saving…' : `${verb} password`}
+        {update.isPending ? 'Saving…' : `${verb} Password`}
       </button>
     </>
   )
@@ -51,7 +51,7 @@ export function ResetPasswordDialog({ user, onClose, onSaved }: {
       <form id={formId} className="mform" onSubmit={submit} aria-label={title}>
         <Field
           wide
-          label="New password"
+          label="New Password"
           hint={`A new password signs this user out everywhere. ${PASSWORD_HINT}`}
           error={fieldError}
         >

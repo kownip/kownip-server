@@ -5,12 +5,12 @@ import './Effects.css'
 
 const SURFACES = [
   { value: 'glass', label: 'Glass' },
-  { value: 'flat-black', label: 'Flat black', hint: 'Coming soon', disabled: true },
-  { value: 'original', label: 'Original', hint: 'Coming soon', disabled: true },
+  { value: 'flat-black', label: 'Flat Black', hint: 'Coming Soon', disabled: true },
+  { value: 'original', label: 'Original', hint: 'Coming Soon', disabled: true },
 ]
 
 const SWITCH: { label: string; value: SystemSwitch }[] = [
-  { label: 'Follow system', value: 'system' },
+  { label: 'Follow System', value: 'system' },
   { label: 'On', value: 'on' },
   { label: 'Off', value: 'off' },
 ]
@@ -20,7 +20,7 @@ export function SurfaceStyle() {
   const [look, setLook] = useLook()
   return (
     <ChoiceList
-      label="Surface style"
+      label="Surface Style"
       choices={SURFACES}
       value={look.theme}
       onChange={(value) => { if (value === 'glass') setLook({ theme: value }) }}
@@ -45,10 +45,10 @@ function SystemSwitchControl({ label, setting }: { label: string; setting: 'redu
 }
 
 /** Swap glass for solid surfaces, or follow the device setting. */
-export const ReduceTransparencyControl = () => <SystemSwitchControl label="Reduce transparency" setting="reduceTransparency" />
+export const ReduceTransparencyControl = () => <SystemSwitchControl label="Reduce Transparency" setting="reduceTransparency" />
 
 /** Swap slides and zooms for quick fades, or follow the device setting. */
-export const ReduceMotionControl = () => <SystemSwitchControl label="Reduce motion" setting="reduceMotion" />
+export const ReduceMotionControl = () => <SystemSwitchControl label="Reduce Motion" setting="reduceMotion" />
 
 const BLURS: { label: string; value: BlurStrength }[] = [
   { label: 'Low', value: 'low' },
@@ -62,7 +62,7 @@ export function BlurStrengthControl() {
   const solid = useReducedTransparency()
   return (
     <Segmented
-      label="Blur strength"
+      label="Blur Strength"
       options={BLURS.map((option) => option.label)}
       value={BLURS.find((option) => option.value === look.blur)!.label}
       disabled={solid}
@@ -76,7 +76,7 @@ export function BlurStrengthControl() {
 
 /** Why the blur cannot be changed now, or nothing. */
 export function BlurStrengthNote() {
-  return useReducedTransparency() ? <span className="kow-set-meta">Reduce transparency is on, so there is no blur.</span> : null
+  return useReducedTransparency() ? <span className="kow-set-meta">Reduce Transparency is on, so there is no blur.</span> : null
 }
 
 const BLUR_SAYS: Record<BlurStrength, string> = {

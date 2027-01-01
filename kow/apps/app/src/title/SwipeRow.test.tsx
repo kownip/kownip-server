@@ -23,7 +23,7 @@ function setup(choices: SwipeChoices) {
 }
 
 test('a long swipe right runs the long action', () => {
-  const c = { rightShort: choice('Play'), rightLong: choice('From start') }
+  const c = { rightShort: choice('Play'), rightLong: choice('From Start') }
   const { swipe } = setup(c)
   swipe([[20, 100], [35, 100], [120, 100], [260, 100]])
   expect(c.rightLong.run).toHaveBeenCalledOnce()

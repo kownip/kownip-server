@@ -16,11 +16,11 @@ afterEach(() => {
   localStorage.clear()
 })
 
-const button = () => screen.findByRole('button', { name: /^Report a bug/ })
+const button = () => screen.findByRole('button', { name: /^Report a Bug/ })
 /** Opens the form. */
 async function form() {
   fireEvent.click(await button())
-  const dialog = await screen.findByRole('dialog', { name: 'Report a bug' })
+  const dialog = await screen.findByRole('dialog', { name: 'Report a Bug' })
   const field = within(dialog).getByRole('textbox', { name: 'What went wrong?' })
   return { dialog, field, send: within(dialog).getByRole('button', { name: 'Send' }) }
 }
@@ -71,7 +71,7 @@ test('an image can be pasted anywhere on the form, dropped, or picked; text in t
   const { dialog } = await form()
   paste(within(dialog).getByRole('button', { name: 'Send' }), [png()])
   fireEvent.drop(dialog.querySelector('.bug-note')!, { dataTransfer: { files: [png('dropped.png')] } })
-  fireEvent.change(within(dialog).getByLabelText('Image files'), { target: { files: [png('picked.png')] } })
+  fireEvent.change(within(dialog).getByLabelText('Image Files'), { target: { files: [png('picked.png')] } })
   await waitFor(() => expect(draft()?.images).toHaveLength(3))
   expect(paste(within(dialog).getByRole('textbox'), [png()], 'also text')).toBe(true)
   expect(paste(within(dialog).getByRole('textbox'), [], 'only text')).toBe(true)
@@ -81,7 +81,7 @@ test('a file that is not an image, or that the server refuses, is named and the 
   app()
   const { dialog, field } = await form()
   type(field, 'Keep me')
-  fireEvent.change(within(dialog).getByLabelText('Image files'), { target: { files: [new File(['x'], 'notes.pdf', { type: 'application/pdf' })] } })
+  fireEvent.change(within(dialog).getByLabelText('Image Files'), { target: { files: [new File(['x'], 'notes.pdf', { type: 'application/pdf' })] } })
   expect(within(dialog).getByRole('alert')).toHaveTextContent('notes.pdf is not a PNG, JPEG, WebP or GIF image.')
   server.refuse = { status: 415, code: 'unsupported_media_type' }
   paste(field, [png()])
@@ -93,13 +93,13 @@ test('a file that is not an image, or that the server refuses, is named and the 
 test('closing the form keeps the draft: a dot on the button, and all of it on opening again', async () => {
   app()
   const first = await form()
-  type(first.field, 'Not finished')
+  type(first.field, 'Not Finished')
   paste(first.field, [png()])
   close(first.dialog)
   expect(screen.queryByRole('dialog')).toBeNull()
-  expect(await screen.findByRole('button', { name: 'Report a bug. You have a draft.' })).toBeInTheDocument()
+  expect(await screen.findByRole('button', { name: 'Report a Bug. You have a draft.' })).toBeInTheDocument()
   const again = await form()
-  expect(again.field).toHaveValue('Not finished')
+  expect(again.field).toHaveValue('Not Finished')
   expect(await within(again.dialog).findByRole('button', { name: 'Open image 1' })).toBeInTheDocument()
 })
 
@@ -198,7 +198,7 @@ test('sending makes a ticket, clears the draft and offers the ticket', async () 
   expect(server.tickets[0]!.messages[0]).toMatchObject({ text: 'The poster is blank', images: [expect.any(String)] })
   expect(server.sent('POST', '')).toHaveLength(1)
   expect(draft()).toBeUndefined()
-  expect(await screen.findByRole('button', { name: 'Report a bug' })).toBeInTheDocument()
+  expect(await screen.findByRole('button', { name: 'Report a Bug' })).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Open' }))
   expect(screen.getByLabelText('address')).toHaveTextContent(`/admin/bug-reports/${server.tickets[0]!.id}`)
 })
@@ -239,7 +239,7 @@ test('the button is on every page of an admin, the portal included, and not on s
     cleanup()
     app(at)
     await act(async () => { await new Promise((done) => setTimeout(done, 20)) })
-    expect(screen.queryByRole('button', { name: /Report a bug/ }), at).toBeNull()
+    expect(screen.queryByRole('button', { name: /Report a Bug/ }), at).toBeNull()
   }
 })
 
@@ -252,20 +252,20 @@ test('the button is on the list of reports and not on the page of one, where it 
   app(`/admin/bug-reports/${'a'.repeat(32)}`)
   // The form behind the button is there once it has asked for the draft.
   await waitFor(() => expect(asked()).toBeGreaterThan(before))
-  expect(screen.queryByRole('button', { name: /Report a bug/ })).toBeNull()
+  expect(screen.queryByRole('button', { name: /Report a Bug/ })).toBeNull()
 })
 
 test('a person who is not an admin has no button, and nothing is asked', async () => {
   start({ is_admin: false })
   app('/')
-  await screen.findByRole('button', { name: 'Keyboard shortcuts' })
-  expect(screen.queryByRole('button', { name: /Report a bug/ })).toBeNull()
+  await screen.findByRole('button', { name: 'Keyboard Shortcuts' })
+  expect(screen.queryByRole('button', { name: /Report a Bug/ })).toBeNull()
   expect(server.calls.filter((call) => call.path.startsWith('/drafts'))).toHaveLength(0)
 })
 
 test('it comes after the `?` button, which the place of both depends on', async () => {
   app('/')
-  const help = await screen.findByRole('button', { name: 'Keyboard shortcuts' })
+  const help = await screen.findByRole('button', { name: 'Keyboard Shortcuts' })
   const bug = await button()
   expect(bug.matches('.kb-help ~ .bug-btn')).toBe(true)
   expect(help.compareDocumentPosition(bug) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()

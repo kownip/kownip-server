@@ -4,7 +4,7 @@ import { USER_TABS } from './userTabs'
 /** The page's own shape while the account loads: crumb, avatar and name lines, the tab names, the row of figures. */
 export function UserPageSkeleton() {
   return (
-    <div className="page-head ins-page user-page" role="status" aria-label="Loading the user" aria-busy="true">
+    <div className="page-head ins-page user-page" role="status" aria-label="Loading the User" aria-busy="true">
       <div className="user-head" aria-hidden="true">
         <SkeletonBar className="crumb user-sk-crumb" />
         <div className="user-head-row">

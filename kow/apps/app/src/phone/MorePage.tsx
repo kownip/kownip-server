@@ -47,7 +47,7 @@ export function preferenceGroups(go: (to: string) => void): MoreGroupData[] {
 /** The Server Settings list: every system page this server has, in the side rail's groups (Media, Server, Diagnostics). `go` gets the app path. */
 export function systemGroups(acquisition: boolean, go: (to: string) => void): MoreGroupData[] {
   return navGroups(acquisition).map((group, n) => ({
-    label: NAV_GROUP_LABELS[n] ?? 'More pages',
+    label: NAV_GROUP_LABELS[n] ?? 'More Pages',
     items: group.map((item) => ({ key: item.to, label: item.label, icon: <NavIcon name={item.icon} />, navigates: true, onSelect: () => go(`/admin${item.to}`) })),
   }))
 }

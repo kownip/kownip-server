@@ -9,9 +9,9 @@ import './HomePicture.css'
 const ROWS = 6
 const POSTERS = 14
 
-/** A miniature Home for the settings of Layout > Home: the banner, Continue watching and the person's own rows, in their
+/** A miniature Home for the settings of Layout > Home: the banner, Continue Watching and the person's own rows, in their
     order. It draws all the settings as they are now, and lights the part that the setting (`of`) changes. While that part is
-    off, the rest is not dimmed. For Continue watching the rows are in the default order: in another one that row can be too
+    off, the rest is not dimmed. For Continue Watching the rows are in the default order: in another one that row can be too
     far down to be in the picture. */
 export function HomePicture({ of }: { of: 'banner' | 'continue' | 'order' }) {
   const { all, shown: mine, standard, layout } = useHomeRowList()
@@ -24,7 +24,7 @@ export function HomePicture({ of }: { of: 'banner' | 'continue' | 'order' }) {
   const caption = of === 'banner'
     ? heroBanner ? 'Home with a large featured title above its rows.' : 'Home without a banner: the first row is at the top.'
     : of === 'continue'
-      ? continueWatching ? 'Home with the Continue watching row.' : 'Home without the Continue watching row.'
+      ? continueWatching ? 'Home with the Continue Watching row.' : 'Home without the Continue Watching row.'
       : `The rows of Home in ${rowOrder === 'custom' ? 'your own' : 'the default'} order: ${names}.`
   return (
     <PreviewStage caption={caption}>

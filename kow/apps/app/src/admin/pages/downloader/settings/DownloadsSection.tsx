@@ -20,14 +20,14 @@ function VerifyForm({ client }: { client: Downloader }) {
   })
   return (
     <>
-      <form id={f.formId} className="mform" onSubmit={f.submit} noValidate aria-label="Downloads settings">
-        <FormGroup title="Article check" lead="How much of a release kownip checks on your provider before it downloads it.">
+      <form id={f.formId} className="mform" onSubmit={f.submit} noValidate aria-label="Downloads Settings">
+        <FormGroup title="Article Check" lead="How much of a release kownip checks on your provider before it downloads it.">
           <div className="mform-wide">
-            <ChoiceList label="Article check" stacked value={f.form.verify} choices={VERIFY_CHOICES} onChange={(verify) => f.set({ verify: verify as Verify })} />
+            <ChoiceList label="Article Check" stacked value={f.form.verify} choices={VERIFY_CHOICES} onChange={(verify) => f.set({ verify: verify as Verify })} />
           </div>
         </FormGroup>
-        <FormGroup title="Active jobs" lead="How many grabs this downloader checks and downloads at the same time. The others wait for their turn, oldest first.">
-          <Field label="Active jobs" error={f.errorOf('active_jobs')}>
+        <FormGroup title="Active Jobs" lead="How many grabs this downloader checks and downloads at the same time. The others wait for their turn, oldest first.">
+          <Field label="Active Jobs" error={f.errorOf('active_jobs')}>
             <select value={f.form.active_jobs} onChange={(e) => f.set({ active_jobs: e.target.value as ActiveJobs })}>
               {ACTIVE_JOBS_CHOICES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
             </select>
@@ -50,12 +50,12 @@ function SeedingForm({ client }: { client: Downloader }) {
   })
   return (
     <>
-      <form id={f.formId} className="mform" onSubmit={f.submit} noValidate aria-label="Downloads settings">
+      <form id={f.formId} className="mform" onSubmit={f.submit} noValidate aria-label="Downloads Settings">
         <FormGroup title="Seeding" lead="When kownip stops sharing a finished download with other peers.">
-          <Field label="Stop seeding at ratio" hint="Leave it empty to seed with no end." error={f.errorOf('seedRatio')}>
+          <Field label="Stop Seeding at Ratio" hint="Leave it empty to seed with no end." error={f.errorOf('seedRatio')}>
             <input type="number" min={0} max={1000} step="0.1" value={f.form.seedRatio} placeholder="Never" onChange={(e) => f.set({ seedRatio: e.target.value })} />
           </Field>
-          <Field label="Stop seeding after minutes" hint="Leave it empty to seed with no end." error={f.errorOf('seedMinutes')}>
+          <Field label="Stop Seeding After Minutes" hint="Leave it empty to seed with no end." error={f.errorOf('seedMinutes')}>
             <input type="number" min={0} value={f.form.seedMinutes} placeholder="Never" onChange={(e) => f.set({ seedMinutes: e.target.value })} />
           </Field>
         </FormGroup>

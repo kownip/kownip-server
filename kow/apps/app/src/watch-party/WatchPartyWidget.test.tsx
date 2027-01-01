@@ -17,7 +17,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 const ref = { id: 'm1', title: 'Dune', kind: 'movie' }
-const entry = (o: object = {}) => ({ id: 'r1', name: 'Movie night', host: { id: 'u1', name: 'Alex' }, member_count: 2, members: [], join: 'open', full: false, item: ref, ...o })
+const entry = (o: object = {}) => ({ id: 'r1', name: 'Movie Night', host: { id: 'u1', name: 'Alex' }, member_count: 2, members: [], join: 'open', full: false, item: ref, ...o })
 
 function api(routes: Record<string, unknown>) {
   const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
@@ -57,9 +57,9 @@ test('not in a room: the name is sent when typed, and still no title', async () 
   vi.stubGlobal('fetch', fetchMock)
   mount(<WatchPartyWidget variant="player" />)
   open()
-  fireEvent.click(await screen.findByRole('button', { name: 'Create room' }))
-  fireEvent.change(screen.getByRole('textbox', { name: 'Room name (optional)' }), { target: { value: ' Fun ' } })
-  fireEvent.submit(screen.getByRole('textbox', { name: 'Room name (optional)' }).closest('form')!)
+  fireEvent.click(await screen.findByRole('button', { name: 'Create Room' }))
+  fireEvent.change(screen.getByRole('textbox', { name: 'Room Name (optional)' }), { target: { value: ' Fun ' } })
+  fireEvent.submit(screen.getByRole('textbox', { name: 'Room Name (optional)' }).closest('form')!)
   await waitFor(() => expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(true))
   const post = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST')!
   expect(JSON.parse(String(post[1]!.body))).toEqual({ name: 'Fun' })
@@ -69,28 +69,28 @@ test('not in a room: Join with code opens the code field in focus; Esc or Cancel
   vi.stubGlobal('fetch', vi.fn(async () => json({ items: [] })))
   mount(<WatchPartyWidget variant="player" />)
   open()
-  fireEvent.click(await screen.findByRole('button', { name: 'Join with code' }))
-  const field = screen.getByRole('textbox', { name: 'Join with a code' })
+  fireEvent.click(await screen.findByRole('button', { name: 'Join With Code' }))
+  const field = screen.getByRole('textbox', { name: 'Join With a Code' })
   expect(document.activeElement).toBe(field)
-  expect(screen.queryByRole('button', { name: 'Create room' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Create Room' })).toBeNull()
   fireEvent.keyDown(field, { key: 'Escape' })
-  expect(screen.queryByRole('textbox', { name: 'Join with a code' })).toBeNull()
-  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Join with code' }))
-  expect(screen.getByRole('button', { name: 'Create room' })).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: 'Join with code' }))
+  expect(screen.queryByRole('textbox', { name: 'Join With a Code' })).toBeNull()
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Join With Code' }))
+  expect(screen.getByRole('button', { name: 'Create Room' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Join With Code' }))
   fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
-  expect(screen.getByRole('button', { name: 'Create room' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Create Room' })).toBeTruthy()
 })
 
 const idle = { item_id: null, file_id: null, phase: 'idle' } as const
 
 test('after the host stopped the video, the panel shows the room title and who stopped it without the empty placeholder', async () => {
-  api({ '/watch-party/rooms/current': { id: 'r1', code: 'C', name: 'Movie night' } })
+  api({ '/watch-party/rooms/current': { id: 'r1', code: 'C', name: 'Movie Night' } })
   mount(<WatchPartyWidget variant="player" />, { watchParty: inRoom({ ...idle, host: 'u2' }, {}, { stoppedBy: 'Sam' }), session: { entered: { id: 'r1' } } })
   open()
-  expect(await screen.findByRole('heading', { level: 2, name: 'Movie night' })).toBeTruthy()
+  expect(await screen.findByRole('heading', { level: 2, name: 'Movie Night' })).toBeTruthy()
   expect(screen.getByText('Sam stopped the video')).toBeTruthy()
-  expect(screen.queryByText('No title yet')).toBeNull()
+  expect(screen.queryByText('No Title Yet')).toBeNull()
 })
 
 test('a locked room asks for the code before it joins', async () => {
@@ -106,7 +106,7 @@ test('a locked room asks for the code before it joins', async () => {
 
 test('an episode card shows the show, then the season, episode and title, and the time left', async () => {
   api({
-    '/watch-party/rooms/current': { id: 'r1', code: 'C', name: 'Movie night', item: { id: 'm1', title: 'SPY x FAMILY S01E04 - The School', kind: 'episode' } },
+    '/watch-party/rooms/current': { id: 'r1', code: 'C', name: 'Movie Night', item: { id: 'm1', title: 'SPY x FAMILY S01E04 - The School', kind: 'episode' } },
     '/episodes/m1': { id: 'm1', series_id: 's1', runtime_s: 1440, files: [{ id: 'f1', duration_ms: 1_400_000 }] },
   })
   mount(<WatchPartyWidget variant="player" />, { watchParty: inRoom({ position_ms: 60_000 }), session: { entered: { id: 'r1' } } })
@@ -118,7 +118,7 @@ test('an episode card shows the show, then the season, episode and title, and th
 })
 
 test('a member row shows Idle with a grey dot, and a member being waited for has an amber dot', async () => {
-  api({ '/watch-party/rooms/current': { id: 'r1', code: 'C', name: 'Movie night', item: ref } })
+  api({ '/watch-party/rooms/current': { id: 'r1', code: 'C', name: 'Movie Night', item: ref } })
   const watchParty = makeWatchParty({
     room: makeRoom({ phase: 'waiting', waiting_on: ['u3'] }), memberId: 'u1:d1',
     members: [makeMember(), makeMember({ id: 'u2:d2', user_id: 'u2', name: 'Sam', watching: false }), makeMember({ id: 'u3:d3', user_id: 'u3', name: 'Kim' })],
@@ -129,24 +129,24 @@ test('a member row shows Idle with a grey dot, and a member being waited for has
   const rows = [...screen.getByRole('list', { name: 'Members' }).querySelectorAll('li')]
   expect(rows[1]!.textContent).toContain('Idle')
   expect(rows[1]!.querySelector('.wp-dot')!.getAttribute('data-dot')).toBe('quiet')
-  expect(rows[2]!.textContent).toContain('Being waited for')
+  expect(rows[2]!.textContent).toContain('Being Waited for')
   expect(rows[2]!.querySelector('.wp-dot')!.getAttribute('data-dot')).toBe('warn')
   expect(rows[0]!.querySelector('.wp-dot')!.getAttribute('data-dot')).toBe('sync')
 })
 
 test('Leave Room in the player menu: the host chooses Leave or End room in a dialog, and the next host is named', async () => {
-  api({ '/watch-party/rooms/current': { id: 'r1', code: 'C', name: 'Movie night', item: ref } })
+  api({ '/watch-party/rooms/current': { id: 'r1', code: 'C', name: 'Movie Night', item: ref } })
   const watchParty = inRoom()
   const send = vi.fn(expectWire)
   watchParty.send = send
   const session = mount(<WatchPartyWidget variant="player" />, { watchParty })
   open()
-  expect(screen.queryByRole('button', { name: 'End room' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'End Room' })).toBeNull()
   fireEvent.click(await screen.findByRole('button', { name: 'Settings' }))
   fireEvent.click(screen.getByRole('button', { name: 'Leave Room' }))
   const dialog = screen.getByRole('alertdialog', { name: 'Leave or end the room?' })
   expect(dialog).toHaveTextContent('Leave: Sam becomes the host.')
-  expect(dialog).toHaveTextContent('End room: the room closes for everyone.')
+  expect(dialog).toHaveTextContent('End Room: the room closes for everyone.')
   expect(send).not.toHaveBeenCalled()
   fireEvent.click(within(dialog).getByRole('button', { name: 'Leave' }))
   expect(send).toHaveBeenCalledWith({ t: 'leave' })
@@ -154,7 +154,7 @@ test('Leave Room in the player menu: the host chooses Leave or End room in a dia
 })
 
 test('the Leave dialog: Enter means Leave, and with nobody else who can be the host it says that the room closes', async () => {
-  api({ '/watch-party/rooms/current': { id: 'r1', code: 'C', name: 'Movie night', item: ref } })
+  api({ '/watch-party/rooms/current': { id: 'r1', code: 'C', name: 'Movie Night', item: ref } })
   const watchParty = inRoom({}, {}, { members: [makeMember(), makeMember({ id: 'u2:d2', user_id: 'u2', name: 'Sam', own_access: false })] })
   watchParty.send = vi.fn(expectWire)
   mount(<WatchPartyWidget variant="player" />, { watchParty })
@@ -168,7 +168,7 @@ test('the Leave dialog: Enter means Leave, and with nobody else who can be the h
 })
 
 test('the acting host can change settings but not remove the host', async () => {
-  api({ '/watch-party/rooms/current': { id: 'r1', code: 'C', name: 'Movie night', item: ref } })
+  api({ '/watch-party/rooms/current': { id: 'r1', code: 'C', name: 'Movie Night', item: ref } })
   const watchParty = inRoom({ host: 'u2', acting_host: 'u1' })
   mount(<WatchPartyWidget variant="player" />, { watchParty })
   open()
@@ -179,7 +179,7 @@ test('the acting host can change settings but not remove the host', async () => 
 
 const people = { items: [{ id: 'u5', name: 'Kim', own_access: true }, { id: 'u6', name: 'Sam Lee', own_access: false }] }
 async function openInvite(watchParty: WatchParty) {
-  api({ '/watch-party/rooms/current': { id: 'r1', code: 'C', name: 'Movie night', item: ref }, '/watch-party/rooms/r1/invitable': people })
+  api({ '/watch-party/rooms/current': { id: 'r1', code: 'C', name: 'Movie Night', item: ref }, '/watch-party/rooms/r1/invitable': people })
   mount(<WatchPartyWidget variant="player" />, { watchParty, session: { entered: { id: 'r1' } } })
   open()
   fireEvent.click(await screen.findByRole('button', { name: 'Invite' }))
@@ -217,7 +217,7 @@ test('declining the share sends nothing', async () => {
 })
 
 test('an empty list says no one is left to invite', async () => {
-  api({ '/watch-party/rooms/current': { id: 'r1', code: 'C', name: 'Movie night', item: ref }, '/watch-party/rooms/r1/invitable': { items: [] } })
+  api({ '/watch-party/rooms/current': { id: 'r1', code: 'C', name: 'Movie Night', item: ref }, '/watch-party/rooms/r1/invitable': { items: [] } })
   mount(<WatchPartyWidget variant="player" />, { watchParty: inRoom(), session: { entered: { id: 'r1' } } })
   open()
   fireEvent.click(await screen.findByRole('button', { name: 'Invite' }))
@@ -225,7 +225,7 @@ test('an empty list says no one is left to invite', async () => {
 })
 
 async function openSettings(watchParty: WatchParty) {
-  api({ '/watch-party/rooms/current': { id: 'r1', code: 'C', name: 'Movie night', item: ref } })
+  api({ '/watch-party/rooms/current': { id: 'r1', code: 'C', name: 'Movie Night', item: ref } })
   mount(<WatchPartyWidget variant="player" />, { watchParty })
   open()
   fireEvent.click(await screen.findByRole('button', { name: 'Settings' }))
@@ -258,11 +258,11 @@ test('every setting sends a flat set_settings with only its own field: value men
   expect(screen.getByRole('region', { name: 'Joining' })).toHaveTextContent('Anyone with access can join.')
 
   page('Playback')
-  choose(/^Who Controls Playback: Everyone$/, 'Host only')
+  choose(/^Who Controls Playback: Everyone$/, 'Host Only')
   expect(send).toHaveBeenLastCalledWith({ t: 'set_settings', control: 'host' })
-  choose(/^When Someone Stalls: Pause once$/, 'Never pause')
+  choose(/^When Someone Stalls: Pause Once$/, 'Never pause')
   expect(send).toHaveBeenLastCalledWith({ t: 'set_settings', stall_policy: 'never' })
-  choose(/^Who Can Add Titles: Ask the host$/, 'Anyone adds')
+  choose(/^Who Can Add Titles: Ask the Host$/, 'Anyone Adds')
   expect(send).toHaveBeenLastCalledWith({ t: 'set_settings', queue_adds: 'anyone' })
 
   // Playback also holds Waiting, a room rule.
@@ -320,18 +320,18 @@ test('the acting host hands the acting role on from the member row, and cannot r
   })
   const send = vi.fn(expectWire)
   watchParty.send = send
-  api({ '/watch-party/rooms/current': { id: 'r1', code: 'C', name: 'Movie night', item: ref } })
+  api({ '/watch-party/rooms/current': { id: 'r1', code: 'C', name: 'Movie Night', item: ref } })
   mount(<WatchPartyWidget variant="player" />, { watchParty })
   open()
   fireEvent.click(await screen.findByRole('button', { name: /^Kim, .*Actions$/ }))
-  expect(screen.queryByRole('menuitem', { name: 'Make host' })).toBeNull()
-  fireEvent.click(screen.getByRole('menuitem', { name: 'Make acting host' }))
+  expect(screen.queryByRole('menuitem', { name: 'Make Host' })).toBeNull()
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Make Acting Host' }))
   expect(send).toHaveBeenCalledWith({ t: 'transfer_acting', user_id: 'u3' })
   expect(screen.queryByRole('button', { name: /^Sam, .*Actions$/ })).toBeNull() // no Remove for the host
 })
 
 test('the host can cancel the Leave dialog, or end the room for everyone', async () => {
-  api({ '/watch-party/rooms/current': { id: 'r1', code: 'C', name: 'Movie night', item: ref } })
+  api({ '/watch-party/rooms/current': { id: 'r1', code: 'C', name: 'Movie Night', item: ref } })
   const watchParty = inRoom()
   const send = vi.fn(expectWire)
   watchParty.send = send
@@ -351,18 +351,18 @@ test('the host can cancel the Leave dialog, or end the room for everyone', async
   expect(screen.getByRole('heading', { name: 'Room Settings' })).toBeTruthy()
   expect(send).not.toHaveBeenCalled()
   fireEvent.click(leave)
-  fireEvent.click(screen.getByRole('button', { name: 'End room' }))
+  fireEvent.click(screen.getByRole('button', { name: 'End Room' }))
   expect(send).toHaveBeenCalledTimes(1)
   expect(send).toHaveBeenCalledWith({ t: 'end' })
 })
 
 test('the player dropdown is the phone drawer in small: the name and Settings on top, people, Invite, queue; Escape goes up a page, then closes', async () => {
-  api({ '/watch-party/rooms/current': { id: 'r1', code: 'C', name: 'Movie night', item: ref }, '/watch-party/rooms/r1/invitable': people })
+  api({ '/watch-party/rooms/current': { id: 'r1', code: 'C', name: 'Movie Night', item: ref }, '/watch-party/rooms/r1/invitable': people })
   mount(<WatchPartyWidget variant="player" />, { watchParty: inRoom(), session: { entered: { id: 'r1' } }, openItem: 'm1' })
   open()
   const parts = [
     await screen.findByRole('button', { name: 'Close' }),
-    screen.getByRole('heading', { name: 'Movie night' }),
+    screen.getByRole('heading', { name: 'Movie Night' }),
     screen.getByRole('button', { name: 'Settings' }),
     screen.getByRole('list', { name: 'Members' }),
     screen.getByRole('button', { name: 'Invite' }),
@@ -384,10 +384,10 @@ test('the player dropdown is the phone drawer in small: the name and Settings on
 
 test('phone drawer over the player that shows the room title: no Now Playing card, the queue starts with it', async () => {
   phoneWidth()
-  api({ '/watch-party/rooms/current': { id: 'r1', code: 'C', name: 'Movie night', item: ref } })
+  api({ '/watch-party/rooms/current': { id: 'r1', code: 'C', name: 'Movie Night', item: ref } })
   mount(<WatchPartyWidget variant="player" />, { watchParty: inRoom(), openItem: 'm1' })
   open()
-  const sheet = await screen.findByRole('dialog', { name: 'Movie night' })
+  const sheet = await screen.findByRole('dialog', { name: 'Movie Night' })
   expect(sheet.querySelector('.wp-now')).toBeNull()
   expect(within(within(sheet).getByRole('region', { name: 'Queue' })).getAllByRole('listitem')[0]).toHaveAttribute('data-now')
 })
@@ -396,10 +396,10 @@ const phoneWidth = () => vi.stubGlobal('matchMedia', vi.fn((query: string) => ({
 
 async function openSheet(watchParty: WatchParty) {
   phoneWidth()
-  api({ '/watch-party/rooms/current': { id: 'r1', code: 'C', name: 'Movie night', item: ref }, '/watch-party/rooms/r1/invitable': people })
+  api({ '/watch-party/rooms/current': { id: 'r1', code: 'C', name: 'Movie Night', item: ref }, '/watch-party/rooms/r1/invitable': people })
   const session = mount(<WatchPartyWidget variant="player" />, { watchParty, session: { entered: { id: 'r1' } } })
   open()
-  return { session, sheet: await screen.findByRole('dialog', { name: 'Movie night' }) }
+  return { session, sheet: await screen.findByRole('dialog', { name: 'Movie Night' }) }
 }
 
 const before = (a: Element, b: Element) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
@@ -419,13 +419,13 @@ test('phone drawer: the members, the Invite chip, then the queue with what plays
 
 test('phone drawer: with no title the note says so, and who stopped the video', async () => {
   const { sheet } = await openSheet(inRoom(idle, {}, { stoppedBy: 'Sam' }))
-  expect(within(sheet).getByText('No title yet')).toBeTruthy()
+  expect(within(sheet).getByText('No Title Yet')).toBeTruthy()
   expect(within(sheet).getByText('Sam stopped the video')).toBeTruthy()
 })
 
 test('phone drawer: a title that waits for this person has Join in its card', async () => {
   phoneWidth()
-  api({ '/watch-party/rooms/current': { id: 'r1', code: 'C', name: 'Movie night', item: ref } })
+  api({ '/watch-party/rooms/current': { id: 'r1', code: 'C', name: 'Movie Night', item: ref } })
   const notice = { notice: { item: 'm1', title: 'Dune', by: 'Sam' }, join: vi.fn() }
   mount(<NoticeContext.Provider value={notice}><WatchPartyWidget variant="player" /></NoticeContext.Provider>, { watchParty: inRoom() })
   open()
@@ -452,7 +452,7 @@ test('phone drawer: Settings is a list, each row opens its page, Back and Escape
   key('Escape')
   expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Room' }))
   key('Escape')
-  expect(screen.getByRole('dialog', { name: 'Movie night' })).toBeTruthy()
+  expect(screen.getByRole('dialog', { name: 'Movie Night' })).toBeTruthy()
   expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Settings' }))
   fireEvent.click(screen.getByRole('button', { name: 'Invite' }))
   expect(await screen.findByText('Kim')).toBeTruthy()
@@ -478,7 +478,7 @@ test('phone drawer, host: Leave Room ends the settings list; its dialog ends the
   fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
   fireEvent.click(screen.getByRole('button', { name: 'Leave Room' }))
   expect(screen.getByRole('alertdialog')).toHaveTextContent('Sam becomes the host.')
-  fireEvent.click(screen.getByRole('button', { name: 'End room' }))
+  fireEvent.click(screen.getByRole('button', { name: 'End Room' }))
   expect(watchParty.send).toHaveBeenCalledWith({ t: 'end' })
   expect(screen.queryByRole('dialog')).toBeNull()
 })
@@ -502,7 +502,7 @@ test.each([['guest', {}], ['acting host', { acting_host: 'u1' }]])('phone drawer
 
 test.each([['playing', 'playing'], ['paused', 'paused'], ['waiting', 'waiting'], ['ended', 'ended'], ['idle', 'no title']] as const)(
   'the player chip marks the room as %s; a click opens the panel and sends nothing', async (phase, word) => {
-    api({ '/watch-party/rooms/current': { id: 'r1', code: 'C', name: 'Movie night', item: ref } })
+    api({ '/watch-party/rooms/current': { id: 'r1', code: 'C', name: 'Movie Night', item: ref } })
     const watchParty = inRoom(phase === 'idle' ? idle : { phase })
     watchParty.send = vi.fn(expectWire)
     mount(<WatchPartyWidget variant="player" />, { watchParty })
@@ -522,7 +522,7 @@ test.each([['playing', 'playing'], ['paused', 'paused'], ['waiting', 'waiting'],
 const pill = () => document.querySelector('.wp-pill') as HTMLElement
 
 test('the pill: up to two avatars, then +N, and an amber ring on a member who cannot play', () => {
-  api({ '/watch-party/rooms/current': { id: 'r1', code: 'C', name: 'Movie night', item: ref } })
+  api({ '/watch-party/rooms/current': { id: 'r1', code: 'C', name: 'Movie Night', item: ref } })
   const watchParty = makeWatchParty({
     room: makeRoom(), memberId: 'u1:d1',
     members: [makeMember(), makeMember({ id: 'u2:d2', user_id: 'u2', name: 'Sam', cant_play: 'no_codec' }), makeMember({ id: 'u3:d3', user_id: 'u3', name: 'Kim' }), makeMember({ id: 'u4:d4', user_id: 'u4', name: 'Lee' })],
@@ -536,7 +536,7 @@ test('the pill: up to two avatars, then +N, and an amber ring on a member who ca
 })
 
 test('the pill: Needs you shows the amber edge, who started what and a Join button, with no drop-down card', () => {
-  api({ '/watch-party/rooms/current': { id: 'r1', code: 'C', name: 'Movie night', item: ref } })
+  api({ '/watch-party/rooms/current': { id: 'r1', code: 'C', name: 'Movie Night', item: ref } })
   const notice = { notice: { item: 'm2', title: 'Heat', by: 'Sam' }, join: vi.fn() }
   mount(<NoticeContext.Provider value={notice}><WatchPartyWidget /></NoticeContext.Provider>, { watchParty: inRoom() })
   expect(pill().getAttribute('data-needs')).toBe('true')
@@ -556,9 +556,9 @@ test('invite: Copy invite link copies the join address, and the code has its own
   vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
   vi.stubGlobal('isSecureContext', true)
   await openInvite(inRoom())
-  fireEvent.click(screen.getByRole('button', { name: 'Copy invite link' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Copy Invite Link' }))
   await waitFor(() => expect(writeText).toHaveBeenCalledWith(`${location.origin}${location.pathname}${location.search}#/watch-party/C`))
-  fireEvent.click(screen.getByRole('button', { name: 'Copy code' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Copy Code' }))
   await waitFor(() => expect(writeText).toHaveBeenLastCalledWith('C'))
   expect(screen.getByRole('list', { name: 'People' })).toBeTruthy()
 })
@@ -568,7 +568,7 @@ test('invite: copying works on a plain http address too, where the browser has n
   Object.defineProperty(document, 'execCommand', { configurable: true, value: () => { copied.push(document.querySelector<HTMLTextAreaElement>('textarea[readonly]')!.value); return true } })
   try {
     await openInvite(inRoom())
-    fireEvent.click(screen.getByRole('button', { name: 'Copy code' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Copy Code' }))
     expect(await screen.findByRole('button', { name: 'Copied' })).toBeInTheDocument()
     expect(copied).toEqual(['C'])
   } finally { Reflect.deleteProperty(document, 'execCommand') }
@@ -602,7 +602,7 @@ test('where the side rail is a bottom bar, the header button opens the Watch Par
 })
 
 test('host crown sits next to host name and state text marks sync vs behind', async () => {
-  api({ '/watch-party/rooms/current': { id: 'r1', code: 'C', name: 'Movie night', item: ref } })
+  api({ '/watch-party/rooms/current': { id: 'r1', code: 'C', name: 'Movie Night', item: ref } })
   const watchParty = makeWatchParty({
     room: makeRoom({ host: 'u1' }),
     memberId: 'u1:d1',
@@ -619,7 +619,7 @@ test('host crown sits next to host name and state text marks sync vs behind', as
 })
 
 test('player variant: renders member faces pill and hides now-playing card when watching the room item', async () => {
-  api({ '/watch-party/rooms/current': { id: 'r1', code: 'C', name: 'Movie night', item: ref } })
+  api({ '/watch-party/rooms/current': { id: 'r1', code: 'C', name: 'Movie Night', item: ref } })
   const watchParty = inRoom()
   mount(<WatchPartyWidget variant="player" />, { watchParty, openItem: 'm1' })
   const trigger = screen.getByRole('button', { name: /^Watch Party/ })
@@ -629,7 +629,7 @@ test('player variant: renders member faces pill and hides now-playing card when 
   await screen.findByRole('list', { name: 'Members' })
   expect(document.querySelector('.wp-now')).toBeNull()
   // The queue starts with the title that plays instead.
-  expect(within(screen.getByRole('region', { name: 'Queue' })).getByText('Now playing')).toBeTruthy()
+  expect(within(screen.getByRole('region', { name: 'Queue' })).getByText('Now Playing')).toBeTruthy()
 
   cleanup()
   mount(<WatchPartyWidget variant="player" />, { watchParty, openItem: 'other-movie' })
@@ -649,10 +649,10 @@ test('an open panel in the player keeps its shape and the typed code when the ph
   api({ '/watch-party/rooms': { items: [] } })
   mount(<WatchPartyWidget variant="player" />)
   open()
-  fireEvent.click(await screen.findByRole('button', { name: 'Join with code' }))
-  const field = screen.getByRole('textbox', { name: 'Join with a code' })
+  fireEvent.click(await screen.findByRole('button', { name: 'Join With Code' }))
+  const field = screen.getByRole('textbox', { name: 'Join With a Code' })
   fireEvent.change(field, { target: { value: 'ABC123' } })
   act(() => { upright = true; heard.forEach((f) => f()) })
-  expect(screen.getByRole('textbox', { name: 'Join with a code' })).toBe(field)
+  expect(screen.getByRole('textbox', { name: 'Join With a Code' })).toBe(field)
   expect(field).toHaveValue('ABC123')
 })

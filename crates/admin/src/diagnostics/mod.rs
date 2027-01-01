@@ -209,7 +209,7 @@ impl Diagnostics {
         if target.request_id.is_some() {
             sections.push(Section {
                 id: "request_log",
-                title: "Server log for the request",
+                title: "Server Log for the Request",
                 body: clean(&report::rows_text(&request_rows)),
                 note: request_rows.is_empty().then(|| {
                     "No rows are stored for this request id. They may have been purged, or the \
@@ -238,7 +238,7 @@ impl Diagnostics {
             };
             sections.push(Section {
                 id: "job_log",
-                title: "Job log",
+                title: "Job Log",
                 body: clean(&report::job_lines_text(&lines)),
                 note,
             });
@@ -252,7 +252,7 @@ impl Diagnostics {
                 .await?;
             sections.push(Section {
                 id: "job_app_log",
-                title: "Server log for the job",
+                title: "Server Log for the Job",
                 body: clean(&report::rows_text(&job_rows)),
                 note: None,
             });

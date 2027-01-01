@@ -111,7 +111,7 @@ export function SetItemAnswers() {
     return (
       <ConfirmDialog
         layer="page" title={picked.title} confirmLabel={`From ${stamp(Math.floor(picked.at / 1000))}`} onConfirm={() => start(picked.at)} onCancel={close}
-        actions={<button type="button" className="btn" onClick={() => start()}>From the beginning</button>}
+        actions={<button type="button" className="btn" onClick={() => start()}>From the Beginning</button>}
       >
         Where does the room start?
       </ConfirmDialog>
@@ -120,10 +120,10 @@ export function SetItemAnswers() {
   if (mode === 'host') {
     return (
       <ConfirmDialog
-        layer="page" title={picked.title} confirmLabel="Play now" onConfirm={() => { close(); playNow(watchParty.send, picked) }} onCancel={close}
+        layer="page" title={picked.title} confirmLabel="Play Now" onConfirm={() => { close(); playNow(watchParty.send, picked) }} onCancel={close}
         actions={<>
-          <button type="button" className="btn" onClick={() => add('next')}>Play next</button>
-          <button type="button" className="btn" onClick={() => add('end')}>Add to queue</button>
+          <button type="button" className="btn" onClick={() => add('next')}>Play Next</button>
+          <button type="button" className="btn" onClick={() => add('end')}>Add to Queue</button>
         </>}
       >
         The room is watching something else.
@@ -131,11 +131,11 @@ export function SetItemAnswers() {
     )
   }
   if (mode === 'add') {
-    return <ConfirmDialog layer="page" title={picked.title} confirmLabel="Add to queue" onConfirm={() => add('end')} onCancel={close}>Add it to the room's queue.</ConfirmDialog>
+    return <ConfirmDialog layer="page" title={picked.title} confirmLabel="Add to Queue" onConfirm={() => add('end')} onCancel={close}>Add it to the room's queue.</ConfirmDialog>
   }
   if (mode === 'ask') {
     return (
-      <ConfirmDialog layer="page" title={picked.title} confirmLabel="Ask the host" onConfirm={() => send({ t: 'queue_request', item_id: id }, 'Sent to the host')} onCancel={close}>
+      <ConfirmDialog layer="page" title={picked.title} confirmLabel="Ask the Host" onConfirm={() => send({ t: 'queue_request', item_id: id }, 'Sent to the host')} onCancel={close}>
         The host decides whether it joins the queue.
       </ConfirmDialog>
     )

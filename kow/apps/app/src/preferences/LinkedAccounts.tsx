@@ -94,7 +94,7 @@ export function LinkedAccounts() {
   const unlinked = providers.filter((p) => !links?.some((l) => l.provider_id === p.id))
 
   return (
-    <Panel title="Linked accounts">
+    <Panel title="Linked Accounts">
       <p className="pf-hint">Sign in to kownip with an account at a different service. Each provider the server allows can link one account.</p>
       {failed && <p className="pf-error" role="alert">{failed}</p>}
       {links && links.length === 0 && <p className="pf-hint">You have no linked accounts.</p>}
@@ -117,7 +117,7 @@ export function LinkedAccounts() {
         <div className="pf-row-actions pf-link-actions">
           {unlinked.map((provider) => (
             <button key={provider.id} type="button" className="btn" disabled={starting !== null} onClick={() => void link(provider)}>
-              {starting === provider.id ? 'Opening…' : `Link ${provider.label} account`}
+              {starting === provider.id ? 'Opening…' : `Link ${provider.label} Account`}
             </button>
           ))}
         </div>

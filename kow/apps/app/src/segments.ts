@@ -5,17 +5,17 @@ import type { AdminSegment, SegmentFile, SegmentKind, SegmentSource, SegmentSpan
 export const KIND_ORDER: readonly SegmentKind[] = ['recap', 'intro', 'credits', 'post_credits', 'preview']
 
 export const KIND_LABEL: Record<SegmentKind, string> = {
-  intro: 'Intro', recap: 'Recap', credits: 'Credits', post_credits: 'After the credits', preview: 'Preview',
+  intro: 'Intro', recap: 'Recap', credits: 'Credits', post_credits: 'After the Credits', preview: 'Preview',
 }
 
 export const SOURCE_LABEL: Record<SegmentSource, string> = {
-  manual: 'Edited by hand', chapter: 'Chapter marks', introdb: 'IntroDB', theintrodb: 'TheIntroDB', aniskip: 'AniSkip',
-  plex: 'Plex', fingerprint: 'Audio match', visual: 'Picture match', subtitle: 'Subtitle timing',
+  manual: 'Edited By Hand', chapter: 'Chapter Marks', introdb: 'IntroDB', theintrodb: 'TheIntroDB', aniskip: 'AniSkip',
+  plex: 'Plex', fingerprint: 'Audio Match', visual: 'Picture Match', subtitle: 'Subtitle Timing',
 }
 
 /** A series' rule as a choice: `library` is no rule (null). */
 export type SeriesRule = 'library' | 'include' | 'exclude'
-export const RULE_LABEL: Record<SeriesRule, string> = { library: 'As the library', include: 'Always', exclude: 'Never' }
+export const RULE_LABEL: Record<SeriesRule, string> = { library: 'As the Library', include: 'Always', exclude: 'Never' }
 export const ruleOf = (include: boolean | null | undefined): SeriesRule => (include === true ? 'include' : include === false ? 'exclude' : 'library')
 export const includeOf = (rule: SeriesRule): boolean | null => (rule === 'include' ? true : rule === 'exclude' ? false : null)
 

@@ -124,7 +124,7 @@ export function RequestDialog({ metadataId, title, onClose, onDone }: {
       <button type="button" className="btn" onClick={onClose}>{noLibrary ? 'Close' : 'Cancel'}</button>
       {!noLibrary && (
         <button type="button" className="btn primary" disabled={!o || sending || nothingLeft || noSeasons || !!folderError || !form?.library_id} onClick={() => void send()}>
-          {create.isPending ? 'Requesting…' : noSeasons ? 'Select seasons' : 'Request'}
+          {create.isPending ? 'Requesting…' : noSeasons ? 'Select Seasons' : 'Request'}
         </button>
       )}
     </>
@@ -146,11 +146,11 @@ export function RequestDialog({ metadataId, title, onClose, onDone }: {
     )
   }
 
-  const heading = !o ? 'Request' : series ? 'Request series' : 'Request movie'
+  const heading = !o ? 'Request' : series ? 'Request Series' : 'Request Movie'
   return (
     // A drag down leaves the phone's sheet off the screen, so there a close always closes the dialog.
-    <TitleDialog title={more ? 'More options' : heading} description={title} footer={footer} className="rqd" bodyRef={body}
-      back={more ? { label: 'Back to the request', onBack: showMain } : undefined} onClose={more && !phone ? showMain : onClose}>
+    <TitleDialog title={more ? 'More Options' : heading} description={title} footer={footer} className="rqd" bodyRef={body}
+      back={more ? { label: 'Back to the Request', onBack: showMain } : undefined} onClose={more && !phone ? showMain : onClose}>
       {art && <img className="rqd-art" src={art} alt="" />}
       {content}
     </TitleDialog>
@@ -177,20 +177,20 @@ function MainChoices({ o, form, set, taken, nothingLeft, tagText, setTagText, re
   const uid = useId()
   const library = o.libraries.find((l) => l.id === form.library_id)
   const profileId = form.profile_id ?? libraryProfile(o, form.library_id)
-  const profileName = o.profiles.find((p) => p.id === profileId)?.name ?? 'Library default'
+  const profileName = o.profiles.find((p) => p.id === profileId)?.name ?? 'Library Default'
 
   return (
     <>
       {o.kind === 'series' && <SeasonPicker o={o} form={form} set={set} taken={taken} />}
       <div className="rqd-grid">
         {o.advanced && (
-          <Row label="Quality profile">
-            <Select field name="Quality profile" value={profileName}
+          <Row label="Quality Profile">
+            <Select field name="Quality Profile" value={profileName}
               items={o.profiles.map((p) => ({ label: p.name, checked: p.id === profileId, onSelect: () => set({ profile_id: p.id }) }))} />
           </Row>
         )}
         <Row label="Library" hint={nothingLeft ? 'Nothing is left to request in this library.' : undefined}>
-          <Select field name="Library" value={library?.name ?? 'Pick a library'}
+          <Select field name="Library" value={library?.name ?? 'Pick a Library'}
             items={o.libraries.map((l) => ({ label: l.name, checked: l.id === form.library_id, onSelect: () => set({ library_id: l.id, profile_id: null, seasons: seasonsForLibrary(o, form, l.id) }) }))} />
         </Row>
       </div>
@@ -201,7 +201,7 @@ function MainChoices({ o, form, set, taken, nothingLeft, tagText, setTagText, re
       {o.advanced && (
         <button ref={moreButton} type="button" className="rqd-more" data-material="well" aria-labelledby={`${uid}-more`} aria-describedby={`${uid}-sum`} onClick={onMore}>
           <span className="rqd-more-text">
-            <span id={`${uid}-more`} className="rqd-more-label">More options</span>
+            <span id={`${uid}-more`} className="rqd-more-label">More Options</span>
             <span id={`${uid}-sum`} className="rqd-more-sum" data-error={folderError ? '' : undefined}>{folderError ? 'Check the folder name.' : summary}</span>
           </span>
           <ChevronIcon />
@@ -214,7 +214,7 @@ function MainChoices({ o, form, set, taken, nothingLeft, tagText, setTagText, re
 function SeasonPicker({ o, form, set, taken }: { o: RequestOptions; form: RequestDraft; set: SetDraft; taken: Taken | null }) {
   const uid = useId()
   const seasons = librarySeasons(o, form.library_id)
-  const mark = (n: number) => (taken?.requested.has(n) ? 'Requested' : taken?.complete.has(n) ? 'In library' : null)
+  const mark = (n: number) => (taken?.requested.has(n) ? 'Requested' : taken?.complete.has(n) ? 'In Library' : null)
   const numbers = seasons.map((s) => s.number).filter((n) => !mark(n))
   const picked = new Set(form.seasons)
   const all = numbers.length > 0 && numbers.every((n) => picked.has(n))
@@ -228,7 +228,7 @@ function SeasonPicker({ o, form, set, taken }: { o: RequestOptions; form: Reques
       ) : (
         <div className="rqd-season-table" data-material="well">
           <label className="rqd-season-row is-head" htmlFor={`${uid}-all`}>
-            <Checkbox id={`${uid}-all`} aria-label="All seasons" checked={all} indeterminate={numbers.some((n) => picked.has(n)) && !all}
+            <Checkbox id={`${uid}-all`} aria-label="All Seasons" checked={all} indeterminate={numbers.some((n) => picked.has(n)) && !all}
               disabled={numbers.length === 0} onChange={(e) => set({ seasons: e.currentTarget.checked ? numbers : [] })} />
             <span>Season</span>
             <span>Episodes</span>
@@ -272,8 +272,8 @@ function MoreOptions({ o, form, set, refusal, folderError }: {
   return (
     <>
       <div className="rqd-grid">
-        <Row label="Download client" hint="Automatic lets kownip pick the client when it grabs a release." error={fieldError('client_id')}>
-          <Select field name="Download client" value={clientName(form.client_id)}
+        <Row label="Download Client" hint="Automatic lets kownip pick the client when it grabs a release." error={fieldError('client_id')}>
+          <Select field name="Download Client" value={clientName(form.client_id)}
             items={[
               { label: 'Automatic', checked: form.client_id === null, onSelect: () => set({ client_id: null }) },
               ...o.clients.map((c) => ({ label: clientName(c.id), checked: c.id === form.client_id, onSelect: () => set({ client_id: c.id }) })),
@@ -283,29 +283,29 @@ function MoreOptions({ o, form, set, refusal, folderError }: {
           <Row label="Monitor" hint="The episodes of the selected seasons that kownip monitors.">
             <Select field name="Monitor" value={labelOf(MONITORS, form.monitor)} items={choose(MONITORS, form.monitor, (monitor) => set({ monitor }))} />
           </Row>
-          <Row label="Monitor new seasons" hint="Seasons that are not listed yet. Automatic: on when you request every season. A series in your library keeps its setting.">
-            <Select field name="Monitor new seasons" value={labelOf(REQUEST_NEW_SEASONS, form.monitor_new_seasons ?? 'auto')}
+          <Row label="Monitor New Seasons" hint="Seasons that are not listed yet. Automatic: on when you request every season. A series in your library keeps its setting.">
+            <Select field name="Monitor New Seasons" value={labelOf(REQUEST_NEW_SEASONS, form.monitor_new_seasons ?? 'auto')}
               items={choose(REQUEST_NEW_SEASONS, form.monitor_new_seasons ?? 'auto', (value) => set({ monitor_new_seasons: value === 'auto' ? null : value }))} />
           </Row>
-          <Row label="Series type" hint="How episodes are numbered in release names.">
-            <Select field name="Series type" value={labelOf(SERIES_TYPES, form.series_type)} items={choose(SERIES_TYPES, form.series_type, (series_type) => set({ series_type }))} />
+          <Row label="Series Type" hint="How episodes are numbered in release names.">
+            <Select field name="Series Type" value={labelOf(SERIES_TYPES, form.series_type)} items={choose(SERIES_TYPES, form.series_type, (series_type) => set({ series_type }))} />
           </Row>
         </> : (
-          <Row label="Minimum availability" hint="When search starts to look for the movie.">
-            <Select field name="Minimum availability" value={labelOf(AVAILABILITY, form.minimum_availability)}
+          <Row label="Minimum Availability" hint="When search starts to look for the movie.">
+            <Select field name="Minimum Availability" value={labelOf(AVAILABILITY, form.minimum_availability)}
               items={choose(AVAILABILITY, form.minimum_availability, (minimum_availability) => set({ minimum_availability }))} />
           </Row>
         )}
       </div>
       <div className="tdf-field">
-        <label htmlFor={`${uid}-folder`}>Folder name</label>
+        <label htmlFor={`${uid}-folder`}>Folder Name</label>
         <span id={`${uid}-folder-hint`} className="tdf-hint">One folder in the library. Leave it empty to use the library's naming scheme.</span>
         <TextInput id={`${uid}-folder`} value={form.folder} autoCapitalize="none" autoCorrect="off" spellCheck={false}
           aria-describedby={`${uid}-folder-hint${folderShown ? ` ${uid}-folder-error` : ''}`} aria-invalid={folderShown ? true : undefined}
           onChange={(e) => set({ folder: e.currentTarget.value })} />
         {folderShown && <span id={`${uid}-folder-error`} className="tdf-error" role="alert">{folderShown}</span>}
       </div>
-      <Switch label="Search now" hint="Search for a release when the request is made or approved." checked={form.search} onChange={(search) => set({ search })} />
+      <Switch label="Search Now" hint="Search for a release when the request is made or approved." checked={form.search} onChange={(search) => set({ search })} />
       <Row label="Server" hint={servers.length < 2 ? 'kownip knows one server.' : undefined}>
         <Select field name="Server" value={servers[0]!.name} disabled={servers.length < 2}
           items={servers.map((s, i) => ({ label: s.name, checked: i === 0, onSelect: () => undefined }))} />

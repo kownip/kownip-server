@@ -450,7 +450,7 @@ async function drive(name, phone, webkit) {
     await p.goto(app('/watch-party'))
     await p.getByRole('button', { name: 'Leave Room' }).click()
     await p.getByRole('alertdialog').getByRole('button', { name: /^(Leave|End room)$/ }).last().click()
-    await expect(p.getByRole('button', { name: 'Create room' })).toBeVisible()
+    await expect(p.getByRole('button', { name: 'Create Room' })).toBeVisible()
     await p.context().close()
     step(`${who} left the Watch Party room of an earlier journey`)
   }

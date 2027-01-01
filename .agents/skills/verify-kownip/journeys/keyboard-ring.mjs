@@ -39,13 +39,13 @@ export default async function keyboardRing({ page, app, expect, step, evidence, 
   }
 
   await page.goto(app('/'))
-  await expect(page.getByRole('button', { name: 'Account menu' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Account Menu' })).toBeVisible()
 
   step('kr-account-menu')
-  await escapeKeepsRingOff('kr-account-menu', page.getByRole('button', { name: 'Account menu' }), page.getByRole('menu'))
+  await escapeKeepsRingOff('kr-account-menu', page.getByRole('button', { name: 'Account Menu' }), page.getByRole('menu'))
 
   step('kr-shortcuts')
-  await escapeKeepsRingOff('kr-shortcuts', page.getByRole('button', { name: 'Keyboard shortcuts' }), page.getByRole('dialog'))
+  await escapeKeepsRingOff('kr-shortcuts', page.getByRole('button', { name: 'Keyboard Shortcuts' }), page.getByRole('dialog'))
 
   step('kr-title: Details opens the title page (a pointer click)')
   await page.getByRole('button', { name: 'Details' }).first().click()
@@ -53,7 +53,7 @@ export default async function keyboardRing({ page, app, expect, step, evidence, 
   step('kr-title-dialog: the title heading opens the details dialog')
   await escapeKeepsRingOff('kr-title-dialog', page.getByRole('heading', { level: 1 }).getByRole('button'), page.getByRole('dialog'))
   step('kr-more-actions')
-  await escapeKeepsRingOff('kr-more-actions', page.getByRole('button', { name: 'More actions' }), page.getByRole('menu'))
+  await escapeKeepsRingOff('kr-more-actions', page.getByRole('button', { name: 'More Actions' }), page.getByRole('menu'))
 
   step('kr-controls: a navigation key still starts keyboard mode, and a pointer press ends it')
   await page.keyboard.press('ArrowDown')

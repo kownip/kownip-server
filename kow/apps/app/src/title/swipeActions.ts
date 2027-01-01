@@ -13,8 +13,8 @@ export const SWIPE_ACTIONS: SwipeAction[] = ['none', 'play', 'restart', 'watched
 /** The names in Preferences. Search is for administrators; for anyone else it does nothing. */
 export const SWIPE_ACTION_NAMES: Record<SwipeAction, string> = {
   none: 'Nothing',
-  play: 'Play or resume',
-  restart: 'Play from beginning',
+  play: 'Play or Resume',
+  restart: 'Play From Beginning',
   watched: 'Set Watched or Unwatched',
   search: 'Search (administrators)',
 }

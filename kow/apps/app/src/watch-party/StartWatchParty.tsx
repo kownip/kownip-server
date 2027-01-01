@@ -28,8 +28,8 @@ export function CreateRoomField({ onCancel }: { onCancel: () => void }) {
     })
   }
   return (
-    <FieldRow from="create" label="Room name (optional)" placeholder="Room name (optional)" maxLength={40} value={name}
-      onChange={(v) => { setName(v); setProblem(undefined) }} canSubmit={!create.isPending} submitLabel="Create room" icon={<AddIcon />}
+    <FieldRow from="create" label="Room Name (optional)" placeholder="Room Name (optional)" maxLength={40} value={name}
+      onChange={(v) => { setName(v); setProblem(undefined) }} canSubmit={!create.isPending} submitLabel="Create Room" icon={<AddIcon />}
       onSubmit={start} onCancel={onCancel} problem={problem} />
   )
 }

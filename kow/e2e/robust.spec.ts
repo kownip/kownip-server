@@ -17,20 +17,20 @@ test('sign-out ends the room on this tab: another user who signs in sees no room
 
   await host.page.evaluate("location.hash = '#/'") // a route change, not a reload: the page keeps its state
   await reveal(host.page)
-  await host.page.getByRole('button', { name: 'Account menu' }).click()
+  await host.page.getByRole('button', { name: 'Account Menu' }).click()
   await host.page.getByRole('menuitem', { name: 'Sign Out' }).click()
   await host.page.getByRole('alertdialog', { name: 'Sign Out?' }).getByRole('button', { name: 'Sign Out' }).click()
   await host.page.getByLabel('Username').fill(other!.username)
   await host.page.getByLabel('Password').fill(other!.password)
   await host.page.getByRole('button', { name: 'Sign in', exact: true }).click()
-  await expect(host.page.getByRole('button', { name: 'Account menu' })).toBeVisible()
+  await expect(host.page.getByRole('button', { name: 'Account Menu' })).toBeVisible()
 
   await expect(host.page.locator('video')).toHaveCount(0)
   expect(sockets.every((s) => s.closed), 'no room socket stays open').toBe(true)
   await host.page.getByRole('button', { name: /^Watch Party/ }).first().click()
   // The header menu of a person in no room: the way to the Watch Party page, not to a room.
   await expect(host.page.getByRole('button', { name: 'Open Watch Party' })).toBeVisible()
-  await expect(host.page.getByRole('button', { name: 'Open room' })).toHaveCount(0)
+  await expect(host.page.getByRole('button', { name: 'Open Room' })).toHaveCount(0)
 })
 
 test('seeks: the host seeks 10 times in 30 s and the guest gets no drift prompt', async ({ peer, movie }) => {

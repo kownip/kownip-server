@@ -8,7 +8,7 @@ export function Attributions({ className }: { className?: string }) {
   const lines = useQuery(serverInfoQuery()).data?.attributions ?? []
   if (lines.length === 0) return null
   return (
-    <ul className={['attributions', className].filter(Boolean).join(' ')} aria-label="Data licences">
+    <ul className={['attributions', className].filter(Boolean).join(' ')} aria-label="Data Licences">
       {lines.map((line) => <li key={line}>{line}</li>)}
     </ul>
   )

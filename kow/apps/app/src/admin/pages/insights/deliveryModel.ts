@@ -10,8 +10,8 @@ export type PlayMethod = InsightsHistoryItem['play_method']
 export const PLAY_METHODS: PlayMethod[] = ['direct_play', 'direct_stream', 'transcode']
 
 export const PLAY_METHOD_LABEL: Record<PlayMethod, string> = {
-  direct_play: 'Direct play',
-  direct_stream: 'Direct stream',
+  direct_play: 'Direct Play',
+  direct_stream: 'Direct Stream',
   transcode: 'Transcode',
 }
 
@@ -35,7 +35,7 @@ export function methodSplit(s: { direct_play: number; direct_stream: number; tra
 
 export type EndReason = Exclude<InsightsHistoryItem['end_reason'], ''>
 
-const END_REASON_LABEL: Record<EndReason, string> = {
+const END_REASON_TEXT: Record<EndReason, string> = {
   stopped: 'The player stopped',
   idle: 'No request for 5 minutes',
   expired: 'The signed link expired',
@@ -46,12 +46,12 @@ const END_REASON_LABEL: Record<EndReason, string> = {
 /** Why a session closed, in words. An empty reason is a session that is still open. */
 export function endReasonText(reason: string): string {
   if (reason === '') return 'Still open'
-  return END_REASON_LABEL[reason as EndReason] ?? reason
+  return END_REASON_TEXT[reason as EndReason] ?? reason
 }
 
 export type TranscodeReason = NonNullable<StreamSession['transcode_reason']>
 
-const TRANSCODE_REASON_LABEL: Record<TranscodeReason, string> = {
+const TRANSCODE_REASON_TEXT: Record<TranscodeReason, string> = {
   codec_unsupported: 'Codec not supported',
   resolution: 'Resolution above what the player asked for',
   quality: 'Lower bitrate asked for',
@@ -66,11 +66,11 @@ const TRANSCODE_REASON_LABEL: Record<TranscodeReason, string> = {
 
 /** Why a session was transcoded (or its audio converted), as a short phrase: "Codec not supported" is a codec the
     player does not support. Live and the play history use the same words. A code that is not listed is shown as it is. */
-export const transcodeReasonText = (code: string) => TRANSCODE_REASON_LABEL[code as TranscodeReason] ?? code
+export const transcodeReasonText = (code: string) => TRANSCODE_REASON_TEXT[code as TranscodeReason] ?? code
 
 export type RefusalReason = InsightsProblems['refusals']['recent'][number]['reason']
 
-const REFUSAL_LABEL: Record<RefusalReason, string> = {
+const REFUSAL_TEXT: Record<RefusalReason, string> = {
   cannot_play: 'The client cannot play the file',
   no_playable_file: 'The title has no playable file',
   file_not_found: 'The chosen file is gone',
@@ -82,16 +82,16 @@ const REFUSAL_LABEL: Record<RefusalReason, string> = {
 }
 
 /** A refusal code in words; a code that is not listed is shown as it is. */
-export const refusalText = (code: string) => REFUSAL_LABEL[code as RefusalReason] ?? code
+export const refusalText = (code: string) => REFUSAL_TEXT[code as RefusalReason] ?? code
 
-export const ENCODER_KIND_LABEL: Record<string, string> = { hardware: 'Hardware encoder', software: 'Software (CPU) encoder' }
+export const ENCODER_KIND_LABEL: Record<string, string> = { hardware: 'Hardware Encoder', software: 'Software (CPU) Encoder' }
 export const SUBTITLE_LABEL: Record<string, string> = {
-  none: 'No subtitles',
-  burned: 'Burned into the picture',
-  stream: 'A track the player reads from the stream',
-  file: 'A separate subtitle file',
+  none: 'No Subtitles',
+  burned: 'Burned Into the Picture',
+  stream: 'A Track the Player Reads From the Stream',
+  file: 'A Separate Subtitle File',
 }
-export const AUDIO_LABEL: Record<string, string> = { copy: 'Audio sent as it is', convert: 'Audio converted' }
+export const AUDIO_LABEL: Record<string, string> = { copy: 'Audio Sent As It Is', convert: 'Audio Converted' }
 
 /** The label of a count, from a map of words; a name that is not listed is shown as it is. */
 export const named = (words: Record<string, string>, c: InsightsCount) => words[c.name] ?? c.name

@@ -80,7 +80,7 @@ function PaneHandle({ width, onChange }: { width: number; onChange: (w: number) 
   }
   /* eslint-disable jsx-a11y/no-noninteractive-element-interactions, jsx-a11y/no-noninteractive-tabindex -- a focusable
      separator is a widget in ARIA (the window splitter pattern); the rules do not know that */
-  return <div className="lb-handle" role="separator" aria-orientation="vertical" aria-label="Resize servers" aria-valuenow={width} aria-valuemin={PANE.min} aria-valuemax={PANE.max} tabIndex={0} onPointerDown={drag} onKeyDown={key} onDoubleClick={() => onChange(PANE.start)} />
+  return <div className="lb-handle" role="separator" aria-orientation="vertical" aria-label="Resize Servers" aria-valuenow={width} aria-valuemin={PANE.min} aria-valuemax={PANE.max} tabIndex={0} onPointerDown={drag} onKeyDown={key} onDoubleClick={() => onChange(PANE.start)} />
   /* eslint-enable jsx-a11y/no-noninteractive-element-interactions, jsx-a11y/no-noninteractive-tabindex */
 }
 

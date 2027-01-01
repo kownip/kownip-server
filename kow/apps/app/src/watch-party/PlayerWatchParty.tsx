@@ -69,11 +69,11 @@ function DriftPrompt({ watchParty }: { watchParty: WatchParty }) {
   const left = useCountdown(DRIFT_COUNTDOWN_S, () => answer('sync'), !answered)
   const secs = Math.round(Math.abs(watchParty.drift ?? 0) / 1000)
   return (
-    <div className="kow-glass kow-glass--sheet pl-prompt" data-material="sheet" role="alertdialog" aria-label="You are out of sync">
+    <div className="kow-glass kow-glass--sheet pl-prompt" data-material="sheet" role="alertdialog" aria-label="You Are Out of Sync">
       <p>You are {secs} s {watchParty.drift && watchParty.drift < 0 ? 'ahead of' : 'behind'} the room.</p>
       <div className="pl-prompt-row">
-        <button type="button" className="btn primary" onClick={() => answer('sync')}>Sync now ({left})</button>
-        <button type="button" className="btn" onClick={() => answer('stay')}>Stay here</button>
+        <button type="button" className="btn primary" onClick={() => answer('sync')}>Sync Now ({left})</button>
+        <button type="button" className="btn" onClick={() => answer('stay')}>Stay Here</button>
       </div>
     </div>
   )
@@ -83,11 +83,11 @@ function JoinPrompt({ watchParty }: { watchParty: WatchParty }) {
   const who = watchParty.joinPrompt ?? []
   const names = joinNames(who.map((m) => m.name))
   return (
-    <div className="kow-glass kow-glass--sheet pl-prompt" data-material="sheet" role="alertdialog" aria-label="Someone joined">
+    <div className="kow-glass kow-glass--sheet pl-prompt" data-material="sheet" role="alertdialog" aria-label="Someone Joined">
       <p>{names} joined the room.</p>
       <div className="pl-prompt-row">
-        <button type="button" className="btn primary" onClick={() => { who.forEach((m) => watchParty.send({ t: 'wait_for', user_id: m.user_id })); watchParty.dismissJoinPrompt() }}>Wait for them</button>
-        <button type="button" className="btn" onClick={watchParty.dismissJoinPrompt}>Keep playing</button>
+        <button type="button" className="btn primary" onClick={() => { who.forEach((m) => watchParty.send({ t: 'wait_for', user_id: m.user_id })); watchParty.dismissJoinPrompt() }}>Wait for Them</button>
+        <button type="button" className="btn" onClick={watchParty.dismissJoinPrompt}>Keep Playing</button>
       </div>
     </div>
   )
@@ -109,7 +109,7 @@ function NextPrompt({ watchParty, note, target }: { watchParty: WatchParty; note
   // The room's next title comes from the queue or the suggestions: a movie as often as an episode.
   const title = useItemTitle(room.up_next?.item_id).data ?? undefined
   return (
-    <UpNextPill secs={secs} totalSecs={totalSecs} target={target} title={title} label={target ? 'Next episode' : title ? `Up next: ${title}` : 'Up next'} note={note}
+    <UpNextPill secs={secs} totalSecs={totalSecs} target={target} title={title} label={target ? 'Next Episode' : title ? `Up Next: ${title}` : 'Up Next'} note={note}
       disabled={!may && 'Only the host can do this'}
       onPlay={() => watchParty.send({ t: 'next_now' })}
       onCancel={() => watchParty.send({ t: 'cancel_next' })} />
@@ -126,10 +126,10 @@ export function StageUpNext() {
 /** This member is on their own after being out of sync for too long. Rejoin catches up with the room again. */
 function CatchUpPrompt({ watchParty }: { watchParty: WatchParty }) {
   return (
-    <div className="kow-glass kow-glass--sheet pl-prompt" data-material="sheet" role="alertdialog" aria-label="On your own">
+    <div className="kow-glass kow-glass--sheet pl-prompt" data-material="sheet" role="alertdialog" aria-label="On Your Own">
       <p>The room no longer waits for you.</p>
       <div className="pl-prompt-row">
-        <button type="button" className="btn primary" onClick={() => watchParty.send({ t: 'rejoin_gate' })}>Rejoin the room</button>
+        <button type="button" className="btn primary" onClick={() => watchParty.send({ t: 'rejoin_gate' })}>Rejoin the Room</button>
       </div>
     </div>
   )
@@ -146,9 +146,9 @@ function useShareQuestion(watchParty: WatchParty, prompt: NonNullable<WatchParty
   const next = (label: string, choice: 'share' | 'without' | 'stop'): Answer => ({ label, send: () => watchParty.send({ t: 'next_decision', choice }) })
   const join = (label: string, allow: boolean): Answer => ({ label, send: () => prompt.users.forEach((u) => watchParty.send({ t: 'share_decision', user_id: u.user_id, allow })) })
   const { title: name, text, share, others } = {
-    item: { title: 'Share this title', text: <>{names || 'Some members'} can't access {film}.</>, share: next('Share with them', 'share'), others: [next('Continue without them', 'without'), next('Cancel', 'stop')] },
-    next: { title: 'Next episode', text: <>{names || 'Some members'} cannot see the next episode.</>, share: next('Share it', 'share'), others: [next('Go without them', 'without'), next('Stop here', 'stop')] },
-    join: { title: 'Share this title', text: <>{names || 'Someone'} wants to join and cannot see {film}.</>, share: join('Share it', true), others: [join('Do not share', false)] },
+    item: { title: 'Share This Title', text: <>{names || 'Some members'} can't access {film}.</>, share: next('Share With Them', 'share'), others: [next('Continue Without Them', 'without'), next('Cancel', 'stop')] },
+    next: { title: 'Next Episode', text: <>{names || 'Some members'} cannot see the next episode.</>, share: next('Share It', 'share'), others: [next('Go Without Them', 'without'), next('Stop Here', 'stop')] },
+    join: { title: 'Share This Title', text: <>{names || 'Someone'} wants to join and cannot see {film}.</>, share: join('Share It', true), others: [join('Do Not Share', false)] },
   }[prompt.kind]
   return { title: name, text, answers: prompt.shareable ? [share, ...others] : others }
 }
@@ -232,10 +232,10 @@ function StartScreen({ watchParty }: { watchParty: WatchParty }) {
   return (
     <div className="kow-glass kow-glass--sheet pl-waiting" data-material="sheet" role="status">
       <p>{room.resume === false ? 'Paused before the start.' : 'Starts when everyone is ready.'}</p>
-      <ul className="pl-ready" aria-label="Who is ready">
+      <ul className="pl-ready" aria-label="Who Is Ready">
         {people.map(({ m, kind }) => <li key={String(m.user_id)}><span>{m.name}</span><span data-mark={kind}>{MARK_LABEL[kind]}</span></li>)}
       </ul>
-      {canControl(room, findMe(watchParty)) && <button type="button" className="btn primary" onClick={() => watchParty.send({ t: 'resume_now' })}>Play now</button>}
+      {canControl(room, findMe(watchParty)) && <button type="button" className="btn primary" onClick={() => watchParty.send({ t: 'resume_now' })}>Play Now</button>}
     </div>
   )
 }
@@ -252,7 +252,7 @@ function WaitingScreen({ watchParty }: { watchParty: WatchParty }) {
   return (
     <div className="kow-glass kow-glass--sheet pl-waiting" data-material="sheet" role="status">
       <p>{who.length ? `Waiting for ${joinNames(who)}…` : 'Waiting…'}</p>
-      {isHostLike(room, me) && <button type="button" className="btn primary" onClick={() => watchParty.send({ t: 'resume_now' })}>Resume now</button>}
+      {isHostLike(room, me) && <button type="button" className="btn primary" onClick={() => watchParty.send({ t: 'resume_now' })}>Resume Now</button>}
     </div>
   )
 }
@@ -305,7 +305,7 @@ export function PlayerWatchParty({ upNextNote, upNextTarget }: { upNextNote?: st
       <PromptQueue watchParty={watchParty} upNextNote={upNextNote} upNextTarget={upNextTarget} />
       {(watchParty.mutedFallback || watchParty.cannotSync) && (
         <button type="button" className="kow-glass kow-glass--toast pl-tap" data-material="toast" onClick={watchParty.userGesture}>
-          {watchParty.cannotSync ? 'Tap to sync with the room' : 'Tap to unmute'}
+          {watchParty.cannotSync ? 'Tap to Sync With the Room' : 'Tap to Unmute'}
         </button>
       )}
     </div>

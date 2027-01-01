@@ -20,7 +20,7 @@ export default async function playerControls({ page, app, expect, step, evidence
       failures.push(`${id}: ${String(e.message ?? e).split('\n')[0]}`)
       step(`FAILED ${id}: ${String(e.message ?? e).split('\n')[0]}`)
       await evidence(page, `${id}.failed`).catch(() => {})
-      if (await page.getByRole('dialog', { name: 'Playback settings' }).count()) await page.keyboard.press('Escape').catch(() => {})
+      if (await page.getByRole('dialog', { name: 'Playback Settings' }).count()) await page.keyboard.press('Escape').catch(() => {})
       // A playback error card covers every control: start the film again so the next check has a player.
       if (await errorCard().count().catch(() => 0)) await openFilm().catch(() => {})
     }
@@ -62,9 +62,9 @@ export default async function playerControls({ page, app, expect, step, evidence
     await expect(player).not.toHaveAttribute('data-boot', /.*/, { timeout: 60_000 })
     if (await menu.count()) await page.keyboard.press('Escape')
   }
-  const menu = page.getByRole('dialog', { name: 'Playback settings' })
+  const menu = page.getByRole('dialog', { name: 'Playback Settings' })
   const openTab = async (tab) => {
-    if (!(await menu.count())) await press('Playback settings')
+    if (!(await menu.count())) await press('Playback Settings')
     await menu.getByRole('tab', { name: tab, exact: true }).click()
     return menu.getByRole('tabpanel', { name: tab })
   }
@@ -73,7 +73,7 @@ export default async function playerControls({ page, app, expect, step, evidence
   await openFilm()
   await wake()
   await evidence(page, 'pc-open')
-  const names = ['Back', 'Back 10 seconds', 'Pause', 'Forward 10 seconds', 'Minimise to a small window', 'Playback speed', 'Mute', 'Playback settings', 'Fullscreen']
+  const names = ['Back', 'Back 10 seconds', 'Pause', 'Forward 10 seconds', 'Minimise to a Small Window', 'Playback Speed', 'Mute', 'Playback Settings', 'Fullscreen']
   for (const n of names) await soft(`pc-open.${n}`, async () => expect(button(n)).toBeVisible())
   await soft('pc-open.seek', async () => expect(player.getByRole('slider', { name: 'Seek' })).toBeVisible())
   // The volume slider opens when the pointer is on Mute; a phone has none (the device buttons set the volume).
@@ -107,7 +107,7 @@ export default async function playerControls({ page, app, expect, step, evidence
   await soft('pc-speed', async () => {
     const seen = []
     for (let i = 0; i < 8; i++) {
-      await press('Playback speed')
+      await press('Playback Speed')
       const rate = await v((x) => x.playbackRate)
       seen.push(rate)
       if (rate === 1) break
@@ -151,7 +151,7 @@ export default async function playerControls({ page, app, expect, step, evidence
 
   step('pc-menu: every Playback settings tab and row; one row checked after each pick')
   const rows = async (panel) => panel.getByRole('menuitemradio').evaluateAll((els) => els.map((e) => ({ name: (e.getAttribute('aria-label') ?? e.textContent).trim(), checked: e.getAttribute('aria-checked') })))
-  for (const tab of ['Video quality', 'Audio', 'Subtitles']) {
+  for (const tab of ['Video Quality', 'Audio', 'Subtitles']) {
     const panel = await openTab(tab)
     const before = await rows(panel)
     saveJson(`pc-menu.${tab.toLowerCase().replace(/\W+/g, '-')}.rows`, before)
@@ -175,8 +175,8 @@ export default async function playerControls({ page, app, expect, step, evidence
     if (await menu.count()) await page.keyboard.press('Escape')
   }
   await soft('pc-menu.debug', async () => {
-    const panel = await openTab('Other settings')
-    const sw = panel.getByRole('switch', { name: /Debug info/ })
+    const panel = await openTab('Other Settings')
+    const sw = panel.getByRole('switch', { name: /Debug Info/ })
     const was = await sw.isChecked()
     await sw.click()
     await expect(sw).toBeChecked({ checked: !was })
@@ -209,12 +209,12 @@ export default async function playerControls({ page, app, expect, step, evidence
     await soft('pc-key-f', async () => { await key('f'); await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(true); await key('f'); await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(false) })
     await soft('pc-key-help', async () => {
       await key('Shift+Slash')
-      await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeVisible()
+      await expect(page.getByRole('dialog', { name: 'Keyboard Shortcuts' })).toBeVisible()
       await evidence(page, 'pc-key-help')
       await page.keyboard.press('Shift+Slash')
-      await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeHidden()
+      await expect(page.getByRole('dialog', { name: 'Keyboard Shortcuts' })).toBeHidden()
     })
-    for (const [k, tab] of [['a', 'Audio'], ['s', 'Subtitles'], ['v', 'Video quality']]) {
+    for (const [k, tab] of [['a', 'Audio'], ['s', 'Subtitles'], ['v', 'Video Quality']]) {
       await soft(`pc-key-${k}`, async () => {
         await key(k)
         await expect(menu.getByRole('tab', { name: tab, exact: true })).toHaveAttribute('aria-selected', 'true')
@@ -235,7 +235,7 @@ export default async function playerControls({ page, app, expect, step, evidence
     await soft('pc-key-i', async () => {
       await key('i')
       await expect(page.locator('.pl[data-mode="mini"]')).toBeVisible()
-      await page.locator('.pl[data-mode="mini"]').getByRole('button', { name: 'Open player' }).click()
+      await page.locator('.pl[data-mode="mini"]').getByRole('button', { name: 'Open Player' }).click()
       await expect(player).toHaveAttribute('data-mode', 'full')
     })
   }
@@ -244,9 +244,9 @@ export default async function playerControls({ page, app, expect, step, evidence
   // On a phone the page under it is a dialog, and the browser makes all that is outside a dialog inert. The controls of
   // the mini player are then a group of their own inside the dialog, over the picture (features/mini-player-sheet.md).
   const picture = player.and(page.locator('[data-mode="mini"]'))
-  const mini = phone ? page.getByRole('group', { name: 'Mini player' }) : picture
+  const mini = phone ? page.getByRole('group', { name: 'Mini Player' }) : picture
   await soft('pc-mini', async () => {
-    await press('Minimise to a small window')
+    await press('Minimise to a Small Window')
     await expect(picture).toBeVisible()
     await expect(mini).toBeVisible()
     await evidence(page, 'pc-mini')
@@ -277,9 +277,9 @@ export default async function playerControls({ page, app, expect, step, evidence
     const t0 = await time()
     await mini.getByRole('button', { name: 'Back 10 seconds' }).click()
     await expect.poll(time).toBeLessThan(t0 - 5)
-    await mini.getByRole('button', { name: 'Open player' }).click()
+    await mini.getByRole('button', { name: 'Open Player' }).click()
     await expect(player).toHaveAttribute('data-mode', 'full')
-    await press('Minimise to a small window')
+    await press('Minimise to a Small Window')
     if (!phone) await mini.hover()
     await mini.getByRole('button', { name: 'Close', exact: true }).click()
     await expect(mini).toHaveCount(0)
@@ -300,25 +300,25 @@ export default async function playerControls({ page, app, expect, step, evidence
   await started()
   await soft('pc-episode', async () => {
     await wake()
-    const prev = player.getByRole('button', { name: /^Previous episode/ })
-    const next = player.getByRole('button', { name: /^Next episode/ })
+    const prev = player.getByRole('button', { name: /^Previous Episode/ })
+    const next = player.getByRole('button', { name: /^Next Episode/ })
     await expect(prev).toBeDisabled()
     await expect(next).toBeDisabled()
-    expect(await prev.getAttribute('title')).toBe('First episode')
-    expect(await next.getAttribute('title')).toBe('Last episode')
+    expect(await prev.getAttribute('title')).toBe('First Episode')
+    expect(await next.getAttribute('title')).toBe('Last Episode')
     await evidence(page, 'pc-episode')
   })
 
-  step('pc-error: a stream that cannot load shows the error card; Technical details, Report problem, Retry, Close')
+  step('pc-error: a stream that cannot load shows the error card; Technical details, Report Problem, Retry, Close')
   await page.route(/\.(m3u8|m4s|ts|mp4|mkv)(\?|$)|\/video\//, (r) => r.abort())
   await page.goto(app(`/watch/${film.id}?title=${encodeURIComponent(FILM)}`))
   const card = page.getByRole('alert').filter({ has: page.getByRole('button', { name: 'Retry' }) })
   await soft('pc-error', async () => {
     await expect(card).toBeVisible({ timeout: 60_000 })
     await evidence(page, 'pc-error')
-    const details = card.getByRole('button', { name: 'Technical details' })
+    const details = card.getByRole('button', { name: 'Technical Details' })
     if (await details.count()) { await details.click(); await expect(details).toHaveAttribute('aria-expanded', 'true') }
-    await card.getByRole('button', { name: 'Report problem' }).click()
+    await card.getByRole('button', { name: 'Report Problem' }).click()
     const report = page.getByRole('dialog').or(page.getByRole('alertdialog')).last()
     await expect(report).toBeVisible()
     await evidence(page, 'pc-error.report')

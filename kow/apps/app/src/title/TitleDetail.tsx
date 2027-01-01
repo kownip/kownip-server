@@ -88,7 +88,7 @@ export function TitleDetail({ title, startCollapsed }: { title: LoadedTitle; sta
   // The title is open in the player already (the corner card): Play and From start would not start it again.
   const inPlayer = useOpenItem() === itemId && !!itemId
   const partial = isPartial(progress) && !inPlayer
-  const label = inPlayer ? 'Open player' : title.kind === 'movie' ? 'Play' : `${isPartial(progress) ? 'Resume' : 'Play'} ${code}`
+  const label = inPlayer ? 'Open Player' : title.kind === 'movie' ? 'Play' : `${isPartial(progress) ? 'Resume' : 'Play'} ${code}`
   // A show's check marks every episode; a film's marks the film.
   const watched = title.kind === 'series' ? showWatched.watched : !!progress?.watched
   const toggleHeroWatched = () => title.kind === 'series' ? showWatched.toggle() : itemId && toggleWatched(itemId, progress, durationMs)
@@ -101,13 +101,13 @@ export function TitleDetail({ title, startCollapsed }: { title: LoadedTitle; sta
   // calendar, shows it selected. The table opens only when the administrator switches to it.
   const [episodeView, setEpisodeView] = useState<'list' | 'table'>('list')
   // The table is an administrator's view: everyone else sees the list.
-  const viewSwitch = title.kind === 'series' && admin ? <ViewSwitch label="Episode view" views={['list', 'table']} value={episodeView} onChange={setEpisodeView} /> : undefined
+  const viewSwitch = title.kind === 'series' && admin ? <ViewSwitch label="Episode View" views={['list', 'table']} value={episodeView} onChange={setEpisodeView} /> : undefined
   // More: the admin title actions first, then the general items (titleMore.tsx). Download saves the version picked in
   // the Version menu, else the one Play starts with.
   const { more, dialogs, openInfo } = useTitleMore({ kind: title.kind, id: info.id, name: info.title, title, fileId, canOpenInfo: false, onDeleted: () => closeTitle(navigate) })
 
   const calendar = useSeriesCalendar(title.kind === 'series' ? title.series : undefined)
-  const calendarLabel = calendar?.on ? 'Remove from calendar' : 'Add to calendar'
+  const calendarLabel = calendar?.on ? 'Remove From Calendar' : 'Add to Calendar'
 
   const playFrom = (at: number | undefined) => {
     if (!itemId) return
@@ -122,19 +122,19 @@ export function TitleDetail({ title, startCollapsed }: { title: LoadedTitle; sta
         {inPlayer ? <OpenPlayerIcon /> : <PlayIcon filled />}<span className="td-play-label">{label}</span>{title.kind === 'movie' && partial && progress && <span className="td-left">{left(progress)}</span>}
       </HeroButton>
     )}
-    {playable && itemId && partial && <HeroIconButton label="Play from beginning" tip onClick={() => playFrom(0)}><RefreshIcon /></HeroIconButton>}
+    {playable && itemId && partial && <HeroIconButton label="Play From Beginning" tip onClick={() => playFrom(0)}><RefreshIcon /></HeroIconButton>}
     {canToggleWatched && <HeroIconButton label={watchedLabel} tip aria-pressed={watched} onClick={toggleHeroWatched}><WatchedIcon on={watched} /></HeroIconButton>}
     {calendar && <HeroIconButton label={calendarLabel} tip aria-pressed={calendar.on} onClick={calendar.toggle}><CalendarIcon /></HeroIconButton>}
   </>
-  const moreAction = more.length > 0 ? <HeroMenu label="More actions" items={more}><DotsIcon /></HeroMenu> : null
+  const moreAction = more.length > 0 ? <HeroMenu label="More Actions" items={more}><DotsIcon /></HeroMenu> : null
   /** A film that is not here yet, while moss fetches it: its download's actions and its own share one row. */
   const fetching = !playable ? filmAcq : null
   const ownActions = (links: MenuEntry[]) => <>
-      {playable && itemId && partial && <LabelledAction label="From start" name="Play from beginning" icon={<RefreshIcon />} onClick={() => playFrom(0)} />}
+      {playable && itemId && partial && <LabelledAction label="From Start" name="Play From Beginning" icon={<RefreshIcon />} onClick={() => playFrom(0)} />}
       {canToggleWatched && <LabelledAction label={setWatchedLabel(watched)} name={watchedLabel} icon={<WatchedIcon on={watched} />} pressed={watched} onClick={toggleHeroWatched} />}
       {calendar && <LabelledAction label="Calendar" name={calendarLabel} icon={<CalendarIcon />} pressed={calendar.on} onClick={calendar.toggle} />}
       {title.kind === 'movie' && <MovieMenus movie={title.movie} fileId={fileId} onFile={setFileId} audio={audio} onAudio={setAudio} subtitle={burn} onSubtitle={setBurn} more={[...links, ...more]} />}
-      {title.kind === 'series' && more.length > 0 && <LabelledMenu label="More" menuLabel="More actions" items={more} icon={<DotsIcon />} />}
+      {title.kind === 'series' && more.length > 0 && <LabelledMenu label="More" menuLabel="More Actions" items={more} icon={<DotsIcon />} />}
   </>
   // The phone's header: the Play row, then the labelled icon row (From start when part watched, Watched, a series' Calendar, a movie's Subtitles and Audio, More).
   const phoneActions = <>
@@ -147,7 +147,7 @@ export function TitleDetail({ title, startCollapsed }: { title: LoadedTitle; sta
         </button>
       </PlayRow>
     )}
-    {!fetching && <ActionRow label="Title actions">{ownActions([])}</ActionRow>}
+    {!fetching && <ActionRow label="Title Actions">{ownActions([])}</ActionRow>}
     {filmAcq && playable && <SheetAcquisition a={filmAcq} title={info.title} admin={admin} actions={acqActions} />}
   </>
 

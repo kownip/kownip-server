@@ -189,7 +189,7 @@ export function ChartFrame({ label, series, controls, table, empty, className, c
 function ChartTableView({ label, table }: { label: string; table: ChartTable }) {
   return (
     <details className="chart-table">
-      <summary><ChevronIcon />Show the numbers</summary>
+      <summary><ChevronIcon />Show the Numbers</summary>
       {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a scrolling region must be reachable by keyboard */}
       <div className="chart-table-scroll" tabIndex={0} role="region" aria-label={`${label}, as a table`}>
         <NumbersTable label={label} table={table} />

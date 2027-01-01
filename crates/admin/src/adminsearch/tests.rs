@@ -203,3 +203,9 @@ fn path_helpers_match_go() {
     assert_eq!(path_dir("a/b/../Movie.mkv"), "a");
     assert_eq!(path_dir(""), ".");
 }
+
+#[test]
+fn page_labels_are_in_title_case() {
+    let pages = pages();
+    moss_platform::title_case::assert_title_case(pages.iter().map(|p| p.label.as_str()));
+}

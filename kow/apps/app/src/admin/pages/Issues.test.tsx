@@ -71,7 +71,7 @@ test('an issue opens with its note, report and links, and can be resolved', asyn
   expect(await within(drawer).findByText('It broke when I pressed play')).toBeInTheDocument()
   expect(within(drawer).getByText(/kownip troubleshooting report/)).toBeInTheDocument()
   expect(within(drawer).getByRole('link', { name: 'View in Logs' })).toHaveAttribute('href', '/admin/logs?request_id=req-i1')
-  expect(within(drawer).getByRole('link', { name: 'Open job' })).toHaveAttribute('href', '/admin/jobs/job-7')
+  expect(within(drawer).getByRole('link', { name: 'Open Job' })).toHaveAttribute('href', '/admin/jobs/job-7')
   fireEvent.click(within(drawer).getByRole('button', { name: 'Resolve' }))
   expect(await within(drawer).findByRole('button', { name: 'Reopen' })).toBeInTheDocument()
 })

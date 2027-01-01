@@ -83,7 +83,7 @@ function Frame({ client, onSettings, children }: { client?: Downloader; onSettin
           <h1>{client?.name ?? 'Downloader'}</h1>
           {client && <KindLine client={client} />}
         </div>
-        {onSettings && <SettingsButton title="Downloader settings" onClick={onSettings} />}
+        {onSettings && <SettingsButton title="Downloader Settings" onClick={onSettings} />}
       </div>
       {children}
     </div>
@@ -93,7 +93,7 @@ function Frame({ client, onSettings, children }: { client?: Downloader; onSettin
 /** The loading look: the strip's frame and a few rows, where the real ones will be. */
 function Loading() {
   return (
-    <div className="dlr-loading" aria-busy="true" aria-label="Loading the downloader">
+    <div className="dlr-loading" aria-busy="true" aria-label="Loading the Downloader">
       <Surface variant="panel" className="dlr-strip">
         <SkeletonBar width={96} />
         <SkeletonBar width={160} />
@@ -147,7 +147,7 @@ function UsenetWidgets({ usenet: u, client, job, onRetry, retrying, onEditAccoun
       <Widget size="wide" title="Speed" range="last 5 min">
         <SpeedChart history={u.rate_history} />
       </Widget>
-      <Widget size="narrow" title={onDemand ? 'Article cache' : 'Cache and folder'}>
+      <Widget size="narrow" title={onDemand ? 'Article Cache' : 'Cache and Folder'}>
         <StorageFacts usenet={u} />
       </Widget>
       {onDemand ? (

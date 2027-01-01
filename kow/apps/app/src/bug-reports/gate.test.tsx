@@ -17,8 +17,8 @@ test('a release has no bug button, page or menu entry', async () => {
   window.location.hash = '#/admin/bug-reports'
   bugServer()
   render(<App />)
-  expect(await screen.findByText('Not found')).toBeInTheDocument()
+  expect(await screen.findByText('Not Found')).toBeInTheDocument()
   expect(navGroups(true).flat().map((item) => item.to)).not.toContain('/bug-reports')
   expect(BugButton).toBeNull()
-  expect(screen.queryByRole('button', { name: /Report a bug/ })).toBeNull()
+  expect(screen.queryByRole('button', { name: /Report a Bug/ })).toBeNull()
 })

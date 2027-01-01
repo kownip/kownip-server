@@ -32,7 +32,7 @@ export function NowPlaying({ streams }: { streams: DashboardData['streams'] }) {
   return (
     <section className="dash-now" aria-labelledby={id}>
       <header className="dash-now-head">
-        <h2 id={id}>Now playing</h2>
+        <h2 id={id}>Now Playing</h2>
         <span className="dash-muted">
           {!streams
             ? 'Streams could not be read.'
@@ -44,7 +44,7 @@ export function NowPlaying({ streams }: { streams: DashboardData['streams'] }) {
       </header>
       {streams?.active === 0 && <p className="dash-idle">Each open stream shows here, with who watches and how it is sent.</p>}
       {items.length > 0 && (
-        <ul className="dash-streams" aria-label="Open streams">
+        <ul className="dash-streams" aria-label="Open Streams">
           {items.map((s) => (
             <li key={s.id}>
               <Surface variant="tile" className="dash-stream">
@@ -79,11 +79,11 @@ export function LibrariesWidget({ data }: { data: DashboardData }) {
   const { libraries, library_counts: counts } = data
   const now = useNow()
   return (
-    <Widget title="Libraries" to="/library" linkLabel="All libraries" stats={libraries && counts ? `${formatBytes(sum(counts, 'size_bytes'))} in ${plural(libraries.length, 'library', 'libraries')}` : undefined}>
+    <Widget title="Libraries" to="/library" linkLabel="All Libraries" stats={libraries && counts ? `${formatBytes(sum(counts, 'size_bytes'))} in ${plural(libraries.length, 'library', 'libraries')}` : undefined}>
       {!libraries ? (
         <p role="alert" className="panel-error">Libraries could not be loaded.</p>
       ) : libraries.length === 0 ? (
-        <p className="chart-empty chart-empty-list">No libraries yet. <Link to="/library">Add a library</Link></p>
+        <p className="chart-empty chart-empty-list">No libraries yet. <Link to="/library">Add a Library</Link></p>
       ) : (
         <Rows label="Libraries">
           {libraries.slice(0, LIBRARY_ROWS).map((l) => {
@@ -92,8 +92,8 @@ export function LibrariesWidget({ data }: { data: DashboardData }) {
               <Item
                 key={l.id}
                 name={<AppLink className="ins-link" to={libraryPath(l.id)}>{l.name}</AppLink>}
-                desc={c ? countsLine(l.kind, c) : 'Counts unavailable'}
-                meta={l.last_scan_at ? <>Last scan <time dateTime={l.last_scan_at} title={momentText(l.last_scan_at)}>{ago(l.last_scan_at, now)}</time></> : 'Never scanned'}
+                desc={c ? countsLine(l.kind, c) : 'Counts Unavailable'}
+                meta={l.last_scan_at ? <>Last Scan <time dateTime={l.last_scan_at} title={momentText(l.last_scan_at)}>{ago(l.last_scan_at, now)}</time></> : 'Never scanned'}
                 end={c ? (
                   <span className="dash-pills">
                     <span className="ins-value">{formatBytes(c.size_bytes)}</span>
@@ -118,12 +118,12 @@ export function UsersWidget() {
   const users = query.data
   const admins = users?.filter((u) => u.is_admin).length ?? 0
   return (
-    <Widget title="Users" to="/users" linkLabel="All users" stats={users ? `${plural(users.length, 'account', 'accounts')} · ${plural(admins, 'administrator', 'administrators')}` : undefined}>
+    <Widget title="Users" to="/users" linkLabel="All Users" stats={users ? `${plural(users.length, 'account', 'accounts')} · ${plural(admins, 'administrator', 'administrators')}` : undefined}>
       <QueryBody query={query} what="the users">
         {(all) => (all.length === 0 ? (
           <p className="chart-empty chart-empty-list">There are no users.</p>
         ) : (
-          <Rows label="Users, most recently seen first">
+          <Rows label="Users, Most Recently Seen First">
             {[...all].sort((a, b) => (b.last_seen_at ?? '').localeCompare(a.last_seen_at ?? '')).slice(0, USER_ROWS).map((u) => (
               <Item
                 key={u.id}
@@ -131,7 +131,7 @@ export function UsersWidget() {
                 icon={<Avatar name={u.display_name || u.username} />}
                 name={<Link className="ins-link" to={userPath(u.id)}>{u.display_name || u.username}</Link>}
                 badge={u.disabled ? <Pill tone="warning">Disabled</Pill> : u.is_admin ? <Pill tone="neutral">Administrator</Pill> : undefined}
-                meta={u.last_seen_at ? <>Last seen <time dateTime={u.last_seen_at} title={momentText(u.last_seen_at)}>{ago(u.last_seen_at, now)}</time></> : 'Never signed in'}
+                meta={u.last_seen_at ? <>Last Seen <time dateTime={u.last_seen_at} title={momentText(u.last_seen_at)}>{ago(u.last_seen_at, now)}</time></> : 'Never signed in'}
               />
             ))}
           </Rows>
@@ -159,28 +159,28 @@ export function RecentActivityWidget({ data }: { data: DashboardData }) {
   const watching = data.watching
   const jobs = data.jobs
   return (
-    <Widget title="Recent activity" to="/jobs" linkLabel="All jobs">
+    <Widget title="Recent Activity" to="/jobs" linkLabel="All Jobs">
       <div className="dash-recent">
         <div className="dash-recent-col">
-          <h3>Recently watched</h3>
+          <h3>Recently Watched</h3>
           {!watching ? (
             <p role="alert" className="panel-error">Recently watched could not be read.</p>
           ) : watching.items.length === 0 ? (
             <p className="chart-empty chart-empty-list">Nobody has watched anything yet.</p>
           ) : (
-            <Rows label="Recently watched">
+            <Rows label="Recently Watched">
               {watching.items.slice(0, WATCH_ROWS).map((w) => <WatchItem key={`${w.user.id}-${w.item.id}`} w={w} now={now} />)}
             </Rows>
           )}
         </div>
         <div className="dash-recent-col">
-          <h3>Recent jobs</h3>
+          <h3>Recent Jobs</h3>
           {!jobs ? (
             <p role="alert" className="panel-error">Jobs could not be loaded.</p>
           ) : jobs.recent.length === 0 ? (
             <p className="chart-empty chart-empty-list">No job has run yet.</p>
           ) : (
-            <Rows label="Recent jobs">
+            <Rows label="Recent Jobs">
               {jobs.recent.slice(0, JOB_ROWS).map((j) => {
                 const p = progressOf(j)
                 const what = jobDescription(j)

@@ -299,7 +299,7 @@ async fn a_timed_start_with_no_file_due_creates_no_job() {
     let schedules = moss_jobs::schedules::Registry::new();
     schedules.register(
         SCHEDULE_ID,
-        "Usenet health check",
+        "Usenet Health Check",
         &moss_platform::schedule::Schedule::Every(EVERY),
         true,
     );

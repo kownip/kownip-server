@@ -16,7 +16,7 @@ test('reduced motion opens immediately without a view transition', () => {
   Object.defineProperty(document, 'startViewTransition', { configurable: true, value: transition })
   try {
     const navigate = vi.fn() as unknown as NavigateFunction
-    openTitle(navigate, card(), '/title/t1', { shelf: 'Just added', id: 't1' })
+    openTitle(navigate, card(), '/title/t1', { shelf: 'Just Added', id: 't1' })
     expect(navigate).toHaveBeenCalledWith('/title/t1')
     expect(transition).not.toHaveBeenCalled()
     expect(arrivedByCard()).toBe(true) // so nothing on the page fades in
@@ -40,14 +40,14 @@ test('Back includes the hero in the page fade and preserves card focus', () => {
   const transition = vi.fn((update: () => void) => { seen.push(hero.style.viewTransitionName); update(); return { finished: Promise.resolve() } })
   Object.defineProperty(document, 'startViewTransition', { configurable: true, value: transition })
   try {
-    openTitle(vi.fn() as unknown as NavigateFunction, card(), '/title/t1', { shelf: 'Just added', id: 't1' })
+    openTitle(vi.fn() as unknown as NavigateFunction, card(), '/title/t1', { shelf: 'Just Added', id: 't1' })
     vi.spyOn(history, 'state', 'get').mockReturnValue({ idx: 2 })
     const navigate = vi.fn() as unknown as NavigateFunction
     closeTitle(navigate)
     expect(navigate).toHaveBeenCalledWith(-1)
     expect(seen).toEqual([TITLE_ART, 'none'])
-    expect(restoreCardFocus('Continue watching', 't1')).toBe(false)
-    expect(restoreCardFocus('Just added', 't1')).toBe(true)
+    expect(restoreCardFocus('Continue Watching', 't1')).toBe(false)
+    expect(restoreCardFocus('Just Added', 't1')).toBe(true)
   } finally {
     hero.remove()
     Reflect.deleteProperty(document, 'startViewTransition')
@@ -71,18 +71,18 @@ test('phone: Back shrinks the title header into the card it was opened from, and
   const navigate = vi.fn() as unknown as NavigateFunction
   const el = card()
   document.body.append(el)
-  openTitle(navigate, el, '/title/t1', { shelf: 'Just added', id: 't1' })
+  openTitle(navigate, el, '/title/t1', { shelf: 'Just Added', id: 't1' })
   const top = Object.assign(document.createElement('div'), { className: 'td-ph-top' })
   document.body.append(top)
   closeTitle(navigate)
   expect(top.style.viewTransitionName).toBe(TITLE_ART)
-  expect(shrinkName('Just added', 't1')).toBe(true)
-  expect(shrinkName('Just added', 't2')).toBe(false)
+  expect(shrinkName('Just Added', 't1')).toBe(true)
+  expect(shrinkName('Just Added', 't2')).toBe(false)
   el.querySelector<HTMLElement>('.hm-art')!.style.viewTransitionName = TITLE_ART // the card took it back
   finish()
   await finished
   await Promise.resolve()
-  expect(shrinkName('Just added', 't1')).toBe(false)
+  expect(shrinkName('Just Added', 't1')).toBe(false)
   expect(el.querySelector<HTMLElement>('.hm-art')!.style.viewTransitionName).toBe('')
   el.remove(); top.remove()
   delete (document as { startViewTransition?: unknown }).startViewTransition
@@ -120,7 +120,7 @@ test('closing the title sheet photographs only the sheet: the root is marked unt
 test('under reduced motion a wide screen opens on the finished page, and a later click or move wins over the wait', async () => {
   document.documentElement.setAttribute('data-reduced-motion', '')
   const navigate = vi.fn()
-  const open = (id: string, ready: Promise<unknown>) => openTitle(navigate as unknown as NavigateFunction, card(), `/title/${id}`, { shelf: 'Just added', id }, ready)
+  const open = (id: string, ready: Promise<unknown>) => openTitle(navigate as unknown as NavigateFunction, card(), `/title/${id}`, { shelf: 'Just Added', id }, ready)
   const waits = () => { let done!: () => void; const ready = new Promise<void>((r) => { done = r }); return { ready, done } }
   const flush = () => new Promise((r) => setTimeout(r))
   const first = waits()

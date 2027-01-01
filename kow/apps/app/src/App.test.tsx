@@ -97,7 +97,7 @@ test.each(['/search', '/preferences', '/admin/logs'])('G numbers every visible r
   vi.spyOn(HTMLElement.prototype, 'getClientRects').mockReturnValue([{}] as unknown as DOMRectList)
   moss({ 'GET /api/v1/auth/me': () => json(200, admin) })
   renderAt(path)
-  await screen.findByRole('button', { name: 'Account menu' })
+  await screen.findByRole('button', { name: 'Account Menu' })
   await waitFor(() => expect(document.querySelector('.side-rail-list a')).toBeInTheDocument())
   fireEvent.keyDown(document.body, { key: 'g' })
   const links = document.querySelectorAll<HTMLAnchorElement>('.side-rail-list > li.exit > a, .side-rail-list > li > a[data-to]')
@@ -145,7 +145,7 @@ test('a signed-out visit lands on the sign-in page', async () => {
   expect(await screen.findByRole('heading', { name: /^Sign in to/ })).toBeInTheDocument()
 })
 
-const openAccount = async () => fireEvent.click(await screen.findByRole('button', { name: 'Account menu' }))
+const openAccount = async () => fireEvent.click(await screen.findByRole('button', { name: 'Account Menu' }))
 
 test('signing out asks first, then returns to the sign-in page', async () => {
   moss({
@@ -168,13 +168,13 @@ test('with Watch Party off a join link shows a notice; turning it on shows the r
   setWatchPartyEnabled(viewer.id, false)
   moss({
     'GET /api/v1/auth/me': () => json(200, viewer),
-    'GET /api/v1/watch-party/rooms/by-code/ABC': () => json(200, { id: 'r1', name: 'Movie night', host: { id: 'u1', name: 'Ada' }, member_count: 1 }),
+    'GET /api/v1/watch-party/rooms/by-code/ABC': () => json(200, { id: 'r1', name: 'Movie Night', host: { id: 'u1', name: 'Ada' }, member_count: 1 }),
   })
   renderAt('/watch-party/ABC')
-  expect(await screen.findByRole('heading', { name: 'Watch Party is off' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: 'Watch Party Is Off' })).toBeInTheDocument()
   expect(screen.getByTestId('location').textContent).toBe('/watch-party/ABC')
   fireEvent.click(screen.getByRole('button', { name: 'Turn on Watch Party' }))
-  expect(await screen.findByRole('heading', { name: 'Join a room' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: 'Join a Room' })).toBeInTheDocument()
   expect(watchPartyEnabled(viewer.id)).toBe(true)
 })
 
@@ -196,7 +196,7 @@ test('a phone that turns keeps the open title, its dialog and the typed text', a
   moss({ 'GET /api/v1/auth/me': () => json(200, viewer) })
   renderAt('/title/t1')
   fireEvent.click(await screen.findByRole('button', { name: /^More/ }))
-  fireEvent.click(await screen.findByRole('menuitem', { name: 'Report a problem' }))
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Report a Problem' }))
   fireEvent.change(screen.getByRole('textbox', { name: /Note/ }), { target: { value: 'The sound is late' } })
   turn(false)
   expect(screen.getByRole('textbox', { name: /Note/ })).toHaveValue('The sound is late')

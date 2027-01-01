@@ -12,12 +12,12 @@ test('every playback field reads in words', () => {
   expect(pairs(doc('playback', {
     autoplay_next_episode: true, seek_seconds: 10, quality: 'original', hide_controls_seconds: 0, skip_buttons: false, remember_volume: true,
   }))).toEqual([
-    'Play next episode automatically: On',
-    'Seek interval: 10 seconds',
-    'Preferred quality: Original',
-    'Hide controls after: Never',
-    'Skip intro button: Off',
-    'Remember volume: On',
+    'Play Next Episode Automatically: On',
+    'Seek Interval: 10 seconds',
+    'Preferred Quality: Original',
+    'Hide Controls After: Never',
+    'Skip Intro Button: Off',
+    'Remember Volume: On',
   ])
 })
 
@@ -27,11 +27,11 @@ test('languages show as names, with the two words moss accepts', () => {
     doc('audio-language', { language: 'original' }),
     doc('subtitle-language', { language: 'none' }),
   )).toEqual([
-    'Default audio language: English',
-    'Subtitles: Foreign audio only',
-    'Default subtitle language: Brazilian Portuguese',
-    'Default audio language: Original audio language',
-    'Default subtitle language: None',
+    'Default Audio Language: English',
+    'Subtitles: Foreign Audio Only',
+    'Default Subtitle Language: Brazilian Portuguese',
+    'Default Audio Language: Original Audio Language',
+    'Default Subtitle Language: None',
   ])
 })
 
@@ -42,10 +42,10 @@ test('the appearance, browse, swipe, search and portal fields', () => {
     doc('swipe-actions', { leftShort: 'play', leftLong: 'watched', rightShort: 'none', rightLong: 'restart' }),
     doc('admin-portal', { refreshSeconds: 15, showAdvancedSettings: true }),
   )).toEqual([
-    'Color palette: Ocean', 'Poster size: Extra large', 'Keyboard help button: Off', 'Keyboard tips turned off: On',
-    'Libraries pinned to Browse: Films, A removed library', 'Search results: Cards',
-    'Short swipe left: Play', 'Long swipe left: Mark as watched', 'Short swipe right: Nothing', 'Long swipe right: Play from the start',
-    'Refresh the lists: Every 15 seconds', 'Show advanced settings: On',
+    'Color Palette: Ocean', 'Poster Size: Extra Large', 'Keyboard Help Button: Off', 'Keyboard Tips Turned Off: On',
+    'Libraries Pinned to Browse: Films, A Removed Library', 'Search Results: Cards',
+    'Short Swipe Left: Play', 'Long Swipe Left: Mark As Watched', 'Short Swipe Right: Nothing', 'Long Swipe Right: Play From the Start',
+    'Refresh the Lists: Every 15 seconds', 'Show Advanced Settings: On',
   ])
 })
 
@@ -53,8 +53,8 @@ test('what the user shows on Home, with the rows by name', () => {
   expect(pairs(doc('home', {
     heroBanner: false, continueWatching: true, rowOrder: 'custom', customOrder: ['library:l1', 'row:continue', 'library:gone', 'collection:c1', 'row:new'],
   }))).toEqual([
-    'Hero banner on Home: Off', 'Continue watching on Home: On', 'Row order on Home: Custom',
-    'Custom order of the Home rows: Films, Continue watching, A removed library, Collection c1, new',
+    'Hero Banner on Home: Off', 'Continue Watching on Home: On', 'Row Order on Home: Custom',
+    'Custom Order of the Home Rows: Films, Continue Watching, A Removed Library, Collection c1, new',
   ])
 })
 
@@ -67,8 +67,8 @@ test('the subtitle style fields', () => {
   expect(pairs(doc('subtitle-style', {
     preset: 'cinema', account: { size: 5, font: 'dyslexia', edge: 'outline-shadow', overrideEmbedded: true, background: { opacity: 0.5 } },
   }))).toEqual([
-    'Subtitle style preset: cinema', 'Subtitle size: 5% of the picture height', 'Subtitle font: Dyslexia friendly',
-    'Subtitle edge: Outline and shadow', 'Replace the style of embedded subtitles: On', 'Subtitle background opacity: 0.5',
+    'Subtitle Style Preset: cinema', 'Subtitle Size: 5% of the picture height', 'Subtitle Font: Dyslexia Friendly',
+    'Subtitle Edge: Outline and Shadow', 'Replace the Style of Embedded Subtitles: On', 'Subtitle Background Opacity: 0.5',
   ])
 })
 
@@ -80,7 +80,7 @@ test('a field and a key the table does not know are shown by key and JSON text',
 })
 
 test('an unknown value of a known field stays as it is', () => {
-  expect(pairs(doc('playback', { quality: '8k' }))).toEqual(['Preferred quality: 8k'])
+  expect(pairs(doc('playback', { quality: '8k' }))).toEqual(['Preferred Quality: 8k'])
 })
 
 test('sections keep the order of the areas and carry the latest change', () => {
@@ -92,14 +92,14 @@ test('sections keep the order of the areas and carry the latest change', () => {
       doc('playback', { audio: { language: 'en' } }, '2026-12-05T00:00:00Z'),
     ],
   })
-  expect(sections.map((s) => s.area)).toEqual(['Playback', 'Subtitles and languages', 'Admin portal'])
+  expect(sections.map((s) => s.area)).toEqual(['Playback', 'Subtitles and Languages', 'Admin Portal'])
   expect(sections[0]!.changedAt).toBe('2026-11-01T00:00:00Z')
   expect(sections[1]!.changedAt).toBe('2026-12-05T00:00:00Z')
 })
 
 test('titles with their own choice give one line, even with nothing else saved', () => {
   expect(preferenceSections({ items: [], title_count: 3 })).toEqual([
-    { area: 'Subtitles and languages', lines: [], changedAt: null, note: '3 titles have their own audio or subtitle choice.' },
+    { area: 'Subtitles and Languages', lines: [], changedAt: null, note: '3 titles have their own audio or subtitle choice.' },
   ])
   expect(preferenceSections({ items: [], title_count: 0 })).toEqual([])
 })

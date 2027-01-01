@@ -45,7 +45,7 @@ export function Activity() {
           {!bar && <Crumb to={JOBS_PATH}>Jobs</Crumb>}
           <h1>Activity</h1>
         </div>
-        <SettingsToggle open={false} page={JOBS_PATH} settings={JOBS_SETTINGS} title="Jobs settings" />
+        <SettingsToggle open={false} page={JOBS_PATH} settings={JOBS_SETTINGS} title="Jobs Settings" />
         <SectionGear page={JOBS_PATH} />
       </div>
       <p className="kow-page-lead act-lead">
@@ -92,16 +92,16 @@ function RunningNow({ queue }: { queue: Queue | undefined }) {
   const rows = queue ? runningRows(queue.running_tasks) : []
   return (
     <Card
-      title="Running now"
+      title="Running Now"
       actions={size && (
         <span className="act-slots">
           {size.text}
-          <Meter label="Tasks at once" value={size.used} max={size.capacity} text={size.text} />
+          <Meter label="Tasks at Once" value={size.used} max={size.capacity} text={size.text} />
         </span>
       )}
     >
       {!queue ? <Loading lines={2} /> : rows.length === 0 ? <Resting waiting={waitingOf(queue)} /> : (
-        <Rows label="Running now" className="act-running">
+        <Rows label="Running Now" className="act-running">
           {rows.map((row) => <Running key={row.key} row={row} />)}
         </Rows>
       )}
@@ -161,9 +161,9 @@ const STATE_ICON: Record<Work['state'], ReactNode> = {
     heads and says the units beside the figures. */
 function ByKind({ queue }: { queue: Queue | undefined }) {
   return (
-    <Card title="By kind of work">
+    <Card title="By Kind of Work">
       {!queue ? <Loading lines={6} /> : (
-        <div className="act-kinds" role="table" aria-label="By kind of work">
+        <div className="act-kinds" role="table" aria-label="By Kind of Work">
           <div className="act-kinds-head" role="row">
             {['Work', 'Running', 'Waiting', 'Status'].map((head) => <span key={head} role="columnheader">{head}</span>)}
           </div>
@@ -190,7 +190,7 @@ function Finished({ queue }: { queue: Queue | undefined }) {
   const chart = queue && finishedChart(queue, now)
   return (
     <Card
-      title="Finished in the last 24 hours"
+      title="Finished in the Last 24 Hours"
       about={chart && chart.done + chart.failed > 0 && (
         <>
           {num(chart.done)} {chart.done === 1 ? 'task' : 'tasks'} finished
@@ -201,7 +201,7 @@ function Finished({ queue }: { queue: Queue | undefined }) {
     >
       {!chart ? <Loading lines={4} /> : (
         <ColumnChart
-          label="Tasks finished in each of the last 24 hours"
+          label="Tasks Finished in Each of the Last 24 Hours"
           category="Hour"
           series={chart.series}
           columns={chart.columns}
@@ -220,9 +220,9 @@ function UpNext({ queue, wide }: { queue: Queue | undefined; wide: boolean }) {
   const waiting = queue ? waitingOf(queue) : 0
   return (
     <div className="act-half" data-wide={wide || undefined}>
-      <Card title="Up next" actions={waiting > 0 && <span className="act-note">{num(waiting)} waiting</span>}>
+      <Card title="Up Next" actions={waiting > 0 && <span className="act-note">{num(waiting)} waiting</span>}>
         {!queue ? <Loading lines={3} /> : queue.next.length > 0 ? (
-          <Rows label="Up next" className="act-pairs">
+          <Rows label="Up Next" className="act-pairs">
             {queue.next.map((task) => <li key={task.id}><span>{waitingTitle(task)}</span><span className="act-note">{PRIORITY_LABEL[task.priority]}</span></li>)}
           </Rows>
         ) : waiting > 0 ? (
@@ -251,11 +251,11 @@ function Planned() {
         Nothing is waiting. {planned.length > 0 ? 'The timers start the next work.' : schedules.isError ? "Couldn't read the timers." : 'No timer is set.'}
       </p>
       {planned.length > 0 && (
-        <Rows label="Next timers" className="act-pairs">
+        <Rows label="Next Timers" className="act-pairs">
           {planned.map((s) => <li key={s.id}><span>{s.label}</span><span className="act-note">{nextRunText(s, now)}</span></li>)}
         </Rows>
       )}
-      <Link className="act-more" to={SCHEDULED_PATH}>All timers<ChevronIcon /></Link>
+      <Link className="act-more" to={SCHEDULED_PATH}>All Timers<ChevronIcon /></Link>
     </>
   )
 }
@@ -269,13 +269,13 @@ function Downloads() {
   const sum = items && queueSummary(items)
   return (
     <div className="act-half">
-      <Card title="Downloads" actions={<Link className="act-more" to={DOWNLOAD_PATH}>Open queue<ChevronIcon /></Link>}>
+      <Card title="Downloads" actions={<Link className="act-more" to={DOWNLOAD_PATH}>Open Queue<ChevronIcon /></Link>}>
         {sum ? (
           <Rows label="Downloads" className="act-pairs">
             <li><span>Downloading</span><span className="act-fig">{num(sum.downloading)}{sum.bytesLeft > 0 && ` · ${formatBytes(sum.bytesLeft)} left`}</span></li>
-            <li><span>Waiting to import</span><span className="act-fig">{num(importing(items))}</span></li>
+            <li><span>Waiting to Import</span><span className="act-fig">{num(importing(items))}</span></li>
             <li>
-              <span>Needs attention</span>
+              <span>Needs Attention</span>
               <span className="act-fig">{sum.needsYou > 0 ? <span className="act-attention"><StateTriangleIcon />{num(sum.needsYou)}</span> : 0}</span>
             </li>
           </Rows>
@@ -294,12 +294,12 @@ function LiveLog() {
   const [open, setOpen] = useState(false)
   const id = useId()
   return (
-    <Surface as="section" variant="data" className="act-log" aria-label="Live log">
+    <Surface as="section" variant="data" className="act-log" aria-label="Live Log">
       <button type="button" className="act-log-toggle" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
-        <h2>Live log</h2>
+        <h2>Live Log</h2>
         <span className="act-note">{open ? 'Hide' : 'Show'}<ChevronIcon /></span>
       </button>
-      <div id={id} hidden={!open}>{open && <LiveLogPanel bare title="Live log" target={{ type: 'all' }} />}</div>
+      <div id={id} hidden={!open}>{open && <LiveLogPanel bare title="Live Log" target={{ type: 'all' }} />}</div>
     </Surface>
   )
 }

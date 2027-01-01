@@ -77,7 +77,7 @@ export function RenameDialog({ library, onClose, onDone }: RenameDialogProps) {
   )
 
   return (
-    <Drawer title={`Rename files in ${library.name}`} onClose={onClose} variant="modal" footer={footer} className="rename-dialog">
+    <Drawer title={`Rename Files in ${library.name}`} onClose={onClose} variant="modal" footer={footer} className="rename-dialog">
       {result ? (
         <div className="rename-body">
           <p className="rename-summary">
@@ -85,7 +85,7 @@ export function RenameDialog({ library, onClose, onDone }: RenameDialogProps) {
             {result.changed > 0 && ` ${plural(result.changed, 'file')} changed since the preview and kept ${result.changed === 1 ? 'its' : 'their'} name.`}
             {result.failed > 0 && ` ${plural(result.failed, 'file')} could not be renamed.`}
           </p>
-          <ul className="rename-list" aria-label="Files not renamed">
+          <ul className="rename-list" aria-label="Files Not Renamed">
             {result.results.filter((r) => r.result !== 'moved').map((r) => (
               <li key={r.file_id} className="rename-item">
                 <span className="rename-status" data-status={r.result === 'failed' ? 'problem' : 'kept'}>{r.result === 'failed' ? 'Failed' : 'Changed'}</span>
@@ -98,7 +98,7 @@ export function RenameDialog({ library, onClose, onDone }: RenameDialogProps) {
       ) : (
         <div className="rename-body">
           <Checkbox
-            label="Also move each file into the folders the naming settings make"
+            label="Also Move Each File Into the Folders the Naming Settings Make"
             checked={folders}
             disabled={preview.isPending || apply.isPending}
             onChange={(e) => { setFolders(e.target.checked); load(e.target.checked) }}
@@ -120,7 +120,7 @@ export function RenameDialog({ library, onClose, onDone }: RenameDialogProps) {
             <>
               <p className="rename-summary" role="status">{previewSummary(plan)}</p>
               {plan.items.length > 0 && (
-                <ul className="rename-list" aria-label="New file names">
+                <ul className="rename-list" aria-label="New File Names">
                   {sortItems(plan.items).map((item) => (
                     <li key={item.file_id} className="rename-item" data-status={item.status}>
                       <span className="rename-status" data-status={item.status === 'move' ? 'move' : 'problem'} title={STATUS_TIP[item.status]}>

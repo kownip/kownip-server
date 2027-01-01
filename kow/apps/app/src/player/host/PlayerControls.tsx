@@ -61,12 +61,12 @@ export function EpisodeNav({ prev, next, disabled, onStep }: {
 }) {
   return (
     <>
-      <EpisodeStepBtn label={prev ? `Previous episode: ${prev.place} · ${prev.title}` : 'Previous episode'}
-        disabled={disabled || (!prev && 'First episode')} target={prev} onClick={() => onStep(prev)}>
+      <EpisodeStepBtn label={prev ? `Previous Episode: ${prev.place} · ${prev.title}` : 'Previous Episode'}
+        disabled={disabled || (!prev && 'First Episode')} target={prev} onClick={() => onStep(prev)}>
         <PrevEpisodeIcon />
       </EpisodeStepBtn>
-      <EpisodeStepBtn label={next ? `Next episode: ${next.place} · ${next.title}` : 'Next episode'} className="pl-text pl-next-pill"
-        disabled={disabled || (!next && 'Last episode')} target={next} onClick={() => onStep(next)}>
+      <EpisodeStepBtn label={next ? `Next Episode: ${next.place} · ${next.title}` : 'Next Episode'} className="pl-text pl-next-pill"
+        disabled={disabled || (!next && 'Last Episode')} target={next} onClick={() => onStep(next)}>
         <NextEpisodeIcon /><span className="pl-next-label">Next</span>
       </EpisodeStepBtn>
     </>

@@ -12,7 +12,7 @@ export default async function partyQueuePhone({ open, app, expect, step, evidenc
   step('pq-room: a person on a computer makes a room, the phone joins it, and then the host plays a film')
   const host = await open('viewer', { phone: false })
   await host.goto(app('/watch-party'))
-  const create = host.getByRole('button', { name: 'Create room' })
+  const create = host.getByRole('button', { name: 'Create Room' })
   await create.click()
   await create.click()
   await expect(host.getByRole('button', { name: 'Leave Room' })).toBeVisible()
@@ -21,7 +21,7 @@ export default async function partyQueuePhone({ open, app, expect, step, evidenc
   const page = await open('admin', { phone: true })
   await page.goto(app('/watch-party'))
   await page.getByRole('button', { name: /^Join (?!with)/ }).first().tap()
-  await expect(page.getByRole('region', { name: 'Rooms to join' })).toHaveCount(0)
+  await expect(page.getByRole('region', { name: 'Rooms to Join' })).toHaveCount(0)
   await host.goto(app(`/title/${film.id}`))
   await host.getByRole('button', { name: /^(Play|Resume)/ }).first().click()
 

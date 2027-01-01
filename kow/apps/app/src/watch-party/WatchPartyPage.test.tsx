@@ -63,13 +63,13 @@ test('in-room WatchPartyPage keeps Invite and Settings on separate pages rather 
 
   expect(screen.getByRole('heading', { level: 1, name: 'Treble' })).toBeTruthy()
   // Main room page does not inline the Invite search field or Room settings controls.
-  expect(screen.queryByRole('textbox', { name: 'Find people to invite' })).toBeNull()
+  expect(screen.queryByRole('textbox', { name: 'Find People to Invite' })).toBeNull()
   expect(screen.queryByRole('switch', { name: 'Smooth Catch-Up' })).toBeNull()
 
   // Navigate to Invite page and back.
   fireEvent.click(screen.getByRole('button', { name: 'Invite' }))
   expect(await screen.findByRole('heading', { level: 1, name: 'Invite' })).toBeTruthy()
-  expect(screen.getByRole('textbox', { name: 'Find people to invite' })).toBeTruthy()
+  expect(screen.getByRole('textbox', { name: 'Find People to Invite' })).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Back' }))
   expect(await screen.findByRole('heading', { level: 1, name: 'Treble' })).toBeTruthy()
 
@@ -115,14 +115,14 @@ test('the phone page: Settings beside the name, the members with Invite, then th
     screen.getByRole('list', { name: 'Members' }),
     screen.getByRole('button', { name: 'Invite' }),
     screen.getByRole('region', { name: 'Queue' }),
-    screen.getByRole('button', { name: /^Open player/ }),
+    screen.getByRole('button', { name: /^Open Player/ }),
   ]
   for (let i = 1; i < parts.length; i++) expect(parts[i - 1]!.compareDocumentPosition(parts[i]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   expect(screen.queryByRole('button', { name: /Leave|End room/ })).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
   fireEvent.click(await screen.findByRole('button', { name: 'Leave Room' }))
   expect(screen.getByRole('alertdialog')).toHaveTextContent('Sam becomes the host.')
-  fireEvent.click(screen.getByRole('button', { name: 'End room' }))
+  fireEvent.click(screen.getByRole('button', { name: 'End Room' }))
   expect(watchParty.send).toHaveBeenCalledWith({ t: 'end' })
 })
 
@@ -138,31 +138,31 @@ const type = (name: string, value: string) => fireEvent.change(field(name), { ta
 
 test('a turn of the phone keeps the typed code and the room name, in both directions; Cancel forgets them', () => {
   mountPage('/watch-party', null)
-  fireEvent.click(screen.getByRole('button', { name: 'Join with code' }))
-  type('Join with a code', 'ABC123')
+  fireEvent.click(screen.getByRole('button', { name: 'Join With Code' }))
+  type('Join With a Code', 'ABC123')
   turn(false)
   expect(upright()).toBe(false)
-  expect(field('Join with a code')).toHaveValue('ABC123')
-  fireEvent.click(screen.getByRole('button', { name: 'Create room' }))
-  type('Room name (optional)', 'Film night')
+  expect(field('Join With a Code')).toHaveValue('ABC123')
+  fireEvent.click(screen.getByRole('button', { name: 'Create Room' }))
+  type('Room Name (optional)', 'Film night')
   turn(true)
   expect(upright()).toBe(true)
-  expect(field('Room name (optional)')).toHaveValue('Film night')
+  expect(field('Room Name (optional)')).toHaveValue('Film night')
   // The name goes, and the code that was typed first is there again.
   fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
-  expect(field('Join with a code')).toHaveValue('ABC123')
+  expect(field('Join With a Code')).toHaveValue('ABC123')
   fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
-  fireEvent.click(screen.getByRole('button', { name: 'Create room' }))
-  expect(field('Room name (optional)')).toHaveValue('')
+  fireEvent.click(screen.getByRole('button', { name: 'Create Room' }))
+  expect(field('Room Name (optional)')).toHaveValue('')
 })
 
 test('a turn of the phone keeps the code typed for a locked room', async () => {
-  mountPage('/watch-party', null, true, [{ id: 'r5', name: 'Movie night', host: { id: 'u5', name: 'Alex' }, member_count: 1, members: [], join: 'locked', full: false, item: null }])
-  fireEvent.click(await screen.findByRole('button', { name: /^Join Movie night/ }))
-  type('Code for Movie night', 'XYZ')
+  mountPage('/watch-party', null, true, [{ id: 'r5', name: 'Movie Night', host: { id: 'u5', name: 'Alex' }, member_count: 1, members: [], join: 'locked', full: false, item: null }])
+  fireEvent.click(await screen.findByRole('button', { name: /^Join Movie Night/ }))
+  type('Code for Movie Night', 'XYZ')
   for (const to of [false, true]) {
     turn(to)
-    expect(field('Code for Movie night')).toHaveValue('XYZ')
+    expect(field('Code for Movie Night')).toHaveValue('XYZ')
   }
 })
 
@@ -171,10 +171,10 @@ const hosted = (send = vi.fn()) => makeWatchParty({ room: makeRoom({ name: 'Treb
 test('in a room, the settings and the invite search of the wide window are there again after a turn and back', () => {
   mountPage('/watch-party', hosted(), false)
   fireEvent.click(screen.getByRole('button', { name: 'Invite' }))
-  type('Find people to invite', 'sa')
+  type('Find People to Invite', 'sa')
   turn(true)
   turn(false)
-  expect(field('Find people to invite')).toHaveValue('sa')
+  expect(field('Find People to Invite')).toHaveValue('sa')
   fireEvent.click(within(screen.getByRole('dialog', { name: 'Invite' })).getByRole('button', { name: 'Close' }))
   fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
   type('Name', 'Bass')
@@ -185,7 +185,7 @@ test('in a room, the settings and the invite search of the wide window are there
   // Closing the settings forgets a name that was not saved.
   fireEvent.click(screen.getByRole('button', { name: 'Close Room Settings' }))
   fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
-  expect(field('Name')).toHaveValue('Movie night')
+  expect(field('Name')).toHaveValue('Movie Night')
 })
 
 test('a new member limit is sent when the phone turns before the steps are sent', () => {

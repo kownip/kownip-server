@@ -58,10 +58,10 @@ export function UserHeader({ user, onOpenSignIn }: { user: User; onOpenSignIn: (
   ]
 
   const items: MenuEntry[] = [
-    { label: 'Create sign-in link', onSelect: onOpenSignIn },
+    { label: 'Create Sign-in Link', onSelect: onOpenSignIn },
     ...(user.disabled
-      ? [{ label: 'Enable user', onSelect: enable }]
-      : [{ label: 'Disable user', onSelect: () => setDisabling(true) }]),
+      ? [{ label: 'Enable User', onSelect: enable }]
+      : [{ label: 'Disable User', onSelect: () => setDisabling(true) }]),
   ]
 
   return (
@@ -78,15 +78,15 @@ export function UserHeader({ user, onOpenSignIn }: { user: User; onOpenSignIn: (
               {isMe && <Pill tone="neutral">You</Pill>}
             </div>
           </div>
-          <ul className="user-meta" aria-label="About this account">
+          <ul className="user-meta" aria-label="About This Account">
             {meta.map((item, i) => <li key={i}>{item}</li>)}
           </ul>
         </div>
         <div className="user-head-actions">
           <button type="button" className="btn" onClick={() => setResetting(true)}>
-            {user.has_password ? 'Reset password' : 'Set password'}
+            {user.has_password ? 'Reset Password' : 'Set Password'}
           </button>
-          <Menu label={`Actions for ${user.display_name}`} triggerClassName="icon-btn" triggerLabel={`More actions for ${user.display_name}`} items={items} phoneAlign="end">
+          <Menu label={`Actions for ${user.display_name}`} triggerClassName="icon-btn" triggerLabel={`More Actions for ${user.display_name}`} items={items} phoneAlign="end">
             <DotsIcon />
           </Menu>
         </div>

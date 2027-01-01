@@ -87,7 +87,7 @@ export function AddUserModal({ onClose, onAdded }: AddUserModalProps) {
                 data-autofocus=""
               />
             </Field>
-            <Field label="Display name" error={problems.display_name}>
+            <Field label="Display Name" error={problems.display_name}>
               <input
                 value={displayName}
                 onChange={(e) => { setDisplayName(e.target.value); edit('display_name') }}
@@ -120,15 +120,15 @@ export function AddUserModal({ onClose, onAdded }: AddUserModalProps) {
     },
     {
       id: librariesId,
-      title: 'Library access',
+      title: 'Library Access',
       content: (
-        <FormGroup title="Library access" columns={1} lead="Choose which libraries this user can view.">
+        <FormGroup title="Library Access" columns={1} lead="Choose which libraries this user can view.">
           {isAdmin ? (
             <FormNotice tone="positive">
               Admins view all libraries. Turn off Admin in Account to choose specific libraries.
             </FormNotice>
           ) : librariesQ.isPending ? (
-            <div className="mform-toggles user-lib-skeleton" aria-label="Loading libraries">
+            <div className="mform-toggles user-lib-skeleton" aria-label="Loading Libraries">
               <div className="user-lib-skeleton-row"><SkeletonBar width={160} /></div>
               <div className="user-lib-skeleton-row"><SkeletonBar width={120} /></div>
               <div className="user-lib-skeleton-row"><SkeletonBar width={140} /></div>
@@ -150,7 +150,7 @@ export function AddUserModal({ onClose, onAdded }: AddUserModalProps) {
                     disabled={libraryIds.length === libraries.length}
                     onClick={() => { setLibraryIds(libraries.map((l) => l.id)); edit() }}
                   >
-                    Allow all
+                    Allow All
                   </button>
                   <button
                     type="button"
@@ -190,15 +190,15 @@ export function AddUserModal({ onClose, onAdded }: AddUserModalProps) {
       {problems.form && <FormNotice tone="negative">{problems.form}</FormNotice>}
       <DrawerCancel />
       <button className="btn primary" type="submit" form={formId} disabled={create.isPending}>
-        {create.isPending ? 'Saving…' : 'Add user'}
+        {create.isPending ? 'Saving…' : 'Add User'}
       </button>
     </>
   )
 
   return (
-    <Drawer title="Add user" variant={phone ? 'bottom' : 'modal'} className="user-modal" onClose={onClose} unsaved={changed && !create.isPending} footer={footer}>
-      <form id={formId} className="mform" onSubmit={submit} aria-label="Add user">
-        <FormSections label="User settings" sections={sections} value={section} onChange={setSection} />
+    <Drawer title="Add User" variant={phone ? 'bottom' : 'modal'} className="user-modal" onClose={onClose} unsaved={changed && !create.isPending} footer={footer}>
+      <form id={formId} className="mform" onSubmit={submit} aria-label="Add User">
+        <FormSections label="User Settings" sections={sections} value={section} onChange={setSection} />
       </form>
     </Drawer>
   )

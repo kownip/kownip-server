@@ -209,8 +209,8 @@ export function PlaybackMenu({ ref, categories, container, onOpenChange }: Playb
         type="button"
         className="kow-glass kow-glass--control pl-btn"
         data-material="control"
-        aria-label="Playback settings"
-        title="Playback settings"
+        aria-label="Playback Settings"
+        title="Playback Settings"
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-controls={open ? id : undefined}
@@ -235,7 +235,7 @@ export function PlaybackMenu({ ref, categories, container, onOpenChange }: Playb
           role={open ? 'dialog' : undefined}
           data-closing={open ? undefined : ''}
           inert={!open}
-          aria-label="Playback settings"
+          aria-label="Playback Settings"
           data-material="menu"
           popover={HAS_POPOVER ? 'manual' : undefined}
           onKeyDown={onPanelKeyDown}
@@ -243,7 +243,7 @@ export function PlaybackMenu({ ref, categories, container, onOpenChange }: Playb
           onDoubleClick={(event) => event.stopPropagation()}
         >
           {/* eslint-disable-next-line jsx-a11y/interactive-supports-focus -- focus lives on the tab buttons inside the rail */}
-          <div className="pm-rail" role="tablist" aria-orientation="vertical" aria-label="Playback categories" onKeyDown={onRailKeyDown}>
+          <div className="pm-rail" role="tablist" aria-orientation="vertical" aria-label="Playback Categories" onKeyDown={onRailKeyDown}>
             {categories.map((cat) => (
               <button
                 key={cat.id}
@@ -285,7 +285,7 @@ export function PlaybackMenu({ ref, categories, container, onOpenChange }: Playb
                     <button
                       type="button"
                       className="pm-search-clear"
-                      aria-label="Clear filter"
+                      aria-label="Clear Filter"
                       onClick={() => { setQuery(''); searchInput.current?.focus() }}
                     >
                       <CloseIcon />

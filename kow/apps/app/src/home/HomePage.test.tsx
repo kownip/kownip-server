@@ -97,7 +97,7 @@ async function home(withPlayer = false, continueGate?: Promise<void>, backdrop =
     if (path.includes('/api/v1/collections')) return json({ items: [{ id: 'c1', library_id: 'l1', name: 'Slow-burn mysteries', item_count: 2 }] })
     if (path.includes('/api/v1/rows/just_added')) return json({ items: [...(gone.has('t1') ? [] : [added]), ...(withSeries ? [{ ...added, kind: 'series', id: 'series1', title: 'A series with a poster' }] : [])], has_more: false })
     if (path.includes('/api/v1/rows/')) return json({ items: [], has_more: false })
-    if (path.includes('/api/v1/search/areas')) return json({ items: [{ area: 'playback', keys: [{ id: 'user.settings.playback.audio_language', key: 'audio_language', label: 'Default audio language', scope: 'user' }] }] })
+    if (path.includes('/api/v1/search/areas')) return json({ items: [{ area: 'playback', keys: [{ id: 'user.settings.playback.audio_language', key: 'audio_language', label: 'Default Audio Language', scope: 'user' }] }] })
     if (path.includes('/api/v1/search/online')) return json({ items: [], providers: [] })
     if (path.includes('/api/v1/search?')) return json({ items: [], next_cursor: null })
     if (path.includes('/api/v1/admin/search?')) return json({ items: [{ kind: 'job', id: 'j1', title: 'Scan · Films', subtitle: 'Job · completed', matched: 'name' }] })
@@ -125,7 +125,7 @@ const where = () => screen.getByTestId('where').textContent
 
 test('mouse movement clears the keyboard-focused Home item', async () => {
   const shelf = await home()
-  const card = await waitFor(() => shelf('Just added').getByRole('button', { name: /^Ashfall Tapes/ }))
+  const card = await waitFor(() => shelf('Just Added').getByRole('button', { name: /^Ashfall Tapes/ }))
   fireEvent.keyDown(document.body, { key: 'ArrowDown' })
   card.focus()
   expect(card).toHaveFocus()
@@ -144,8 +144,8 @@ test('mouse movement clears the keyboard-focused Home item', async () => {
 
 test('reveals Home artwork when it loads and falls back if it fails', async () => {
   const shelf = await home()
-  await screen.findByRole('heading', { name: 'Continue watching' })
-  const card = await shelf('Continue watching').findByRole('button', { name: /^Ashfall Tapes/ })
+  await screen.findByRole('heading', { name: 'Continue Watching' })
+  const card = await shelf('Continue Watching').findByRole('button', { name: /^Ashfall Tapes/ })
   const image = card.querySelector<HTMLImageElement>('.hm-image')!
   expect(image).not.toHaveAttribute('data-ready')
   expect(card.querySelector('.hm-image-loading')).toBeInTheDocument()
@@ -163,8 +163,8 @@ test('reveals Home artwork when it loads and falls back if it fails', async () =
 
 test('Continue watching opens a series at the episode on its card', async () => {
   const shelf = await home()
-  await screen.findByRole('heading', { name: 'Continue watching' })
-  const card = await shelf('Continue watching').findByRole('button', { name: /^Ashfall Tapes/ })
+  await screen.findByRole('heading', { name: 'Continue Watching' })
+  const card = await shelf('Continue Watching').findByRole('button', { name: /^Ashfall Tapes/ })
   fireEvent.click(card)
   await waitFor(() => expect(where()).toBe('/title/t1?episode=e1'))
 })
@@ -175,7 +175,7 @@ test('Home with no metadata looks finished, and fills in when the row is read ag
   const shelf = await home()
   const hero = await screen.findByRole('region', { name: 'Featured Look Back' })
   expect(hero.querySelector('.hero-meta')).toBeNull()
-  const card = await waitFor(() => shelf('Just added').getByRole('button', { name: 'Saltmarsh' }))
+  const card = await waitFor(() => shelf('Just Added').getByRole('button', { name: 'Saltmarsh' }))
   expect(card.querySelector('.hm-d')).toBeEmptyDOMElement()
   expect(card.querySelector('.hm-ph')).toHaveTextContent('Saltmarsh')
   expect(card.querySelector('.hm-image, .sk')).toBeNull()
@@ -185,7 +185,7 @@ test('Home with no metadata looks finished, and fills in when the row is read ag
   await act(() => lastClient.invalidateQueries({ queryKey: ['row'] }))
   await waitFor(() => expect(card.querySelector('.hm-d')).toHaveTextContent('2023 · Thriller'))
   // The same card, in a row that grew at its front.
-  expect(shelf('Just added').getByRole('button', { name: 'A new one' })).toBeInTheDocument()
+  expect(shelf('Just Added').getByRole('button', { name: 'A new one' })).toBeInTheDocument()
   expect(card).toHaveFocus()
   // The placeholder stays under the picture until it has faded in.
   const image = card.querySelector('.hm-image')!
@@ -268,7 +268,7 @@ test('fetches a library shelf near the viewport, unloads it, and restores cached
 test('keyboard focus changes the hero without waiting for the hover dwell', async () => {
   const shelf = await home()
   await screen.findByRole('region', { name: /Resume.*Ashfall Tapes/i })
-  const card = await shelf('Continue watching').findByRole('button', { name: /^Saltmarsh/ })
+  const card = await shelf('Continue Watching').findByRole('button', { name: /^Saltmarsh/ })
   fireEvent.focus(card)
   expect(await screen.findByRole('region', { name: /Resume.*Saltmarsh/i }, { timeout: 400 })).toBeInTheDocument()
 })
@@ -290,7 +290,7 @@ test('keyboard navigation enters the movie hero after clicking its background', 
   const clientHeight = vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(50)
   try {
     const shelf = await home()
-    fireEvent.click(await waitFor(() => shelf('Continue watching').getByRole('button', { name: /^Saltmarsh/ })))
+    fireEvent.click(await waitFor(() => shelf('Continue Watching').getByRole('button', { name: /^Saltmarsh/ })))
     const hero = await screen.findByRole('region', { name: 'Saltmarsh' })
     const stop = await waitFor(() => hero.querySelector<HTMLElement>('.hero-stop')!)
     fireEvent.pointerMove(hero, { pointerType: 'mouse' })
@@ -307,7 +307,7 @@ test.each([['mobile', true], ['desktop', false]])('on %s Space on the selected e
   // The old narrow list (821px and below), not the phone layout (760px and below), which has its own rows.
   vi.stubGlobal('matchMedia', vi.fn().mockImplementation((query: string) => ({ matches: mobile && query.includes('max-width') && !query.includes('760px'), media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() })))
   const shelf = await home()
-  fireEvent.click(await waitFor(() => shelf('Just added').getByRole('button', { name: /^Ashfall Tapes/ })))
+  fireEvent.click(await waitFor(() => shelf('Just Added').getByRole('button', { name: /^Ashfall Tapes/ })))
   await waitFor(() => expect(document.querySelectorAll('.td-pick').length).toBeGreaterThan(1))
   const first = document.querySelector<HTMLElement>('.td-pick')!
   first.focus()
@@ -322,7 +322,7 @@ test.each([['mobile', true], ['desktop', false]])('on %s Space on the selected e
 
 test('episode arrows visit its controls before the menu and return to the episode', async () => {
   const shelf = await home()
-  fireEvent.click(await waitFor(() => shelf('Just added').getByRole('button', { name: /^Ashfall Tapes/ })))
+  fireEvent.click(await waitFor(() => shelf('Just Added').getByRole('button', { name: /^Ashfall Tapes/ })))
   await waitFor(() => expect(document.querySelector('.td-pick')).not.toBeNull())
   const pick = document.querySelector<HTMLElement>('.td-pick')!
   pick.focus()
@@ -346,7 +346,7 @@ test('Enter plays the focused episode and Escape restores it', async () => {
   Object.defineProperty(HTMLMediaElement.prototype, 'textTracks', { configurable: true, get: () => tracks })
   try {
     const shelf = await home(true)
-    fireEvent.click(await waitFor(() => shelf('Just added').getByRole('button', { name: /^Ashfall Tapes/ })))
+    fireEvent.click(await waitFor(() => shelf('Just Added').getByRole('button', { name: /^Ashfall Tapes/ })))
     const season = await screen.findByRole('group', { name: 'Season' })
     fireEvent.click(within(season).getAllByRole('button')[1]!)
     await waitFor(() => expect(document.querySelectorAll('.td-pick').length).toBeGreaterThan(1))
@@ -445,7 +445,7 @@ test('search leaves Tab to the browser and supports arrows within results', asyn
 
 test('Browse libraries goes straight to the library page', async () => {
   await home()
-  fireEvent.click(await screen.findByRole('button', { name: 'Browse libraries' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Browse Libraries' }))
   await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/library'))
   expect(screen.queryByRole('menu')).toBeNull()
 })
@@ -455,10 +455,10 @@ test('keyboard focus opens Account without entering its menu', async () => {
   const homeButton = await screen.findByRole('button', { name: 'Home' })
   homeButton.focus()
   fireEvent.keyDown(homeButton, { key: 'ArrowRight' })
-  const browse = screen.getByRole('button', { name: 'Browse libraries' })
+  const browse = screen.getByRole('button', { name: 'Browse Libraries' })
   expect(browse).toHaveFocus()
   expect(browse).not.toHaveAttribute('aria-expanded')
-  const account = screen.getByRole('button', { name: 'Account menu' })
+  const account = screen.getByRole('button', { name: 'Account Menu' })
   for (let i = 0; i < 6 && document.activeElement !== account; i++) fireEvent.keyDown(document.activeElement!, { key: 'ArrowRight' })
   expect(account).toHaveFocus()
   expect(account).toHaveAttribute('aria-expanded', 'true')
@@ -517,7 +517,7 @@ test('scrolling the hero row to the middle leaves hero keyboard focus', async ()
 
 test('Up and Down move between the navigation, hero, actions and rows', async () => {
   const shelf = await home()
-  const poster = await waitFor(() => shelf('Continue watching').getByRole('button', { name: /^Ashfall Tapes/ }))
+  const poster = await waitFor(() => shelf('Continue Watching').getByRole('button', { name: /^Ashfall Tapes/ }))
   const hint = vi.fn()
   document.addEventListener('kow:poster-hint', hint, { once: true })
   const hero = await screen.findByRole('region', { name: /Resume|Featured/ })
@@ -544,7 +544,7 @@ test('Up and Down move between the navigation, hero, actions and rows', async ()
 
 test('episode hint starts on entering the list and dismisses on leaving it', async () => {
   const shelf = await home()
-  fireEvent.click(await waitFor(() => shelf('Just added').getByRole('button', { name: /^Ashfall Tapes/ })))
+  fireEvent.click(await waitFor(() => shelf('Just Added').getByRole('button', { name: /^Ashfall Tapes/ })))
   const season = await screen.findByRole('group', { name: 'Season' })
   await waitFor(() => expect(document.querySelectorAll('.td-pick').length).toBeGreaterThan(1))
   const chip = within(season).getByRole('button', { pressed: true })
@@ -563,8 +563,8 @@ test('episode hint starts on entering the list and dismisses on leaving it', asy
 
 test('moving between poster rows centers the destination', async () => {
   const shelf = await home()
-  const first = await waitFor(() => shelf('Continue watching').getByRole('button', { name: /^Ashfall Tapes/ }))
-  const next = await waitFor(() => shelf('Just added').getByRole('button', { name: /^Ashfall Tapes/ }))
+  const first = await waitFor(() => shelf('Continue Watching').getByRole('button', { name: /^Ashfall Tapes/ }))
+  const next = await waitFor(() => shelf('Just Added').getByRole('button', { name: /^Ashfall Tapes/ }))
   const scroll = vi.fn()
   next.scrollIntoView = scroll
   first.focus()
@@ -619,11 +619,11 @@ test('the first time search opens, a tip spotlights the / shortcut once', async 
   await home()
   await screen.findByRole('button', { name: 'Search' })
   fireEvent.keyDown(document.body, { key: '/' })
-  expect(await screen.findByRole('dialog', { name: 'Tip: search shortcut' })).toBeInTheDocument()
-  const gotIt = screen.getByRole('button', { name: 'Got it' })
+  expect(await screen.findByRole('dialog', { name: 'Tip: Search Shortcut' })).toBeInTheDocument()
+  const gotIt = screen.getByRole('button', { name: 'Got It' })
   fireEvent.pointerDown(gotIt)
   fireEvent.click(gotIt)
-  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Tip: search shortcut' })).toBeNull())
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Tip: Search Shortcut' })).toBeNull())
   expect(screen.getByRole('searchbox', { name: 'Search' })).toHaveFocus() // search stays open, ready to type in
   expect(localStorage.getItem('kow.tip.slash')).toBe('1')
 })
@@ -634,7 +634,7 @@ const phoneWidth = () => vi.stubGlobal('matchMedia', vi.fn((query: string) => ({
 test('at phone width a poster tap opens its title at once, with no hero preview first', async () => {
   phoneWidth()
   const shelf = await home()
-  const card = await waitFor(() => shelf('Just added').getByRole('button', { name: /^Ashfall Tapes/ }))
+  const card = await waitFor(() => shelf('Just Added').getByRole('button', { name: /^Ashfall Tapes/ }))
   fireEvent.pointerEnter(card.closest('.hm-card')!, { pointerType: 'touch' })
   fireEvent.click(card)
   expect(where()).toBe('/title/t1')
@@ -658,20 +658,20 @@ test('at phone width the hero Resume button has a dot before the episode, and a 
 test('at phone width the title page has no hero: a header, then the season chips and the episodes in one list', async () => {
   phoneWidth()
   const shelf = await home()
-  fireEvent.click(await waitFor(() => shelf('Just added').getByRole('button', { name: /^Ashfall Tapes/ })))
+  fireEvent.click(await waitFor(() => shelf('Just Added').getByRole('button', { name: /^Ashfall Tapes/ })))
   const header = await screen.findByRole('banner', { name: 'Ashfall Tapes' })
   expect(header).toHaveClass('td-ph')
   expect(document.querySelector('.td .hero')).toBeNull()
   // A sheet over Home: its round X closes it, and Home stays underneath.
   const sheet = screen.getByRole('dialog', { name: 'Ashfall Tapes' })
   expect(within(sheet).getByRole('button', { name: 'Close' })).toBeInTheDocument()
-  expect(shelf('Just added').getByRole('button', { name: /^Ashfall Tapes/, hidden: true })).toBeInTheDocument()
+  expect(shelf('Just Added').getByRole('button', { name: /^Ashfall Tapes/, hidden: true })).toBeInTheDocument()
 })
 
 test('at phone width a Continue watching tap opens the title, then the episode\'s page over it, once', async () => {
   phoneWidth()
   const shelf = await home()
-  fireEvent.click(await waitFor(() => shelf('Continue watching').getByRole('button', { name: /^Ashfall Tapes/ })))
+  fireEvent.click(await waitFor(() => shelf('Continue Watching').getByRole('button', { name: /^Ashfall Tapes/ })))
   expect(screen.getByRole('dialog', { name: 'Ashfall Tapes' })).toBeInTheDocument() // the title is the first to come, with the name from the card
   const episode = await screen.findByRole('dialog', { name: 'S2 · E4' })
   expect(episode.querySelector('.drawer-page')).not.toBeNull()
@@ -686,40 +686,40 @@ test('a title moss refuses to delete comes back, with a toast', async () => {
   let answer!: (response: Response) => void
   deleteAnswer = new Promise((resolve) => { answer = resolve })
   const shelf = await home()
-  await waitFor(() => expect(shelf('Continue watching').getAllByText('Saltmarsh').length).toBeGreaterThan(0))
+  await waitFor(() => expect(shelf('Continue Watching').getAllByText('Saltmarsh').length).toBeGreaterThan(0))
   const toast = vi.fn()
   const done = removeTitleNow(lastClient, { kind: 'movie', id: 't2', title: 'Saltmarsh' }, 'delete', toast)
-  await waitFor(() => expect(shelf('Continue watching').queryByText('Saltmarsh')).toBeNull())
+  await waitFor(() => expect(shelf('Continue Watching').queryByText('Saltmarsh')).toBeNull())
   await act(async () => { answer(new Response(JSON.stringify({ error: { code: 'library_busy', message: 'busy' } }), { status: 409 })); await done })
-  await waitFor(() => expect(shelf('Continue watching').getAllByText('Saltmarsh').length).toBeGreaterThan(0))
+  await waitFor(() => expect(shelf('Continue Watching').getAllByText('Saltmarsh').length).toBeGreaterThan(0))
   expect(toast).toHaveBeenCalledWith(expect.stringMatching(/^Couldn't delete "Saltmarsh"\./), { lasting: true })
   deleteAnswer = Promise.resolve(new Response(null, { status: 204 }))
 })
 
 test('a series leaves Continue watching by its menu, and Undo puts it back', async () => {
   const shelf = await home()
-  const more = await waitFor(() => shelf('Continue watching').getByRole('button', { name: 'More actions for Ashfall Tapes' }))
+  const more = await waitFor(() => shelf('Continue Watching').getByRole('button', { name: 'More Actions for Ashfall Tapes' }))
   fireEvent.click(more)
   gone.add('t1')
-  fireEvent.click(await screen.findByRole('menuitem', { name: 'Remove from Continue watching' }))
-  await waitFor(() => expect(shelf('Continue watching').queryByText('Ashfall Tapes')).toBeNull())
-  expect(shelf('Continue watching').getAllByText('Saltmarsh').length).toBeGreaterThan(0)
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Remove From Continue Watching' }))
+  await waitFor(() => expect(shelf('Continue Watching').queryByText('Ashfall Tapes')).toBeNull())
+  expect(shelf('Continue Watching').getAllByText('Saltmarsh').length).toBeGreaterThan(0)
   await screen.findByRole('region', { name: 'Resume Saltmarsh' }) // the banner lets go of it too
   await waitFor(() => expect(fetched).toContain('DELETE /api/v1/continue-watching/e1'))
   const undo = await screen.findByRole('button', { name: 'Undo' })
   gone.delete('t1')
   fireEvent.click(undo)
-  await waitFor(() => expect(shelf('Continue watching').getAllByText('Ashfall Tapes').length).toBeGreaterThan(0))
+  await waitFor(() => expect(shelf('Continue Watching').getAllByText('Ashfall Tapes').length).toBeGreaterThan(0))
   expect(fetched).toContain('PUT /api/v1/continue-watching/e1')
 })
 
 test('a title that cannot be removed from Continue watching comes back in its place', async () => {
   deleteAnswer = Promise.resolve(new Response(JSON.stringify({ error: { code: 'internal', message: 'no' } }), { status: 500 }))
   const shelf = await home()
-  fireEvent.click(await waitFor(() => shelf('Continue watching').getByRole('button', { name: 'More actions for Ashfall Tapes' })))
-  fireEvent.click(await screen.findByRole('menuitem', { name: 'Remove from Continue watching' }))
-  await screen.findByText(/^Couldn't remove Ashfall Tapes from Continue watching/)
-  expect(shelf('Continue watching').getAllByRole('button', { name: /^Play / }).map((b) => b.getAttribute('aria-label'))).toEqual(['Play Ashfall Tapes', 'Play Saltmarsh'])
+  fireEvent.click(await waitFor(() => shelf('Continue Watching').getByRole('button', { name: 'More Actions for Ashfall Tapes' })))
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Remove From Continue Watching' }))
+  await screen.findByText(/^Couldn't remove Ashfall Tapes from Continue Watching/)
+  expect(shelf('Continue Watching').getAllByRole('button', { name: /^Play / }).map((b) => b.getAttribute('aria-label'))).toEqual(['Play Ashfall Tapes', 'Play Saltmarsh'])
   deleteAnswer = Promise.resolve(new Response(null, { status: 204 }))
 })
 
@@ -727,8 +727,8 @@ test('the next episode of a series says so, without a bar, and Play starts it', 
   episodePlace = 0
   try {
     const shelf = await home()
-    const card = await waitFor(() => shelf('Continue watching').getByRole('button', { name: /^Ashfall Tapes/ }))
-    expect(card).toHaveTextContent('S2 E4 · Next episode')
+    const card = await waitFor(() => shelf('Continue Watching').getByRole('button', { name: /^Ashfall Tapes/ }))
+    expect(card).toHaveTextContent('S2 E4 · Next Episode')
     expect(card.querySelector('.hm-bar-progress')).toBeNull()
     const hero = await screen.findByRole('region', { name: 'Play Ashfall Tapes' })
     expect(within(hero).getByRole('button', { name: 'Play S2 E4' })).toBeInTheDocument()
@@ -762,7 +762,7 @@ test('Play on a saved card never plays the saved item: it waits for moss and pla
   const gate = new Promise<void>((resolve) => { open = resolve })
   await withPlayer(async () => {
     const shelf = await home(true, gate)
-    fireEvent.click(await waitFor(() => shelf('Continue watching').getByRole('button', { name: 'Play Ashfall Tapes' })))
+    fireEvent.click(await waitFor(() => shelf('Continue Watching').getByRole('button', { name: 'Play Ashfall Tapes' })))
     await new Promise((resolve) => setTimeout(resolve, 100))
     expect(where()).toBe('/') // moss has not answered: nothing plays, and not the saved item
     open()
@@ -790,9 +790,9 @@ test('a card that moss no longer lists leaves with the answer, and the hero foll
   const gate = new Promise<void>((resolve) => { open = resolve })
   const shelf = await home(false, gate)
   expect(await screen.findByRole('region', { name: 'Resume Finished Show' })).toBeInTheDocument()
-  expect(shelf('Continue watching').getAllByText('Finished Show').length).toBeGreaterThan(0)
+  expect(shelf('Continue Watching').getAllByText('Finished Show').length).toBeGreaterThan(0)
   open()
-  await waitFor(() => expect(shelf('Continue watching').queryAllByText('Finished Show')).toEqual([]))
+  await waitFor(() => expect(shelf('Continue Watching').queryAllByText('Finished Show')).toEqual([]))
   expect(await screen.findByRole('region', { name: 'Resume Ashfall Tapes' })).toBeInTheDocument()
   expect(screen.queryByRole('region', { name: 'Resume Finished Show' })).toBeNull()
 })
@@ -803,8 +803,8 @@ test('with no library an admin is sent to add one', async () => {
   noTitles = true
   libraries = []
   await home()
-  expect(await screen.findByRole('heading', { level: 1, name: 'Add your first library' })).toBeInTheDocument()
-  fireEvent.click(screen.getByRole('link', { name: 'Add a library' }))
+  expect(await screen.findByRole('heading', { level: 1, name: 'Add Your First Library' })).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('link', { name: 'Add a Library' }))
   expect(where()).toBe('/admin/library?add')
 })
 
@@ -813,7 +813,7 @@ test('with nothing to watch a viewer gets no admin link', async () => {
   libraries = []
   await home()
   expect(await screen.findByRole('heading', { level: 1, name: 'Nothing to watch yet' })).toBeInTheDocument()
-  expect(screen.queryByRole('link', { name: 'Add a library' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('link', { name: 'Add a Library' })).not.toBeInTheDocument()
 })
 
 test('with libraries that hold no titles an admin is sent to the scans', async () => {
@@ -822,7 +822,7 @@ test('with libraries that hold no titles an admin is sent to the scans', async (
   libraries = [{ id: 'l1', name: 'Films', kind: 'movies', counts: { movies: 0, files: 0, unprobed: 0, unmatched: 0 } }]
   await home()
   expect(await screen.findByRole('heading', { level: 1, name: 'No titles yet' })).toBeInTheDocument()
-  expect(screen.getByRole('link', { name: 'View scans' })).toHaveAttribute('href', '/admin/jobs')
+  expect(screen.getByRole('link', { name: 'View Scans' })).toHaveAttribute('href', '/admin/jobs')
 })
 
 test('a library list that fails to load is an error, not an empty Home', async () => {
@@ -831,7 +831,7 @@ test('a library list that fails to load is an error, not an empty Home', async (
   libraries = 'error'
   await home()
   expect(await screen.findByText("Couldn't load the libraries")).toBeInTheDocument()
-  expect(screen.queryByText('Add your first library')).not.toBeInTheDocument()
+  expect(screen.queryByText('Add Your First Library')).not.toBeInTheDocument()
 })
 
 /** Saves what the person chose for Home, as the follower does with moss's answer. */
@@ -844,7 +844,7 @@ test('with Continue watching off, Home has no such row and the hero still shows 
   layout({ continueWatching: false })
   await home()
   expect(await screen.findByRole('region', { name: 'Resume Ashfall Tapes' })).toBeInTheDocument()
-  await waitFor(() => expect(shelfNames()).toEqual(['Just added', 'Slow-burn mysteries', 'Films']))
+  await waitFor(() => expect(shelfNames()).toEqual(['Just Added', 'Slow-burn mysteries', 'Films']))
 })
 
 test('with the hero banner off there is no hero, no space for one while Home loads, and no request for one', async () => {
@@ -857,7 +857,7 @@ test('with the hero banner off there is no hero, no space for one while Home loa
   const shelf = await home(false, rowGate, true)
   await waitFor(() => expect(document.querySelector('.hm-row--sk')).toBeInTheDocument())
   open()
-  const card = await waitFor(() => shelf('Continue watching').getByRole('button', { name: /^Saltmarsh/ }))
+  const card = await waitFor(() => shelf('Continue Watching').getByRole('button', { name: /^Saltmarsh/ }))
   // Neither the pointer nor the focus on a card asks for a hero.
   fireEvent.pointerEnter(card.closest('.hm-card')!)
   act(() => card.focus())
@@ -871,7 +871,7 @@ test('with the hero banner off there is no hero, no space for one while Home loa
 test('with no hero the arrow keys start at the first card and move between the bar and the rows', async () => {
   layout({ heroBanner: false })
   const shelf = await home()
-  const card = await waitFor(() => shelf('Continue watching').getByRole('button', { name: /^Ashfall Tapes/ }))
+  const card = await waitFor(() => shelf('Continue Watching').getByRole('button', { name: /^Ashfall Tapes/ }))
   fireEvent.keyDown(document.body, { key: 'ArrowDown' })
   expect(card).toHaveFocus()
   fireEvent.keyDown(card, { key: 'ArrowUp' })
@@ -883,7 +883,7 @@ test('with no hero the arrow keys start at the first card and move between the b
 test('with both off, Home does not ask for the Continue watching list', async () => {
   layout({ heroBanner: false, continueWatching: false })
   await home()
-  await waitFor(() => expect(shelfNames()).toEqual(['Just added', 'Slow-burn mysteries', 'Films']))
+  await waitFor(() => expect(shelfNames()).toEqual(['Just Added', 'Slow-burn mysteries', 'Films']))
   expect(asked('/continue-watching')).toEqual([])
   expect(document.querySelector('.hero')).toBeNull()
 })
@@ -900,7 +900,7 @@ test('an empty Home with both off still says what to do, and asks for no Continu
 test('a custom order decides which shelf is where, and an id that moss does not list is skipped', async () => {
   layout({ rowOrder: 'custom', customOrder: ['library:gone', 'library:l1', 'row:just_added', 'row:continue'] })
   const shelf = await home()
-  await waitFor(() => expect(shelfNames()).toEqual(['Films', 'Just added', 'Slow-burn mysteries', 'Continue watching']))
+  await waitFor(() => expect(shelfNames()).toEqual(['Films', 'Just Added', 'Slow-burn mysteries', 'Continue Watching']))
   // Just added and what follows it by default are where they are; the hero does not follow the order.
   expect(await screen.findByRole('region', { name: 'Resume Ashfall Tapes' })).toBeInTheDocument()
   expect(shelf('Films').getByRole('link', { name: 'Browse all from Films' })).toBeInTheDocument()
@@ -910,13 +910,13 @@ test('a shelf in one of the first places is drawn without waiting for the observ
   vi.stubGlobal('IntersectionObserver', class { observe() {} disconnect() {} unobserve() {} })
   layout({ rowOrder: 'custom', customOrder: ['library:l1', 'row:continue'] })
   await home()
-  await waitFor(() => expect(shelfNames().slice(0, 2)).toEqual(['Films', 'Continue watching']))
+  await waitFor(() => expect(shelfNames().slice(0, 2)).toEqual(['Films', 'Continue Watching']))
 })
 
 test('the custom order stays stored while the default order is in use', async () => {
   layout({ rowOrder: 'default', customOrder: ['library:l1'] })
   await home()
-  await waitFor(() => expect(shelfNames()).toEqual(['Continue watching', 'Just added', 'Slow-burn mysteries', 'Films']))
+  await waitFor(() => expect(shelfNames()).toEqual(['Continue Watching', 'Just Added', 'Slow-burn mysteries', 'Films']))
 })
 
 test('while the libraries are on their way, no shelf shows above the place of one that cannot be named yet', async () => {
@@ -924,10 +924,10 @@ test('while the libraries are on their way, no shelf shows above the place of on
   let open!: () => void
   rowGate = new Promise((resolve) => { open = resolve })
   const shelf = await home()
-  await waitFor(() => expect(shelf('Continue watching').getAllByRole('button').length).toBeGreaterThan(0))
-  expect(shelfNames()).toEqual(['Continue watching'])
+  await waitFor(() => expect(shelf('Continue Watching').getAllByRole('button').length).toBeGreaterThan(0))
+  expect(shelfNames()).toEqual(['Continue Watching'])
   open()
-  await waitFor(() => expect(shelfNames()).toEqual(['Continue watching', 'Films', 'Just added', 'Slow-burn mysteries']))
+  await waitFor(() => expect(shelfNames()).toEqual(['Continue Watching', 'Films', 'Just Added', 'Slow-burn mysteries']))
 })
 
 test('the saved copy paints in the person\'s order, before moss answers', async () => {
@@ -935,7 +935,7 @@ test('the saved copy paints in the person\'s order, before moss answers', async 
   layout({ rowOrder: 'custom', customOrder: ['library:l1', 'row:just_added', 'row:continue'] })
   rowGate = new Promise(() => {})
   await home(false, rowGate)
-  await waitFor(() => expect(shelfNames()).toEqual(['Films', 'Just added', 'Continue watching']))
+  await waitFor(() => expect(shelfNames()).toEqual(['Films', 'Just Added', 'Continue Watching']))
 })
 
 test('a change of the layout in another tab shows on the open Home', async () => {
@@ -944,6 +944,6 @@ test('a change of the layout in another tab shows on the open Home', async () =>
   await screen.findByRole('region', { name: 'Resume Ashfall Tapes' })
   layout({ heroBanner: false, rowOrder: 'custom', customOrder: ['library:l1', 'row:continue'] })
   act(() => { window.dispatchEvent(new StorageEvent('storage', { key: 'kow.home.layout' })) })
-  await waitFor(() => expect(shelfNames()).toEqual(['Films', 'Continue watching', 'Just added', 'Slow-burn mysteries']))
+  await waitFor(() => expect(shelfNames()).toEqual(['Films', 'Continue Watching', 'Just Added', 'Slow-burn mysteries']))
   expect(document.querySelector('.hero')).toBeNull()
 })

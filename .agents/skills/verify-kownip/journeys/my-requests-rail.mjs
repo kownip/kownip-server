@@ -48,7 +48,7 @@ export default async function myRequestsRail({ open, app, expect, step, evidence
   await evidence(page, 'rail-1400-hover')
 
   step('mr-collapsed: the collapsed rail has it too, with its accessible name')
-  await page.getByRole('button', { name: 'Collapse sidebar' }).click()
+  await page.getByRole('button', { name: 'Collapse Sidebar' }).click()
   await page.mouse.move(700, 500)
   await page.waitForTimeout(600)
   expect(await rail(page)).toEqual(MEMBER)
@@ -56,7 +56,7 @@ export default async function myRequestsRail({ open, app, expect, step, evidence
   await link(page).hover()
   await page.waitForTimeout(600)
   await evidence(page, 'rail-1400-collapsed-hover')
-  await page.getByRole('button', { name: 'Collapse sidebar' }).click()
+  await page.getByRole('button', { name: 'Collapse Sidebar' }).click()
 
   step('mr-first-frame: after a reload it is there before the server answers')
   let release = () => {}

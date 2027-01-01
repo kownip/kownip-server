@@ -1312,12 +1312,12 @@ struct RowTemplate {
 const ROW_TEMPLATES: &[RowTemplate] = &[
     RowTemplate {
         id: "just_added",
-        title: "Just added",
+        title: "Just Added",
         sort: TitleSort::AddedDesc,
     },
     RowTemplate {
         id: "top_rated",
-        title: "Top rated",
+        title: "Top Rated",
         sort: TitleSort::RatingDesc,
     },
 ];
@@ -2542,4 +2542,12 @@ fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
     let doy = (153 * mp + 2) / 5 + d - 1;
     let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
     era * 146_097 + doe - 719_468
+}
+
+#[cfg(test)]
+mod title_tests {
+    #[test]
+    fn row_titles_are_in_title_case() {
+        moss_platform::title_case::assert_title_case(super::ROW_TEMPLATES.iter().map(|t| t.title));
+    }
 }

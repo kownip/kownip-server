@@ -129,8 +129,8 @@ export function SizeCarousel({ label, width, pages, at, onAt }: {
     <section className="dash-sizes" aria-roledescription="carousel" aria-label={label}>
       {many && (
         <div className="dash-sizes-steps">
-          <button type="button" className="icon-btn" data-material="control" aria-label="Previous size" aria-disabled={at === 0} onClick={() => go((target.current ?? at) - 1)}><ChevronIcon /></button>
-          <button type="button" className="icon-btn" data-material="control" aria-label="Next size" aria-disabled={at === pages.length - 1} onClick={() => go((target.current ?? at) + 1)}><ChevronIcon /></button>
+          <button type="button" className="icon-btn" data-material="control" aria-label="Previous Size" aria-disabled={at === 0} onClick={() => go((target.current ?? at) - 1)}><ChevronIcon /></button>
+          <button type="button" className="icon-btn" data-material="control" aria-label="Next Size" aria-disabled={at === pages.length - 1} onClick={() => go((target.current ?? at) + 1)}><ChevronIcon /></button>
         </div>
       )}
       {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- keys and a mouse scroll it; the buttons do the same */}

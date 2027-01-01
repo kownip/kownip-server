@@ -27,7 +27,7 @@ export function useUnsaved(unsaved: boolean): { leave: (go: () => void) => void;
             layer="page"
             title="Discard your changes?"
             confirmLabel="Discard"
-            cancelLabel="Keep editing"
+            cancelLabel="Keep Editing"
             tone="danger"
             onCancel={() => setGo(null)}
             onConfirm={() => { setGo(null); go() }}

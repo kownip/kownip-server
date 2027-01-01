@@ -152,7 +152,7 @@ test('a sheet with changes that are not saved stays in its place and asks, after
   const onClose = vi.fn()
   render(<MemoryRouter><Drawer variant="bottom" title="Pilot" onClose={onClose} unsaved><p>Body</p></Drawer></MemoryRouter>)
   const panel = document.querySelector<HTMLElement>('.drawer-bottom')!
-  const keep = () => fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }))
+  const keep = () => fireEvent.click(screen.getByRole('button', { name: 'Keep Editing' }))
   fireEvent.click(screen.getByRole('button', { name: 'Close' }))
   keep()
   dragClosed(panel)

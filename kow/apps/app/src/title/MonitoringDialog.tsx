@@ -178,7 +178,7 @@ export function SeriesMonitoringDialog({ series, onClose }: { series: { id: stri
     const facts = new Map((guide.data?.items ?? []).map((e: SeriesEpisodeItem) => [`${e.season_number}-${e.number}`, e]))
     // Specials go last, as on the title page.
     const seasons = draft.seasons.toSorted((a, b) => (a.number || Infinity) - (b.number || Infinity))
-    const chosen = preset ? PRESETS.find((p) => p.value === preset.value)!.label : 'No change'
+    const chosen = preset ? PRESETS.find((p) => p.value === preset.value)!.label : 'No Change'
     body = (
       <div className="mon">
         <Switch label="Monitored" hint="While this is off, search skips every episode." checked={draft.monitored}

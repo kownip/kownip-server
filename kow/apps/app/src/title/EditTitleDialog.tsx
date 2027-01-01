@@ -36,7 +36,7 @@ export const NEW_SEASONS: Array<{ value: SeriesSettings['monitor_new_seasons']; 
   { value: 'all', label: 'All Seasons' }, { value: 'none', label: 'None' },
 ]
 export const EPISODE_ORDERS: Array<{ value: SeriesSettings['episode_order']; label: string }> = [
-  { value: 'seasons', label: 'Seasons and episodes' }, { value: 'absolute', label: 'Absolute' },
+  { value: 'seasons', label: 'Seasons and Episodes' }, { value: 'absolute', label: 'Absolute' },
 ]
 export const AVAILABILITY: Array<{ value: MovieSettings['minimum_availability']; label: string }> = [
   { value: 'announced', label: 'Announced' }, { value: 'in_cinemas', label: 'In Cinemas' }, { value: 'released', label: 'Released' },
@@ -147,34 +147,34 @@ export function EditTitleDialog({ title, onClose }: { title: TitleRef; onClose: 
   else if (!draft) body = <p className="tdf-note">Loading…</p>
   else {
     const profileItems = [
-      { label: 'Library default', checked: draft.profile_id === null, onSelect: () => set({ profile_id: null }) },
+      { label: 'Library Default', checked: draft.profile_id === null, onSelect: () => set({ profile_id: null }) },
       ...(profiles.data?.items ?? []).map((p) => ({ label: p.name, checked: p.id === draft.profile_id, onSelect: () => set({ profile_id: p.id }) })),
     ]
-    const profileName = draft.profile_id === null ? 'Library default' : profiles.data?.items.find((p) => p.id === draft.profile_id)?.name ?? (profiles.isPending ? 'Loading…' : 'Unknown profile')
+    const profileName = draft.profile_id === null ? 'Library Default' : profiles.data?.items.find((p) => p.id === draft.profile_id)?.name ?? (profiles.isPending ? 'Loading…' : 'Unknown Profile')
     body = (
       <div className="tdf">
         {acquisition && <>
           <Switch label="Monitored" hint={title.kind === 'series' ? 'While this is off, search skips every episode.' : 'While this is off, search skips this movie.'}
             checked={draft.monitored} onChange={(monitored) => set({ monitored })} />
-          <Row label="Quality profile">
-            <Select field name="Quality profile" value={profileName} items={profileItems} />
+          <Row label="Quality Profile">
+            <Select field name="Quality Profile" value={profileName} items={profileItems} />
           </Row>
         </>}
         {title.kind === 'series' ? <>
           {acquisition && <>
-            <Row label="Series type" hint="How episodes are numbered in release names.">
-              <Select field name="Series type" value={SERIES_TYPES.find((o) => o.value === draft.series_type)?.label ?? ''} items={choose(SERIES_TYPES, draft.series_type, (series_type) => set({ series_type }))} />
+            <Row label="Series Type" hint="How episodes are numbered in release names.">
+              <Select field name="Series Type" value={SERIES_TYPES.find((o) => o.value === draft.series_type)?.label ?? ''} items={choose(SERIES_TYPES, draft.series_type, (series_type) => set({ series_type }))} />
             </Row>
-            <Row label="Monitor new seasons" hint="Whether a season that is added later is monitored.">
-              <Select field name="Monitor new seasons" value={NEW_SEASONS.find((o) => o.value === draft.monitor_new_seasons)?.label ?? ''} items={choose(NEW_SEASONS, draft.monitor_new_seasons, (monitor_new_seasons) => set({ monitor_new_seasons }))} />
+            <Row label="Monitor New Seasons" hint="Whether a season that is added later is monitored.">
+              <Select field name="Monitor New Seasons" value={NEW_SEASONS.find((o) => o.value === draft.monitor_new_seasons)?.label ?? ''} items={choose(NEW_SEASONS, draft.monitor_new_seasons, (monitor_new_seasons) => set({ monitor_new_seasons }))} />
             </Row>
           </>}
-          <Row label="Episode numbering" hint="Absolute puts all episodes in season 1, numbered 1, 2, 3 and on. Files keep their names.">
-            <Select field name="Episode numbering" value={EPISODE_ORDERS.find((o) => o.value === draft.episode_order)?.label ?? ''} items={choose(EPISODE_ORDERS, draft.episode_order, (episode_order) => set({ episode_order }))} />
+          <Row label="Episode Numbering" hint="Absolute puts all episodes in season 1, numbered 1, 2, 3 and on. Files keep their names.">
+            <Select field name="Episode Numbering" value={EPISODE_ORDERS.find((o) => o.value === draft.episode_order)?.label ?? ''} items={choose(EPISODE_ORDERS, draft.episode_order, (episode_order) => set({ episode_order }))} />
           </Row>
         </> : acquisition && (
-          <Row label="Minimum availability" hint="When search starts to look for the movie.">
-            <Select field name="Minimum availability" value={AVAILABILITY.find((o) => o.value === draft.minimum_availability)?.label ?? ''} items={choose(AVAILABILITY, draft.minimum_availability, (minimum_availability) => set({ minimum_availability }))} />
+          <Row label="Minimum Availability" hint="When search starts to look for the movie.">
+            <Select field name="Minimum Availability" value={AVAILABILITY.find((o) => o.value === draft.minimum_availability)?.label ?? ''} items={choose(AVAILABILITY, draft.minimum_availability, (minimum_availability) => set({ minimum_availability }))} />
           </Row>
         )}
         {acquisition && <TagField label="Tags" value={draft.tags} onChange={(tags) => set({ tags })} text={tagText} onText={(t) => { setTagText(t); if (refusal?.field === 'tags') setRefusal(null) }}

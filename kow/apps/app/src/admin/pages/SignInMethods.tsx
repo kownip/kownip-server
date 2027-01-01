@@ -42,11 +42,11 @@ export function SignInMethods({ setting, saving, saved, error, onSave }: {
   const publicUrl = <Link to={PUBLIC_URL_LINK}>public URL</Link>
 
   return (
-    <SettingsGroup label="Sign-in methods">
+    <SettingsGroup label="Sign-in Methods">
       <SettingsRow
         id={setting?.key}
         name="Passkeys"
-        badge={!saving && passkeys && passkeysWork === false && <span className="pill warning">Needs a public URL</span>}
+        badge={!saving && passkeys && passkeysWork === false && <span className="pill warning">Needs a Public URL</span>}
         desc={passkeys && passkeysWork === false
           ? <>Passkeys work when the {publicUrl} has a host name and uses https, or is localhost. An IP address cannot have passkeys.</>
           : !passkeys
@@ -73,7 +73,7 @@ export function SignInMethods({ setting, saving, saved, error, onSave }: {
         <Switch label="Passwords" text={passwords ? 'On' : 'Off'} checked={passwords} disabled={locked || passwordsNeeded} onChange={(on) => choose('password', on)} />
       </SettingsRow>
       <SettingsRow
-        name="Sign in to other apps"
+        name="Sign in to Other Apps"
         badge={info.data && <span className={`pill ${info.data.oidc_provider ? 'positive' : 'neutral'}`}>{info.data.oidc_provider ? 'On' : 'Off'}</span>}
         desc={info.data && (info.data.oidc_provider
           ? <>Other apps can sign people in through kownip. Add them on the <Link to={SECURITY_APPS}>Apps</Link> tab.</>

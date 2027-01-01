@@ -139,7 +139,7 @@ export function episodeOutcome(result: EpisodeSearchResult): string {
     case 'no_results': return 'No releases found'
     case 'nothing_accepted': {
       const top = result.reasons.slice(0, 3).map((r) => `${r.text} (${r.count})`).join(', ')
-      return top ? `Nothing accepted: ${top}` : 'Nothing accepted'
+      return top ? `Nothing Accepted: ${top}` : 'Nothing Accepted'
     }
     default: return 'Every accepted release failed to grab'
   }

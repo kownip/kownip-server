@@ -31,7 +31,7 @@ export default async function addresses({ page, app, expect, step, evidence, sav
   step('adr-back: search finds a film without metadata; its card, Open; then Back goes to the results and to Home, each once')
   await page.goto(app('/'))
   await page.evaluate((q) => { location.hash = `/search?q=${q}` }, encodeURIComponent(FILM))
-  await press(page.getByRole('region', { name: 'In your library', exact: true }).getByRole('button', { name: new RegExp(`^${FILM}`) }).first())
+  await press(page.getByRole('region', { name: 'In Your Library', exact: true }).getByRole('button', { name: new RegExp(`^${FILM}`) }).first())
   await evidence(page, 'adr-back-card')
   await press(page.getByRole('dialog').getByRole('link', { name: 'Open', exact: true }))
   await expect(page).toHaveURL(/#\/title\//)

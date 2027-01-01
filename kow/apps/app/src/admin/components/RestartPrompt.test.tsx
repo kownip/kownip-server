@@ -65,7 +65,7 @@ test('asks to restart, and Later hides it until another setting needs one', asyn
 test('Restart now restarts, waits for the new process, then clears the prompt', async () => {
   const s = server()
   mount(s)
-  fireEvent.click(await screen.findByRole('button', { name: 'Restart now' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Restart Now' }))
   expect(await screen.findByText('Restarting the server…')).toBeTruthy()
   expect(await screen.findByText('The server restarted', undefined, { timeout: 8000 })).toBeTruthy()
   expect(s.posts).toBe(1)
@@ -75,5 +75,5 @@ test('Restart now restarts, waits for the new process, then clears the prompt', 
 test('a server that cannot restart itself only says what to do', async () => {
   mount(server({ canRestart: false, waiting: ['KOWNIP_A', 'KOWNIP_B'] }))
   expect(await screen.findByText('2 settings need a restart to apply. Restart kownip yourself.')).toBeTruthy()
-  expect(screen.queryByRole('button', { name: 'Restart now' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Restart Now' })).toBeNull()
 })

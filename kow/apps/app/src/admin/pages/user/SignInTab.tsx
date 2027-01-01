@@ -25,7 +25,7 @@ function PasswordCard({ user }: { user: User }) {
             ? 'This user has a password.'
             : 'This user has no password. They sign in with a passkey, an outside account or a sign-in link.'}
         </p>
-        <button type="button" className="btn" onClick={() => setOpen(true)}>{user.has_password ? 'Reset password' : 'Set password'}</button>
+        <button type="button" className="btn" onClick={() => setOpen(true)}>{user.has_password ? 'Reset Password' : 'Set Password'}</button>
       </div>
       {open && <ResetPasswordDialog user={user} onClose={() => setOpen(false)} onSaved={(message) => { setOpen(false); toast(message) }} />}
     </Card>
@@ -34,7 +34,7 @@ function PasswordCard({ user }: { user: User }) {
 
 function SignInLinkCard({ user }: { user: User }) {
   return (
-    <Card title="Sign-in link">
+    <Card title="Sign-in Link">
       {user.disabled ? (
         <FormNotice tone="warning">This account is disabled. Enable it to create a sign-in link.</FormNotice>
       ) : (
@@ -63,7 +63,7 @@ function PasskeysCard({ user }: { user: User }) {
   return (
     <Card title="Passkeys">
       {passkeysQ.isPending ? (
-        <div aria-label="Loading passkeys"><SkeletonBar width={220} /></div>
+        <div aria-label="Loading Passkeys"><SkeletonBar width={220} /></div>
       ) : passkeysQ.isError && !passkeysQ.data ? (
         <ErrorPanel error={passkeysQ.error} title="Could not load passkeys" onRetry={() => void passkeysQ.refetch()} />
       ) : keys.length === 0 ? (
@@ -109,7 +109,7 @@ export function SignInTab({ user }: UserTabProps) {
       </div>
       <div className="user-cards-col">
         <PasskeysCard user={user} />
-        <Card title="Linked accounts"><UserSignInLinks user={user} /></Card>
+        <Card title="Linked Accounts"><UserSignInLinks user={user} /></Card>
       </div>
     </div>
   )

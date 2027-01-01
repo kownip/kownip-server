@@ -66,14 +66,14 @@ export function RequestsPanel({ states, label }: { states: readonly RequestState
     { id: 'what', header: 'Title', render: (r) => <RequestTitleLink r={r} />, cellTitle: requestTitle, sortValue: requestTitle, minWidth: 180 },
     // Its own column, so a long title never hides the season.
     { id: 'asked', header: 'Asked for', defaultWidth: 180, minWidth: 140, render: requestScope, cellTitle: requestScope, sortValue: requestScope },
-    { id: 'by', header: 'Requested by', defaultWidth: 150, minWidth: 130, render: (r) => r.requested_by ?? '', sortValue: (r) => r.requested_by ?? '' },
+    { id: 'by', header: 'Requested By', defaultWidth: 150, minWidth: 130, render: (r) => r.requested_by ?? '', sortValue: (r) => r.requested_by ?? '' },
     { id: 'library', header: 'Library', defaultWidth: 160, minWidth: 110, render: (r) => libraryName(r.library_id), sortValue: (r) => libraryName(r.library_id) },
     ...(waiting
       ? []
       : [
           { id: 'state', header: 'State', defaultWidth: 190, minWidth: 148, render: (r: TitleRequest) => <RequestStatePill r={r} />, cellTitle: requestLabel, sortValue: requestLabel },
           { id: 'episodes', header: 'Episodes', defaultWidth: 170, minWidth: 165, render: (r: TitleRequest) => episodesLine(r), sortValue: (r: TitleRequest) => r.episodes_total ?? -1 },
-          { id: 'reason', header: 'Last result', render: (r: TitleRequest) => r.reason ?? '', cellTitle: (r: TitleRequest) => r.reason ?? '', defaultWidth: 200, minWidth: 140 },
+          { id: 'reason', header: 'Last Result', render: (r: TitleRequest) => r.reason ?? '', cellTitle: (r: TitleRequest) => r.reason ?? '', defaultWidth: 200, minWidth: 140 },
         ] satisfies DataTableColumn<TitleRequest, RequestColumn>[]),
     { id: 'when', header: 'Asked', defaultWidth: 140, minWidth: 130, render: (r) => rowDate(r.created_at), cellTitle: (r) => momentText(r.created_at), sortValue: (r) => r.created_at },
     {
@@ -91,7 +91,7 @@ export function RequestsPanel({ states, label }: { states: readonly RequestState
           <span className="acq-row-actions">
             {shows.approve && <button type="button" className="btn sm primary" onClick={() => actions.approve(r)}>Approve</button>}
             {shows.decline && <button type="button" className="btn sm" onClick={() => actions.decline(r)}>Decline</button>}
-            {shows.search && <button type="button" className="btn sm" onClick={() => actions.search(r)}>Search now</button>}
+            {shows.search && <button type="button" className="btn sm" onClick={() => actions.search(r)}>Search Now</button>}
             {shows.cancel && <button type="button" className="btn sm" onClick={() => setCancelling(r)}>Cancel</button>}
             <RequestLinks r={r} />
           </span>
@@ -124,7 +124,7 @@ export function RequestsPanel({ states, label }: { states: readonly RequestState
           tone="danger"
           layer="page"
           title="Cancel the request?"
-          confirmLabel="Cancel request"
+          confirmLabel="Cancel Request"
           pendingLabel="Cancelling…"
           pending={cancel.isPending}
           onConfirm={() => cancel.mutate(cancelling.id, {

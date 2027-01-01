@@ -25,7 +25,7 @@ describe('episodeActivity', () => {
     const items = [item({ season: null, episodes: [], request: req({ state: 'pending' }) })]
     const a = episodeActivity(items, 2, 4, false)
     expect(a?.kind).toBe('requested')
-    expect(scopeLine(a!.item, a!.series)).toBe('All seasons')
+    expect(scopeLine(a!.item, a!.series)).toBe('All Seasons')
     expect(episodeActivity(items, 0, 1, false)).toBeNull()
   })
 
@@ -42,7 +42,7 @@ describe('episodeActivity', () => {
     expect(stalled).toMatchObject({ kind: 'stalled', message: 'No seeds' })
     expect(stalled.progress).toBeDefined()
     expect(episodeActivity([item({ grab: grab({ live: live({ status: 'failed', message: 'CRC error' }), message: 'other' }) })], 1, 2, false)).toMatchObject({ kind: 'failed', message: 'CRC error' })
-    expect(episodeActivity([item({ grab: grab({ live: live({ status: 'failed' }), message: 'Import failed' }) })], 1, 2, false)).toMatchObject({ kind: 'failed', message: 'Import failed' })
+    expect(episodeActivity([item({ grab: grab({ live: live({ status: 'failed' }), message: 'Import Failed' }) })], 1, 2, false)).toMatchObject({ kind: 'failed', message: 'Import Failed' })
   })
 
   test('an owned episode: upgrading with a grab, nothing with only a request', () => {
@@ -68,21 +68,21 @@ describe('words', () => {
   test('each stage: label, detail line and bar', () => {
     const at = (over: Partial<TitleAcquisition>) => episodeActivity([item(over)], 1, 2, false)!
     const stage = (a: ReturnType<typeof at>) => [activityLabel(a), detailLine(a, NOW), barMode(a)]
-    expect(stage(at({ request: req({ state: 'pending' }) }))).toEqual(['Waiting for approval', 'Requested by Sam', 'none'])
-    expect(stage(at({ request: req({ state: 'pending', mine: true }) }))).toEqual(['Waiting for approval', 'Requested by you', 'none'])
-    expect(stage(at({ request: req({ state: 'pending', requested_by: null }) }))).toEqual(['Waiting for approval', '', 'none'])
+    expect(stage(at({ request: req({ state: 'pending' }) }))).toEqual(['Waiting for Approval', 'Requested by Sam', 'none'])
+    expect(stage(at({ request: req({ state: 'pending', mine: true }) }))).toEqual(['Waiting for Approval', 'Requested by you', 'none'])
+    expect(stage(at({ request: req({ state: 'pending', requested_by: null }) }))).toEqual(['Waiting for Approval', '', 'none'])
     expect(stage(at({ request: req({ searching: true }) }))).toEqual(['Searching', 'Searching indexers…', 'indeterminate'])
     expect(stage(at({ request: req({ reason: 'no releases were found', next_search_at: '2026-11-27T17:00:00Z' }) })))
-      .toEqual(['Not found yet', 'No releases were found · Tries again in 5 h', 'none'])
-    expect(stage(at({ request: req() }))).toEqual(['Not found yet', 'Waiting for the next search', 'none'])
+      .toEqual(['Not Found Yet', 'No releases were found · Tries again in 5 h', 'none'])
+    expect(stage(at({ request: req() }))).toEqual(['Not Found Yet', 'Waiting for the next search', 'none'])
     expect(stage(at({ grab: grab({ state: 'grabbed', live: null }) }))).toEqual(['Sent to SABnzbd', 'Waiting in SABnzbd', 'none'])
     expect(stage(at({ grab: grab({ state: 'grabbed', live: null, client_error: 'Client offline' }) }))).toEqual(['Sent to SABnzbd', 'Client offline', 'none'])
     expect(stage(at({ grab: grab() }))).toEqual(['Downloading 42%', '590 MB of 1.4 GB · 3.4 MB/s', 'progress'])
     expect(stage(at({ grab: grab({ live: live({ status: 'paused' }) }) }))).toEqual(['Paused · 42%', '590 MB of 1.4 GB', 'progress'])
-    expect(stage(at({ grab: grab({ live: live({ status: 'failed' }) }) }))).toEqual(['Download failed', 'The client stopped the download', 'none'])
-    expect(stage(at({ grab: grab({ state: 'import_failed' }) }))).toEqual(['Import failed', 'The download could not be imported', 'none'])
+    expect(stage(at({ grab: grab({ live: live({ status: 'failed' }) }) }))).toEqual(['Download Failed', 'The client stopped the download', 'none'])
+    expect(stage(at({ grab: grab({ state: 'import_failed' }) }))).toEqual(['Import Failed', 'The download could not be imported', 'none'])
     expect(stage(at({ grab: grab({ state: 'importing' }) }))).toEqual(['Importing', 'Adding the file to your library', 'indeterminate'])
-    expect(stage(at({ grab: grab({ state: 'imported' }) }))).toEqual(['Adding to library', 'Reading the file…', 'indeterminate'])
+    expect(stage(at({ grab: grab({ state: 'imported' }) }))).toEqual(['Adding to Library', 'Reading the file…', 'indeterminate'])
   })
 })
 
@@ -105,7 +105,7 @@ describe('statusTone and statusSteps', () => {
   test('a request that found nothing yet: searched is where moss is, nothing is grabbed', () => {
     const a = episodeActivity([item({ request: req({ state: 'wanted', searching: false }) })], 1, 2, false)!
     const steps = statusSteps(a, NOW)
-    expect(steps.find((s) => s.key === 'searched')).toMatchObject({ label: 'Not found yet', state: 'now' })
+    expect(steps.find((s) => s.key === 'searched')).toMatchObject({ label: 'Not Found Yet', state: 'now' })
     expect(steps.find((s) => s.key === 'grabbed')?.state).toBe('todo')
   })
 })

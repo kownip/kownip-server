@@ -16,13 +16,13 @@ function makeCategories(subCount = 3, onPick = vi.fn()): PlaybackCategory[] {
   return [
     {
       id: 'quality',
-      label: 'Video quality',
+      label: 'Video Quality',
       icon: <QualityIcon />,
       options: [
         { key: '1080p', label: '1080p', checked: true, onSelect: () => onPick('1080p') },
         { key: '720p', label: '720p', checked: false, onSelect: () => onPick('720p') },
       ],
-      footer: 'Direct play',
+      footer: 'Direct Play',
     },
     {
       id: 'audio',
@@ -49,8 +49,8 @@ describe('PlaybackMenu', () => {
     for (const phone of [true, false]) {
       window.matchMedia = ((query: string) => ({ matches: phone, media: query })) as unknown as typeof window.matchMedia
       render(<PlaybackMenu categories={makeCategories(3)} />)
-      fireEvent.click(screen.getByRole('button', { name: 'Playback settings' }))
-      const panel = screen.getByRole('dialog', { name: 'Playback settings' })
+      fireEvent.click(screen.getByRole('button', { name: 'Playback Settings' }))
+      const panel = screen.getByRole('dialog', { name: 'Playback Settings' })
       expect(panel.hasAttribute('data-span')).toBe(phone)
       expect(panel.style.left === '').toBe(phone)
       cleanup()
@@ -63,9 +63,9 @@ describe('PlaybackMenu', () => {
     const onOpenChange = vi.fn()
     render(<PlaybackMenu categories={makeCategories(3, onPick)} onOpenChange={onOpenChange} />)
 
-    fireEvent.click(screen.getByRole('button', { name: 'Playback settings' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Playback Settings' }))
     expect(onOpenChange).toHaveBeenLastCalledWith(true)
-    expect(screen.getByText('Direct play')).toBeInTheDocument()
+    expect(screen.getByText('Direct Play')).toBeInTheDocument()
     expect(screen.queryByRole('searchbox')).toBeNull()
 
     fireEvent.click(screen.getByRole('tab', { name: 'Audio' }))
@@ -74,13 +74,13 @@ describe('PlaybackMenu', () => {
     expect(enRow.querySelector('.pm-opt-badge')).toHaveTextContent('Opus 2.0')
     fireEvent.click(enRow)
     expect(onPick).toHaveBeenCalledWith('en')
-    expect(screen.queryByRole('dialog', { name: 'Playback settings' })).toBeNull()
+    expect(screen.queryByRole('dialog', { name: 'Playback Settings' })).toBeNull()
     expect(onOpenChange).toHaveBeenLastCalledWith(false)
   })
 
   it('shows a search bar only when options exceed 6, filters live, and clears on tab switch', () => {
     render(<PlaybackMenu categories={makeCategories(9)} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Playback settings' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Playback Settings' }))
     expect(screen.queryByRole('searchbox')).toBeNull()
 
     fireEvent.click(screen.getByRole('tab', { name: 'Subtitles' }))
@@ -95,7 +95,7 @@ describe('PlaybackMenu', () => {
     fireEvent.change(search, { target: { value: 'zzz' } })
     expect(screen.getByText('No matches for "zzz"')).toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('tab', { name: 'Video quality' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Video Quality' }))
     fireEvent.click(screen.getByRole('tab', { name: 'Subtitles' }))
     expect(screen.getByRole('searchbox', { name: 'Filter subtitles' })).toHaveValue('')
     expect(screen.getByText('9 of 9')).toBeInTheDocument()
@@ -112,18 +112,18 @@ describe('PlaybackMenu', () => {
     fireEvent.keyDown(audioTab, { key: 'ArrowDown' })
     expect(screen.getByRole('tab', { name: 'Subtitles' })).toHaveAttribute('aria-selected', 'true')
 
-    fireEvent.keyDown(screen.getByRole('dialog', { name: 'Playback settings' }), { key: 'Escape' })
-    expect(screen.queryByRole('dialog', { name: 'Playback settings' })).toBeNull()
+    fireEvent.keyDown(screen.getByRole('dialog', { name: 'Playback Settings' }), { key: 'Escape' })
+    expect(screen.queryByRole('dialog', { name: 'Playback Settings' })).toBeNull()
   })
 
   it('a switch changes its setting and keeps the menu open', () => {
     const onChange = vi.fn()
-    render(<PlaybackMenu categories={[...makeCategories(), { id: 'other', label: 'Other settings', icon: <QualityIcon />, switches: [{ key: 'debug', label: 'Debug info', checked: false, onChange }] }]} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Playback settings' }))
-    fireEvent.click(screen.getByRole('tab', { name: 'Other settings' }))
+    render(<PlaybackMenu categories={[...makeCategories(), { id: 'other', label: 'Other Settings', icon: <QualityIcon />, switches: [{ key: 'debug', label: 'Debug Info', checked: false, onChange }] }]} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Playback Settings' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Other Settings' }))
     expect(screen.queryByText(/No matches/)).toBeNull()
-    fireEvent.click(screen.getByRole('switch', { name: 'Debug info' }))
+    fireEvent.click(screen.getByRole('switch', { name: 'Debug Info' }))
     expect(onChange).toHaveBeenCalledWith(true)
-    expect(screen.getByRole('dialog', { name: 'Playback settings' })).toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: 'Playback Settings' })).toBeInTheDocument()
   })
 })

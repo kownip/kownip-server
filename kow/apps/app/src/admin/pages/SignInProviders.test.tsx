@@ -85,7 +85,7 @@ test.each([
   ['provider_label_taken', 409, undefined, 'Label', 'A different provider has this label.'],
   ['issuer_taken', 409, undefined, 'Issuer URL', 'A different provider uses this issuer.'],
   ['issuer_has_links', 409, undefined, 'Issuer URL', 'People linked accounts from this issuer, so the issuer cannot change. To use a different issuer, add a new provider.'],
-  ['secret_required', 400, { field: 'client_secret' }, 'Client secret', 'Type the client secret again. A saved secret goes only to the issuer address it was saved with.'],
+  ['secret_required', 400, { field: 'client_secret' }, 'Client Secret', 'Type the client secret again. A saved secret goes only to the issuer address it was saved with.'],
 ])('%s shows under its field', async (code, status, details, field, text) => {
   answers['PUT /api/v1/admin/sign-in-providers/p1'] = () => refuse(status, code, details)
   show()
@@ -114,7 +114,7 @@ test('Test connection shows what the provider publishes', async () => {
   show()
   fireEvent.click(await screen.findByRole('button', { name: 'Edit Pocket ID' }))
   const form = await dialog('Edit Pocket ID')
-  fireEvent.click(within(form).getByRole('button', { name: 'Test connection' }))
+  fireEvent.click(within(form).getByRole('button', { name: 'Test Connection' }))
   expect(await within(form).findByRole('status')).toHaveTextContent('Found https://id.home.example: sign-in page, token endpoint and 2 signing keys.')
 })
 
@@ -128,7 +128,7 @@ test('delete with dependents offers to remove the links too', async () => {
   const ask = (await screen.findByText('Delete Pocket ID?')).closest('[role="alertdialog"]') as HTMLElement
   fireEvent.click(within(ask).getByRole('button', { name: 'Delete' }))
   const second = await screen.findByText('2 people can sign in only with Pocket ID.')
-  fireEvent.click(within(second.closest('[role="alertdialog"]') as HTMLElement).getByRole('button', { name: 'Remove links too' }))
+  fireEvent.click(within(second.closest('[role="alertdialog"]') as HTMLElement).getByRole('button', { name: 'Remove Links Too' }))
   await waitFor(() => expect(screen.queryByRole('button', { name: 'Edit Pocket ID' })).toBeNull())
   expect(sent.some((s) => s.method === 'DELETE' && s.query === 'dependents=remove')).toBe(true)
 })
@@ -143,8 +143,8 @@ function oldSignIn() {
 test('adding a provider that needs a recent sign-in asks "Confirm it\'s you", then saves', async () => {
   const state = oldSignIn()
   show()
-  fireEvent.click(await screen.findByRole('button', { name: 'Add provider' }))
-  const form = await dialog('Add sign-in provider')
+  fireEvent.click(await screen.findByRole('button', { name: 'Add Provider' }))
+  const form = await dialog('Add Sign-in Provider')
   fireEvent.change(within(form).getByLabelText('Label'), { target: { value: 'Authelia' } })
   fireEvent.change(within(form).getByLabelText('Issuer URL'), { target: { value: 'https://auth.home.example' } })
   fireEvent.click(within(form).getByRole('button', { name: 'Save' }))

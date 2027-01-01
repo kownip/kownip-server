@@ -73,7 +73,7 @@ export function TagField({ label, value, onChange, text, onText, error, known: g
         aria-describedby={shown ? `${hintId} ${errorId}` : hintId} aria-invalid={shown ? true : undefined}
         onChange={(e) => { onText(e.currentTarget.value); setProblem(null) }} onKeyDown={onKeyDown} />
       {suggestions.length > 0 && (
-        <div className="tdf-suggest" role="group" aria-label="Tags in use">
+        <div className="tdf-suggest" role="group" aria-label="Tags in Use">
           {suggestions.map((name) => (
             <button key={name} type="button" className="btn tdf-suggest-btn" onMouseDown={(e) => e.preventDefault()} onClick={() => add(name)}>{name}</button>
           ))}

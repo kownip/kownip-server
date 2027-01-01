@@ -19,8 +19,8 @@ export function AppSetup({ client }: { client: OIDCClient }) {
   const issuer = discovery.data?.issuer
   const url = issuer ? `${issuer.replace(/\/+$/, '')}/.well-known/openid-configuration` : undefined
   return (
-    <section className="drawer-section" aria-label="Setup help">
-      <h3>Setup help</h3>
+    <section className="drawer-section" aria-label="Setup Help">
+      <h3>Setup Help</h3>
       <p className="drawer-note">Enter these values in the other app. Most apps need only the discovery URL, the client ID and the secret.</p>
       {discovery.isError && <p className="form-error" role="alert">Couldn't read the issuer from the server.</p>}
       <dl className="facts setup">

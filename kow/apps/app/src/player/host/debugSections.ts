@@ -60,10 +60,10 @@ export function debugSections({ stats, file, stream, audioNumber, videoNote, aud
   const sections: { title: string; rows: [string, string | undefined][] }[] = [
     { title: 'Player', rows: [
       ['Engine', hls ? `HLS.js ${hls.version}` : 'Browser'],
-      ['Player size', size(stats.playerWidth, stats.playerHeight)],
-      ['Dropped frames', frames && `${frames.dropped} of ${frames.total}`],
+      ['Player Size', size(stats.playerWidth, stats.playerHeight)],
+      ['Dropped Frames', frames && `${frames.dropped} of ${frames.total}`],
       ['Buffer', `${stats.bufferAhead.toFixed(1)} s`],
-      ['Download speed', hls?.bandwidth ? bitrate(hls.bandwidth) : undefined],
+      ['Download Speed', hls?.bandwidth ? bitrate(hls.bandwidth) : undefined],
     ] },
     { title: 'Stream', rows: stream ? [
       ['Format', line(stream.protocol?.toUpperCase(), stream.packager && (PACKAGERS[stream.packager] ?? stream.packager))],
@@ -71,10 +71,10 @@ export function debugSections({ stats, file, stream, audioNumber, videoNote, aud
       ['Video', line(videoSent && videoCodecName(videoSent), videoNote)],
       ['Audio', audioNumber ? line(audioSent && audioCodecName(audioSent), audioNote) : undefined],
     ] : [] },
-    { title: 'Source file', rows: [
+    { title: 'Source File', rows: [
       ['Container', file?.container],
       ['Size', file?.size ? formatBytes(file.size) : undefined],
-      ['Average bitrate', file?.size && file.duration_ms ? bitrate((file.size * 8000) / file.duration_ms) : undefined],
+      ['Average Bitrate', file?.size && file.duration_ms ? bitrate((file.size * 8000) / file.duration_ms) : undefined],
       ['Resolution', size(video?.width, video?.height)],
       ['Video', line(video?.codec && videoCodecName(video.codec), video?.hdr_format && (HDR[video.hdr_format] ?? video.hdr_format))],
       ['Audio', audio && line(audioFormat(audio), audio.language !== 'und' && audio.language)],

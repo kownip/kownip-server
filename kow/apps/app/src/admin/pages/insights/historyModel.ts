@@ -20,7 +20,7 @@ export const episodeText = (e: InsightsEpisodeRef) => (e.title ? `${episodeCode(
 /** What a history row names: the title, and for an episode its code and title after it. A title or episode that was
     removed from the library is said so. */
 export function playedText(item: Pick<InsightsHistoryItem, 'title' | 'episode'>): { name: string; episode: string | null } {
-  return { name: item.title ? item.title.title : 'Removed title', episode: item.episode ? episodeText(item.episode) : null }
+  return { name: item.title ? item.title.title : 'Removed Title', episode: item.episode ? episodeText(item.episode) : null }
 }
 
 /** The episode of a history row on its show's title page in the app (`/title/<show>?episode=<episode>`), as the
@@ -37,7 +37,7 @@ export function sessionMs(item: Pick<InsightsHistoryItem, 'started_at' | 'last_s
 }
 
 
-export const CLIENT_UNKNOWN = 'Unknown client'
+export const CLIENT_UNKNOWN = 'Unknown Client'
 
 /** The furthest point a person reached, in words: "1 h 12 min of 2 h 3 min (58%)"; without a known length, the point
     alone. A show has no single length, so it gets the point of its last episode. */

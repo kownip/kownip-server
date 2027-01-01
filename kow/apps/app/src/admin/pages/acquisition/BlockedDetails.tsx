@@ -13,10 +13,10 @@ export function BlockedDetails({ entry, onRemove, onClose }: { entry: Blocked; o
       footer={(
         <>
           {!phone && <button type="button" className="btn" onClick={onClose}>Close</button>}
-          <button type="button" className="btn danger" onClick={(e) => onRemove(e.currentTarget)}>Remove from blocklist</button>
+          <button type="button" className="btn danger" onClick={(e) => onRemove(e.currentTarget)}>Remove From Blocklist</button>
         </>
       )}>
-      <dl className="dl-facts" aria-label="Blocked release">
+      <dl className="dl-facts" aria-label="Blocked Release">
         <Fact term="Release">{entry.release_title}</Fact>
         <Fact term="Reason">{entry.reason}</Fact>
         <IndexerFacts indexerId={entry.indexer_id} title={entry.release_title} url={entry.info_url} />

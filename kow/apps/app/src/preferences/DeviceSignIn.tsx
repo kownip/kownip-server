@@ -78,7 +78,7 @@ export function DeviceSignIn({ title = 'Sign in a Device', linkedCode = '' }: { 
           <button className="btn primary" type="submit" disabled={pending || code.length !== CODE_LENGTH}>{pending ? 'Finding…' : 'Continue'}</button>
         </form>
       ) : (
-        <div className="pf-form" role="group" aria-label="Approve the device">
+        <div className="pf-form" role="group" aria-label="Approve the Device">
           <p className="pf-device-ask"><strong>{found.app_name} {found.app_version}</strong> on <strong>{found.device_name}</strong> wants to sign in as you.</p>
           <p className="pf-hint">Approve only if you started this sign-in and that device shows the code <strong>{found.code}</strong>. If someone sent you the code or a link, choose Deny: the device gets into your account.</p>
           <div className="pf-row-actions">

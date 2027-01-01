@@ -13,7 +13,7 @@ export function ShareLayout({ list, onClose }: { list: readonly SavedWidget[]; o
   const toast = useToast()
   return (
     <ExportText
-      title="Share this layout"
+      title="Share This Layout"
       name="the layout"
       fileName="kownip-dashboard.json"
       text={layoutFile(list)}
@@ -40,7 +40,7 @@ export function UseLayout({ columns, onUse, onClose }: { columns: number; onUse:
   if (!reading) {
     return (
       <ImportText
-        title="Use a shared layout"
+        title="Use a Shared Layout"
         note={`Paste the text of a layout, or choose its file. You see it before anything changes. A layout holds at most ${MAX_WIDGETS} widgets.`}
         example={EXAMPLE}
         text={text}
@@ -57,16 +57,16 @@ export function UseLayout({ columns, onUse, onClose }: { columns: number; onUse:
   const none = reading.widgets.length === 0
   return (
     <Drawer
-      title="Use a shared layout"
+      title="Use a Shared Layout"
       onClose={onClose}
       unsaved={!none}
       variant="modal"
       className="rule-transfer"
-      back={{ label: 'Back to the text', onBack: () => setReading(undefined) }}
+      back={{ label: 'Back to the Text', onBack: () => setReading(undefined) }}
       footer={
         <>
           <DrawerCancel />
-          {!none && <button className="btn primary" type="button" data-autofocus="" onClick={() => onUse(reading.widgets)}>Use this layout</button>}
+          {!none && <button className="btn primary" type="button" data-autofocus="" onClick={() => onUse(reading.widgets)}>Use This Layout</button>}
         </>
       }
     >
@@ -74,7 +74,7 @@ export function UseLayout({ columns, onUse, onClose }: { columns: number; onUse:
         <p className="drawer-note" role="status">
           {none ? 'There is no widget in it to use.' : 'It takes the place of your widgets in edit mode. Nothing is saved until you select Done there.'}
         </p>
-        {reading.notes.length > 0 && <ul className="rule-notes" aria-label="What is different here">{reading.notes.map((note) => <li key={note}>{note}</li>)}</ul>}
+        {reading.notes.length > 0 && <ul className="rule-notes" aria-label="What Is Different Here">{reading.notes.map((note) => <li key={note}>{note}</li>)}</ul>}
         {!none && <Preview widgets={reading.widgets} columns={columns} />}
       </div>
     </Drawer>
@@ -91,7 +91,7 @@ function Preview({ widgets, columns }: { widgets: readonly SavedWidget[]; column
   return (
     <>
       {hidden > 0 && <p className="drawer-note">{hidden === 1 ? '1 widget for requests or downloads stays' : `${hidden} widgets for requests or downloads stay`} hidden, because this server does not find new media.</p>}
-      <ul className="dash-layout-sketch" data-columns={columns} aria-label="The layout">
+      <ul className="dash-layout-sketch" data-columns={columns} aria-label="The Layout">
         {items.map((w, i) => {
           const { x, y, w: across, h: down } = cells[i]!
           return (

@@ -32,12 +32,12 @@ export function HomeEmpty() {
     </EmptyState>
   )
   if (libs.length > 0) return (
-    <EmptyState fill={false} className="hm-empty" icon={ART} title="No titles yet" action={<Link className="btn primary" to="/admin/jobs"><JobsIcon />View scans</Link>}>
+    <EmptyState fill={false} className="hm-empty" icon={ART} title="No titles yet" action={<Link className="btn primary" to="/admin/jobs"><JobsIcon />View Scans</Link>}>
       Movies and series appear here when a scan finds them in your libraries.
     </EmptyState>
   )
   return (
-    <EmptyState fill={false} className="hm-empty" icon={ART} title="Add your first library" action={<Link className="btn primary" to="/admin/library?add"><AddIcon />Add a library</Link>}>
+    <EmptyState fill={false} className="hm-empty" icon={ART} title="Add Your First Library" action={<Link className="btn primary" to="/admin/library?add"><AddIcon />Add a Library</Link>}>
       Choose a folder of movies or series on your server. kownip finds the artwork and details.
     </EmptyState>
   )

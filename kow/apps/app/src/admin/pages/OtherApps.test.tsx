@@ -123,15 +123,15 @@ function renderAt(route: string) {
 }
 
 const sent = (k: string) => calls.filter((c) => c.key === k)
-const table = () => screen.getByRole('table', { name: 'Access keys' })
+const table = () => screen.getByRole('table', { name: 'Access Keys' })
 const rowOf = (name: string) => within(table()).getByText(name).closest('tr')!
 const rowNamed = (name: string) => screen.getByText(name, { selector: '.kow-set-name' }).closest('li')!
 
 async function openCreate() {
   renderAt('/security/keys')
   await screen.findByText('Jellyfin')
-  fireEvent.click(screen.getByRole('button', { name: 'New access key' }))
-  return screen.findByRole('form', { name: 'New access key' })
+  fireEvent.click(screen.getByRole('button', { name: 'New Access Key' }))
+  return screen.findByRole('form', { name: 'New Access Key' })
 }
 
 test('shows invalid_name on the name field', async () => {
@@ -140,7 +140,7 @@ test('shows invalid_name on the name field', async () => {
   await waitFor(() => expect(within(form).getByRole('option', { name: 'Linus (linus)' })).toBeTruthy())
   fireEvent.change(within(form).getByLabelText('Name'), { target: { value: 'x' } })
   fireEvent.change(within(form).getByLabelText('User'), { target: { value: 'u-linus' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Make key' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Make Key' }))
   expect(await screen.findByText('Use a name of 1 to 200 characters.')).toBeTruthy()
   expect(within(form).getByLabelText('Name').getAttribute('aria-invalid')).toBe('true')
   expect(screen.queryByRole('alertdialog')).toBeNull()
@@ -167,9 +167,9 @@ test('without acquisition there is no choice of files: the export holds all of t
   renderAt('/library/settings/sharing')
   expect(await screen.findByText('Wrote 12 files.')).toBeTruthy()
   expect(screen.queryByRole('radiogroup', { name: 'Files' })).toBeNull()
-  expect(screen.queryByRole('radio', { name: 'Only on-demand' })).toBeNull()
+  expect(screen.queryByRole('radio', { name: 'Only On-demand' })).toBeNull()
   expect(document.body.textContent).not.toMatch(/Usenet|torrent|provider/)
-  expect(screen.queryByText('Connect a SABnzbd app')).toBeNull()
+  expect(screen.queryByText('Connect a SABnzbd App')).toBeNull()
 })
 
 test('a refused base URL names the setting in words', async () => {
@@ -186,20 +186,20 @@ test('Rebuild now starts a pass (202), and says the export is off on 409', async
   settings = settings.map((s) => (s.key === 'KOWNIP_EXPORT_STRM_ENABLED' ? { ...s, value: 'true' } : s))
   renderAt('/library/settings/sharing')
   await screen.findByText('Wrote 12 files.')
-  const button = screen.getByRole('button', { name: 'Rebuild now' }) as HTMLButtonElement
+  const button = screen.getByRole('button', { name: 'Rebuild Now' }) as HTMLButtonElement
   expect(button.disabled).toBe(false)
   fireEvent.click(button)
   await waitFor(() => expect(sent('POST /api/v1/admin/exports/strm/rebuild')).toHaveLength(1))
   expect(await screen.findByText('The export is running.')).toBeTruthy()
 
   rebuildAnswer = () => refuse(409, 'export_off')
-  fireEvent.click(screen.getByRole('button', { name: 'Rebuild now' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Rebuild Now' }))
   expect(await screen.findByText('The export is off. Turn it on first.')).toBeTruthy()
 })
 
 test('the switch turns the share on', async () => {
   renderAt('/library/settings/sharing')
-  await screen.findByLabelText('WebDAV address')
+  await screen.findByLabelText('WebDAV Address')
   fireEvent.click(within(rowNamed('WebDAV')).getByRole('switch'))
   await waitFor(() => expect(sent('PATCH /api/v1/admin/config')).toHaveLength(1))
   expect(sent('PATCH /api/v1/admin/config')[0]!.body).toEqual({ KOWNIP_EXPORT_WEBDAV_ENABLED: 'true' })
@@ -210,13 +210,13 @@ test('the switch turns the share on', async () => {
 
 test('the SABnzbd switch and categories save, and the details come from the public URL', async () => {
   renderAt('/library/settings/sharing')
-  expect((await screen.findByLabelText('SABnzbd host')).textContent).toBe('media.example.com')
-  expect(screen.getByLabelText('SABnzbd port').textContent).toBe('443')
-  expect(screen.getByLabelText('SABnzbd URL base').textContent).toBe('/sabnzbd')
-  fireEvent.click(within(rowNamed('SABnzbd apps')).getByRole('switch'))
+  expect((await screen.findByLabelText('SABnzbd Host')).textContent).toBe('media.example.com')
+  expect(screen.getByLabelText('SABnzbd Port').textContent).toBe('443')
+  expect(screen.getByLabelText('SABnzbd URL Base').textContent).toBe('/sabnzbd')
+  fireEvent.click(within(rowNamed('SABnzbd Apps')).getByRole('switch'))
   await waitFor(() => expect(sent('PATCH /api/v1/admin/config')).toHaveLength(1))
   expect(sent('PATCH /api/v1/admin/config')[0]!.body).toEqual({ KOWNIP_EXPORT_SABNZBD_ENABLED: 'true' })
-  await waitFor(() => expect(within(rowNamed('SABnzbd apps')).getByRole('switch').getAttribute('aria-checked')).toBe('true'))
+  await waitFor(() => expect(within(rowNamed('SABnzbd Apps')).getByRole('switch').getAttribute('aria-checked')).toBe('true'))
 
   const categories = within(rowNamed('Categories')).getByRole('textbox')
   expect(categories.getAttribute('placeholder')).toBe('tv,movies,music')
@@ -229,26 +229,26 @@ test('the SABnzbd switch and categories save, and the details come from the publ
 test('a SABnzbd app without HTTPS gets the port of the address and a warning', async () => {
   withSetting('KOWNIP_SERVER_PUBLIC_URL', 'http://kownip:8080/')
   renderAt('/library/settings/sharing')
-  expect((await screen.findByLabelText('SABnzbd host')).textContent).toBe('kownip')
-  expect(screen.getByLabelText('SABnzbd port').textContent).toBe('8080')
-  const section = screen.getByLabelText('SABnzbd host').closest('.oa-connect') as HTMLElement
+  expect((await screen.findByLabelText('SABnzbd Host')).textContent).toBe('kownip')
+  expect(screen.getByLabelText('SABnzbd Port').textContent).toBe('8080')
+  const section = screen.getByLabelText('SABnzbd Host').closest('.oa-connect') as HTMLElement
   expect(within(section).getByRole('note').textContent).toContain('does not use HTTPS')
 })
 
 /* Local mount */
 
 const MOUNT_PATH = 'KOWNIP_EXPORT_MOUNT_PATH'
-const pathField = () => within(rowNamed('Mount the library at')).getByRole('textbox')
+const pathField = () => within(rowNamed('Mount the Library at')).getByRole('textbox')
 const withSetting = (k: string, value: string) => { settings = settings.map((s) => (s.key === k ? { ...s, value, source: 'stored' } : s)) }
 
 test('the NFS switch and the port save; a port that is not a number is not sent', async () => {
   withSetting('KOWNIP_EXPORT_MOUNT_KEY', 'k-jelly')
   renderAt('/library/settings/sharing')
   await screen.findByText('Off', { selector: '.oa-status-head .pill' })
-  fireEvent.click(within(rowNamed('NFS export')).getByRole('switch'))
+  fireEvent.click(within(rowNamed('NFS Export')).getByRole('switch'))
   await waitFor(() => expect(sent('PATCH /api/v1/admin/config')).toHaveLength(1))
   expect(sent('PATCH /api/v1/admin/config')[0]!.body).toEqual({ KOWNIP_EXPORT_NFS_ENABLED: 'true' })
-  await waitFor(() => expect(within(rowNamed('NFS export')).getByRole('switch').getAttribute('aria-checked')).toBe('true'))
+  await waitFor(() => expect(within(rowNamed('NFS Export')).getByRole('switch').getAttribute('aria-checked')).toBe('true'))
 
   const port = within(rowNamed('Port')).getByRole('textbox')
   fireEvent.change(port, { target: { value: 'abc' } })
@@ -270,7 +270,7 @@ test('a refused folder shows what is missing under the folder, in plain words', 
   await screen.findByText('Off', { selector: '.oa-status-head .pill' })
   fireEvent.change(pathField(), { target: { value: '/Users/ada/kownip' } })
   fireEvent.blur(pathField())
-  expect(await within(rowNamed('Mount the library at')).findByText('Mounting the library needs the NFS export on and a mount key.')).toBeTruthy()
+  expect(await within(rowNamed('Mount the Library at')).findByText('Mounting the library needs the NFS export on and a mount key.')).toBeTruthy()
   expect(pathField().getAttribute('aria-invalid')).toBe('true')
 })
 
@@ -291,20 +291,20 @@ test.each(['strm', 'webdav', 'mount'])('an old /apps/%s link opens the Sharing t
 
 test('the Jellyfin switch and port save, and the address uses the public URL host and the port', async () => {
   renderAt('/library/settings/sharing')
-  expect((await screen.findByLabelText('Jellyfin address')).textContent).toBe('http://media.example.com:8096')
-  fireEvent.click(within(rowNamed('Jellyfin apps')).getByRole('switch'))
+  expect((await screen.findByLabelText('Jellyfin Address')).textContent).toBe('http://media.example.com:8096')
+  fireEvent.click(within(rowNamed('Jellyfin Apps')).getByRole('switch'))
   await waitFor(() => expect(sent('PATCH /api/v1/admin/config')).toHaveLength(1))
   expect(sent('PATCH /api/v1/admin/config')[0]!.body).toEqual({ KOWNIP_EXPORT_JELLYFIN_ENABLED: 'true' })
-  await waitFor(() => expect(within(rowNamed('Jellyfin apps')).getByRole('switch').getAttribute('aria-checked')).toBe('true'))
+  await waitFor(() => expect(within(rowNamed('Jellyfin Apps')).getByRole('switch').getAttribute('aria-checked')).toBe('true'))
 
   jellyfinListener = { listening: true, port: 8097, error: null }
-  const port = within(rowNamed('Jellyfin port')).getByRole('textbox')
+  const port = within(rowNamed('Jellyfin Port')).getByRole('textbox')
   fireEvent.change(port, { target: { value: '8097' } })
   fireEvent.blur(port)
   await waitFor(() => expect(sent('PATCH /api/v1/admin/config')).toHaveLength(2))
   expect(sent('PATCH /api/v1/admin/config')[1]!.body).toEqual({ KOWNIP_EXPORT_JELLYFIN_PORT: 8097 })
-  await waitFor(() => expect(screen.getByLabelText('Jellyfin address').textContent).toBe('http://media.example.com:8097'))
-  expect(await within(rowNamed('Jellyfin apps')).findByText('Listening on port 8097')).toBeTruthy()
+  await waitFor(() => expect(screen.getByLabelText('Jellyfin Address').textContent).toBe('http://media.example.com:8097'))
+  expect(await within(rowNamed('Jellyfin Apps')).findByText('Listening on port 8097')).toBeTruthy()
   expect(screen.queryByText(/listens only on this computer/)).toBeNull()
 })
 
@@ -313,9 +313,9 @@ test('a taken Jellyfin port shows why, and a server on 127.0.0.1 says other devi
   withSetting('KOWNIP_SERVER_HTTP_ADDR', '127.0.0.1:8080')
   jellyfinListener = { listening: false, port: 8096, error: 'cannot listen on 127.0.0.1:8096: address in use' }
   renderAt('/library/settings/sharing')
-  await screen.findByLabelText('Jellyfin address')
-  expect(await within(rowNamed('Jellyfin apps')).findByText('Not listening')).toBeTruthy()
-  expect(within(rowNamed('Jellyfin apps')).getByText('Cannot listen on 127.0.0.1:8096: address in use.')).toBeTruthy()
+  await screen.findByLabelText('Jellyfin Address')
+  expect(await within(rowNamed('Jellyfin Apps')).findByText('Not listening')).toBeTruthy()
+  expect(within(rowNamed('Jellyfin Apps')).getByText('Cannot listen on 127.0.0.1:8096: address in use.')).toBeTruthy()
   expect(screen.getByText(/listens only on this computer/)).toBeTruthy()
 })
 
@@ -327,6 +327,6 @@ test('the mount, NFS and Jellyfin states come from the services route, not the s
   mountStatus = { state: 'mounted', path: '/mnt/kownip', since: new Date(Date.now() - 60_000).toISOString(), error: null, note: null, last_error: null, last_error_at: null }
   renderAt('/library/settings/sharing')
   expect(await screen.findByText('Mounted')).toBeTruthy()
-  expect(await within(rowNamed('NFS export')).findByText('Listening on port 11111')).toBeTruthy()
+  expect(await within(rowNamed('NFS Export')).findByText('Listening on port 11111')).toBeTruthy()
   expect(sent('GET /api/v1/admin/services').length).toBeGreaterThan(0)
 })

@@ -64,7 +64,7 @@ function OutOfRoom() {
     <>
       <Farewell />
       {session.entered && <p className="wp-note" role="status">Joining…</p>}
-      <Section title="Rooms to join"><RoomList /></Section>
+      <Section title="Rooms to Join"><RoomList /></Section>
       <div className="wpp-foot"><BrowseActions /></div>
     </>
   )

@@ -8,5 +8,5 @@ import './Preferences.css'
 
 export function DevicePage() {
   const { code } = useParams()
-  return <Frame title={ACCOUNT_ITEMS.device.label}><DeviceSignIn key={code} title="Code from your device" linkedCode={code} /></Frame>
+  return <Frame title={ACCOUNT_ITEMS.device.label}><DeviceSignIn key={code} title="Code From Your Device" linkedCode={code} /></Frame>
 }

@@ -297,19 +297,19 @@ export function ClientModal({ client, torrentTaken, onClose, onSaved, onNative }
         )}
         {onDemand && nativeDetails && (
           <div className="acq-pick-section">
-            <h4>What stays on disk</h4>
+            <h4>What Stays on Disk</h4>
             <p>{nativeDetails.storage}</p>
           </div>
         )}
         <div className="acq-pick-section">
-          <h4>To set it up</h4>
+          <h4>To Set It Up</h4>
           {needs.length > 0
             ? <ul>{needs.map((need) => <li key={need}>{need}</li>)}</ul>
             : <p>Nothing. It works as it is.</p>}
         </div>
         {website && (
           <a className="acq-pick-credits" href={`${import.meta.env.BASE_URL}third-party/engine-icons/NOTICE.txt`} target="_blank" rel="noreferrer">
-            Icon credits
+            Icon Credits
           </a>
         )}
       </section>
@@ -329,7 +329,7 @@ export function ClientModal({ client, torrentTaken, onClose, onSaved, onNative }
           <span className="acq-engine-name">{engineName(engine)}</span>
           <span className="acq-engine-kind">{protocolName}</span>
         </span>
-        <button type="button" className="acq-engine-change" aria-label="Change engine" title="Change engine" onClick={() => go('engine')}>
+        <button type="button" className="acq-engine-change" aria-label="Change Engine" title="Change Engine" onClick={() => go('engine')}>
           <SettingsIcon aria-hidden="true" />
         </button>
       </div>
@@ -359,12 +359,12 @@ export function ClientModal({ client, torrentTaken, onClose, onSaved, onNative }
           </>
         )}
         {needsHost && (
-          <Field label="URL base" wide hint="Only behind a reverse proxy." error={errorOf('url_base')}>
+          <Field label="URL Base" wide hint="Only behind a reverse proxy." error={errorOf('url_base')}>
             <input value={urlBase} {...plain} placeholder={`/${kind}`} onChange={(e) => { setUrlBase(e.target.value); edit() }} />
           </Field>
         )}
         {info.user && (
-          <Field label="User name" error={errorOf('username')}>
+          <Field label="User Name" error={errorOf('username')}>
             <input value={username} autoComplete="off" {...plain} onChange={(e) => { setUsername(e.target.value); edit() }} />
           </Field>
         )}
@@ -375,10 +375,10 @@ export function ClientModal({ client, torrentTaken, onClose, onSaved, onNative }
         )}
         {info.folders && (
           <>
-            <Field label="Watch folder" wide hint={`kownip writes the ${info.protocol === 'usenet' ? '.nzb' : '.torrent'} file here. Use the path as the kownip server sees it.`} error={errorOf('watch_folder')}>
+            <Field label="Watch Folder" wide hint={`kownip writes the ${info.protocol === 'usenet' ? '.nzb' : '.torrent'} file here. Use the path as the kownip server sees it.`} error={errorOf('watch_folder')}>
               <input value={watch} {...plain} placeholder="/downloads/watch" onChange={(e) => { setWatch(e.target.value); edit() }} />
             </Field>
-            <Field label="Completed folder" wide hint="Your client puts finished downloads here." error={errorOf('completed_folder')}>
+            <Field label="Completed Folder" wide hint="Your client puts finished downloads here." error={errorOf('completed_folder')}>
               <input value={done} {...plain} placeholder="/downloads/complete" onChange={(e) => { setDone(e.target.value); edit() }} />
             </Field>
           </>
@@ -391,9 +391,9 @@ export function ClientModal({ client, torrentTaken, onClose, onSaved, onNative }
       </FormGroup>
     ),
     paths: (
-      <FormGroup title="Path mappings" lead="When this client runs in another container or on another computer, it reports folders as it sees them. Map each to the folder kownip sees." error={mappingError}>
+      <FormGroup title="Path Mappings" lead="When this client runs in another container or on another computer, it reports folders as it sees them. Map each to the folder kownip sees." error={mappingError}>
         {mappings.length > 0 && (
-          <ul className="acq-paths mform-wide" aria-label="Path mappings">
+          <ul className="acq-paths mform-wide" aria-label="Path Mappings">
             {mappings.map((m, i) => (
               <li key={`${i}-${m.remote_path}`} className="acq-path">
                 <span className="acq-path-text">
@@ -409,14 +409,14 @@ export function ClientModal({ client, torrentTaken, onClose, onSaved, onNative }
             ))}
           </ul>
         )}
-        <Field label="Remote path" hint="The folder as this client reports it.">
+        <Field label="Remote Path" hint="The folder as this client reports it.">
           <input value={remote} {...plain} placeholder="/downloads" onKeyDown={addOnEnter} onChange={(e) => setRemote(e.target.value)} />
         </Field>
-        <Field label="Local path" hint="The same folder as the kownip server sees it.">
+        <Field label="Local Path" hint="The same folder as the kownip server sees it.">
           <input value={local} {...plain} placeholder="/mnt/downloads" onKeyDown={addOnEnter} onChange={(e) => setLocal(e.target.value)} />
         </Field>
         <div className="acq-path-add mform-wide">
-          <button className="btn" type="button" onClick={addMapping} disabled={!canAdd}>Add mapping</button>
+          <button className="btn" type="button" onClick={addMapping} disabled={!canAdd}>Add Mapping</button>
         </div>
       </FormGroup>
     ),
@@ -436,15 +436,15 @@ export function ClientModal({ client, torrentTaken, onClose, onSaved, onNative }
     cleanup: (
       <FormGroup title="Cleanup" lead="What the client keeps after kownip is done with a download.">
         <ToggleList>
-          <ToggleRow label="Remove completed downloads after import" checked={removeCompleted} onChange={(on) => { setRemoveCompleted(on); edit() }} />
-          <ToggleRow label="Remove failed downloads" checked={removeFailed} onChange={(on) => { setRemoveFailed(on); edit() }} />
-          <ToggleRow label="Search again after a failed download" hint="Block the release and look for another one, also for downloads that no request asked for." checked={redownloadFailed} onChange={(on) => { setRedownloadFailed(on); edit() }} />
+          <ToggleRow label="Remove Completed Downloads After Import" checked={removeCompleted} onChange={(on) => { setRemoveCompleted(on); edit() }} />
+          <ToggleRow label="Remove Failed Downloads" checked={removeFailed} onChange={(on) => { setRemoveFailed(on); edit() }} />
+          <ToggleRow label="Search Again After a Failed Download" hint="Block the release and look for another one, also for downloads that no request asked for." checked={redownloadFailed} onChange={(on) => { setRedownloadFailed(on); edit() }} />
         </ToggleList>
         {errorOf('redownload_failed') && <span className="mform-error" role="alert">{errorOf('redownload_failed')}</span>}
-        <Field label="When an import fails" wide hint="Wait keeps the download until you retry the import or remove it. Search blocks this release and looks for another one." error={errorOf('on_import_failure')}>
+        <Field label="When an Import Fails" wide hint="Wait keeps the download until you retry the import or remove it. Search blocks this release and looks for another one." error={errorOf('on_import_failure')}>
           <select value={onImportFailure} onChange={(e) => { setOnImportFailure(e.target.value as OnImportFailure); edit() }}>
-            <option value="wait">Wait for me</option>
-            <option value="research">Search for another release</option>
+            <option value="wait">Wait for Me</option>
+            <option value="research">Search for Another Release</option>
           </select>
         </Field>
       </FormGroup>
@@ -454,7 +454,7 @@ export function ClientModal({ client, torrentTaken, onClose, onSaved, onNative }
   const sections: FormSection[] = ([
     ...(hasConnection ? [['connection', info.folders ? 'Folders' : 'Connection'] as const] : []),
     // A blackhole's folders are as kownip sees them already.
-    ...(info.folders ? [] : [['paths', 'Path mappings'] as const]),
+    ...(info.folders ? [] : [['paths', 'Path Mappings'] as const]),
     ['downloads', 'Downloads'],
     ['cleanup', 'Cleanup'],
   ] as const).map(([key, title]) => ({

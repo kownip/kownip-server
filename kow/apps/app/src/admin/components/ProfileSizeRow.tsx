@@ -76,7 +76,7 @@ export function ProfileSizeRow({ name, global, own, allowed, problem, onChange, 
     <li ref={row} className="psize-row" data-own={own ? '' : undefined} data-allowed={allowed || undefined} onBlur={leave}>
       <div className="psize-head">
         <span className="psize-name">{name}</span>
-        <span className="psize-state">{own ? 'Custom for this profile' : 'Default'}</span>
+        <span className="psize-state">{own ? 'Custom for This Profile' : 'Default'}</span>
         <button type="button" className="psize-reset" aria-label={`Use the default sizes for ${name}`} disabled={!own} onClick={onClear}>
           <ResetIcon />
         </button>

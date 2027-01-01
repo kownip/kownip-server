@@ -30,7 +30,7 @@ export function IndexerFacts({ indexerId, title, url }: { indexerId: string | nu
     <>
       {indexer && <Fact term="Indexer">{indexer}</Fact>}
       {url && (
-        <Fact term="Indexer page">
+        <Fact term="Indexer Page">
           <a href={url} target="_blank" rel="noopener noreferrer" aria-label={`Open ${title} on ${indexer ?? "the indexer's page"}`}>{urlHost(url)}</a>
         </Fact>
       )}
@@ -53,24 +53,24 @@ export function GrabDetails({ grab, result, onClose }: { grab: Grab; result: { l
   return (
     <Drawer title="Download Details" variant={phone ? 'bottom' : 'modal'} className="acq-form-modal dl-details" onClose={onClose}
       footer={phone ? undefined : <button type="button" className="btn" onClick={onClose}>Close</button>}>
-      <dl className="dl-facts" aria-label="Download details">
+      <dl className="dl-facts" aria-label="Download Details">
         <Fact term="Release">{grab.release_title}</Fact>
         <Fact term="Title">{href ? <AppLink to={href} state={{ collapseHero: episodeHref(grab.target) !== null }}>{title}</AppLink> : title}</Fact>
         <Fact term="Result"><span className={`pill ${result.tone}`}>{result.label}</span>{grab.message && <span className="dl-fact-note">{grab.message}</span>}</Fact>
         <IndexerFacts indexerId={grab.indexer_id} title={grab.release_title} url={grab.info_url} />
         <Fact term="Quality"><span className="pill neutral">{grab.quality_name ?? grab.quality ?? 'Unknown'}</span></Fact>
         {grab.custom_formats.length > 0 && (
-          <Fact term="Custom formats">
+          <Fact term="Custom Formats">
             {grab.custom_formats.map((f) => <span key={f.name} className={`pill ${f.score < 0 ? 'negative' : 'positive'}`}>{f.name} {signed(f.score)}</span>)}
             <span className="dl-fact-note">Score {signed(score)}</span>
           </Fact>
         )}
         {grab.languages.length > 0 && <Fact term="Languages">{grab.languages.map((l) => <span key={l} className="pill neutral">{l}</span>)}</Fact>}
         {grab.size != null && <Fact term="Size">{formatBytes(grab.size)}</Fact>}
-        <Fact term="Download client">{grab.client_name}</Fact>
+        <Fact term="Download Client">{grab.client_name}</Fact>
         <Fact term="Protocol"><span className="pill neutral">{grab.protocol === 'usenet' ? 'Usenet' : 'Torrent'}</span></Fact>
         <Fact term="Grabbed">{momentText(grab.created_at)}</Fact>
-        <Fact term="Last change">{momentText(grab.updated_at)}</Fact>
+        <Fact term="Last Change">{momentText(grab.updated_at)}</Fact>
         <Fact term="Grab ID"><code>{grab.id}</code></Fact>
       </dl>
     </Drawer>

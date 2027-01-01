@@ -22,10 +22,10 @@ export function accessOf(user: User, libraries: Pick<Library, 'id' | 'name'>[]):
 export type FilterId = 'all' | 'admins' | 'disabled' | 'none'
 
 export const FILTER_LABEL: Record<FilterId, string> = {
-  all: 'All users',
+  all: 'All Users',
   admins: 'Admins',
   disabled: 'Disabled',
-  none: 'No access',
+  none: 'No Access',
 }
 export const FILTER_ORDER: FilterId[] = ['all', 'admins', 'disabled', 'none']
 

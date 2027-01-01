@@ -42,7 +42,7 @@ test('a size, a range or a second widget that does not exist here is put right, 
     widgets: [{ id: 'decades', size: 'large' }, { id: 'egress', size: 'large' }, { id: 'egress', size: 'medium' }, { id: 'users', size: 'large' }],
     notes: [
       'Left out the second time: Users.',
-      'Plays by release decade is 2 × 2 here: it does not have the size in the text.',
+      'Plays By Release Decade is 2 × 2 here: it does not have the size in the text.',
       'With the usual range, because the one in the text does not exist here: Egress.',
     ],
   })

@@ -22,7 +22,7 @@ export function RefreshControl({ onRefresh, busy, label }: { onRefresh: () => vo
       <button type="button" className="btn dash-refresh-now" onClick={onRefresh} disabled={busy} aria-busy={busy}>
         <RefreshIcon />{label}
       </button>
-      <Menu label="Refresh interval" triggerLabel={`Refresh interval: ${chosen.label}`} triggerTitle="Refresh interval" triggerClassName="btn dash-refresh-every" selection="single" items={items}>
+      <Menu label="Refresh Interval" triggerLabel={`Refresh Interval: ${chosen.label}`} triggerTitle="Refresh Interval" triggerClassName="btn dash-refresh-every" selection="single" items={items}>
         {chosen.label}<ChevronIcon />
       </Menu>
     </div>

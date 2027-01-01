@@ -4,17 +4,17 @@ import { useHomeLayout } from '../../home/layout'
 
 export function HeroBannerSwitch() {
   const [{ known, heroBanner }, change] = useHomeLayout()
-  return <Switch label="Hero banner" checked={heroBanner} disabled={!known} onChange={(on) => change(() => ({ heroBanner: on }))} />
+  return <Switch label="Hero Banner" checked={heroBanner} disabled={!known} onChange={(on) => change(() => ({ heroBanner: on }))} />
 }
 
 export function ContinueWatchingSwitch() {
   const [{ known, continueWatching }, change] = useHomeLayout()
-  return <Switch label="Continue watching" checked={continueWatching} disabled={!known} onChange={(on) => change(() => ({ continueWatching: on }))} />
+  return <Switch label="Continue Watching" checked={continueWatching} disabled={!known} onChange={(on) => change(() => ({ continueWatching: on }))} />
 }
 
 const ORDERS = { default: 'Default', custom: 'Custom' }
 
 export function RowOrderChoice() {
   const [{ known, rowOrder }, change] = useHomeLayout()
-  return <Segmented label="Row order" options={Object.keys(ORDERS)} labels={ORDERS} value={rowOrder} disabled={!known} onChange={(to) => change(() => ({ rowOrder: to as keyof typeof ORDERS }))} />
+  return <Segmented label="Row Order" options={Object.keys(ORDERS)} labels={ORDERS} value={rowOrder} disabled={!known} onChange={(to) => change(() => ({ rowOrder: to as keyof typeof ORDERS }))} />
 }

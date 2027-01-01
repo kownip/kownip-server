@@ -66,7 +66,7 @@ function fakeServer(extraClients: Record<string, unknown>[] = [], extraQueue: un
   let serverDefaults: { profile_id: string | null; movies_library_id: string | null; shows_library_id: string | null } = { profile_id: 'p1', movies_library_id: null, shows_library_id: null }
   let config = [{
     key: 'KOWNIP_ACQUISITION_REQUIRE_APPROVAL', type: 'enum', value: 'true', source: 'default', default: 'true', writable: true,
-    restart_required: false, options: ['true', 'false'], description: 'Requests need approval',
+    restart_required: false, options: ['true', 'false'], description: 'Requests Need Approval',
   }]
   const fetcher = vi.fn(async (url: string, init?: RequestInit) => {
     const path = url.split('?')[0]!
@@ -221,7 +221,7 @@ const withWaiting = async () => {
   server = fakeServer([], [], [], { held: [waiting] })
   vi.stubGlobal('fetch', server.fetcher)
   renderPage('/download')
-  return within(await screen.findByRole('table', { name: 'Waiting releases' }))
+  return within(await screen.findByRole('table', { name: 'Waiting Releases' }))
 }
 
 test('a release that waits is under the queue, with until when and why, and can be downloaded at once', async () => {
@@ -231,7 +231,7 @@ test('a release that waits is under the queue, with until when and why, and can 
   fireEvent.click(table.getByRole('button', { name: 'Download Waiting.Release now' }))
   await waitFor(() => expect(sent('POST', '/api/v1/admin/held-releases/h1/grab')).toHaveLength(1))
   // The queue is read again: nothing waits, so the table goes.
-  await waitFor(() => expect(screen.queryByRole('table', { name: 'Waiting releases' })).toBeNull())
+  await waitFor(() => expect(screen.queryByRole('table', { name: 'Waiting Releases' })).toBeNull())
 })
 
 test.each([false, true])('a waiting release is removed after a question, with the blocklist as a choice (%s)', async (block) => {
@@ -239,10 +239,10 @@ test.each([false, true])('a waiting release is removed after a question, with th
   fireEvent.click(table.getByRole('button', { name: 'Remove Waiting.Release' }))
   const dialog = within(await screen.findByRole('alertdialog', { name: 'Remove Waiting.Release?' }))
   expect(sent('DELETE', '/api/v1/admin/held-releases/h1')).toEqual([])
-  if (block) fireEvent.click(dialog.getByRole('switch', { name: 'Add the release to the blocklist' }))
+  if (block) fireEvent.click(dialog.getByRole('switch', { name: 'Add the Release to the Blocklist' }))
   fireEvent.click(dialog.getByRole('button', { name: 'Remove' }))
   await waitFor(() => expect(sent('DELETE', '/api/v1/admin/held-releases/h1').map((c) => c.url)).toEqual([`/api/v1/admin/held-releases/h1?blocklist=${block}`]))
-  await waitFor(() => expect(screen.queryByRole('table', { name: 'Waiting releases' })).toBeNull())
+  await waitFor(() => expect(screen.queryByRole('table', { name: 'Waiting Releases' })).toBeNull())
 })
 
 test('an indexer with an unreadable key shows a warning on its card and in its form', async () => {
@@ -257,7 +257,7 @@ test('an indexer with an unreadable key shows a warning on its card and in its f
   const form = await screen.findByRole('form', { name: 'Edit Feed' })
   expect(within(form).getByText("The saved key can't be read. Enter it again.")).toBeTruthy()
   // Saving a new key clears it: moss answers `secret_problem: null` on the next read.
-  fireEvent.change(within(form).getByLabelText('API key'), { target: { value: 'fresh' } })
+  fireEvent.change(within(form).getByLabelText('API Key'), { target: { value: 'fresh' } })
   fireEvent.click(within(screen.getByRole('dialog', { name: 'Edit Feed' })).getByRole('button', { name: 'Save' }))
   await waitFor(() => expect(screen.queryByRole('form', { name: 'Edit Feed' })).toBeNull())
   await waitFor(() => expect(screen.queryByText("The saved key can't be read. Enter it again.")).toBeNull())
@@ -286,19 +286,19 @@ test('shows a paused indexer, resumes it, and saves its limits', async () => {
   await waitFor(() => expect(sent('POST', '/api/v1/admin/indexers/i1/resume')).toHaveLength(1))
   await waitFor(() => expect(within(list).queryByRole('button', { name: 'Resume Feed' })).toBeNull())
 
-  fireEvent.click(within(list).getByRole('button', { name: /Add indexer/ }))
-  const form = await screen.findByRole('form', { name: 'Add indexer' })
-  const panel = within(screen.getByRole('dialog', { name: 'Add indexer' }))
+  fireEvent.click(within(list).getByRole('button', { name: /Add Indexer/ }))
+  const form = await screen.findByRole('form', { name: 'Add Indexer' })
+  const panel = within(screen.getByRole('dialog', { name: 'Add Indexer' }))
   fireEvent.change(within(form).getByLabelText('Name'), { target: { value: 'Slug' } })
   fireEvent.change(within(form).getByLabelText('URL'), { target: { value: 'https://slug.example' } })
   fireEvent.click(panel.getByRole('button', { name: 'Show limits' }))
   fireEvent.change(within(form).getByLabelText('Requests'), { target: { value: '50' } })
   fireEvent.change(within(form).getByLabelText('Grabs'), { target: { value: '5' } })
   fireEvent.change(within(form).getByLabelText('Per'), { target: { value: 'hour' } })
-  fireEvent.change(within(form).getByLabelText('Result pages'), { target: { value: '1' } })
-  fireEvent.change(within(form).getByLabelText('Keep results for'), { target: { value: '120' } })
+  fireEvent.change(within(form).getByLabelText('Result Pages'), { target: { value: '1' } })
+  fireEvent.change(within(form).getByLabelText('Keep Results for'), { target: { value: '120' } })
   await waitFor(() => expect(within(form).getByRole('option', { name: 'SAB' })).toBeTruthy())
-  fireEvent.change(within(form).getByLabelText('Download client'), { target: { value: 'c1' } })
+  fireEvent.change(within(form).getByLabelText('Download Client'), { target: { value: 'c1' } })
   fireEvent.click(panel.getByRole('button', { name: 'Save' }))
   await waitFor(() => expect(sent('POST', '/api/v1/admin/indexers')).toHaveLength(1))
   expect(sent('POST', '/api/v1/admin/indexers')[0]!.body).toMatchObject({
@@ -312,7 +312,7 @@ test('the languages of MULTi releases are picked from a list, and a save keeps w
   renderPage('/download/indexers')
   fireEvent.click(await screen.findByRole('button', { name: 'Edit Feed' }))
   const panel = within(await screen.findByRole('dialog', { name: 'Edit Feed' }))
-  fireEvent.click(panel.getByRole('button', { name: 'Languages of MULTi releases: German' }))
+  fireEvent.click(panel.getByRole('button', { name: 'Languages of MULTi Releases: German' }))
   fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'Original' }))
   expect(screen.getByRole('menuitemcheckbox', { name: 'German' })).toBeChecked()
   // A click outside an open menu only closes it.
@@ -324,7 +324,7 @@ test('the languages of MULTi releases are picked from a list, and a save keeps w
 
 test('shows a client and its queue; path mappings are not a list of their own', async () => {
   renderPage('/download/clients')
-  const list = await screen.findByRole('list', { name: 'Download clients' })
+  const list = await screen.findByRole('list', { name: 'Download Clients' })
   expect(within(list).getByText('sab.lan:8080')).toBeTruthy()
   expect(screen.queryByRole('heading', { name: /path mappings/i })).toBeNull()
   fireEvent.click(within(list).getByRole('button', { name: 'Queue of SAB' }))
@@ -336,32 +336,32 @@ describe("a client's path mappings", () => {
   /** Opens the dialog of SAB on its Path mappings section. */
   async function openPaths() {
     renderPage('/download/clients')
-    const list = await screen.findByRole('list', { name: 'Download clients' })
+    const list = await screen.findByRole('list', { name: 'Download Clients' })
     fireEvent.click(within(list).getByRole('button', { name: 'Edit SAB' }))
     const panel = within(await screen.findByRole('dialog', { name: 'Edit SAB' }))
     const form = within(panel.getByRole('form', { name: 'Edit SAB' }))
-    fireEvent.click(within(form.getByRole('tablist', { name: 'Sections' })).getByRole('tab', { name: /Path mappings/ }))
+    fireEvent.click(within(form.getByRole('tablist', { name: 'Sections' })).getByRole('tab', { name: /Path Mappings/ }))
     return { panel, shown: within(form.getByRole('tabpanel')) }
   }
   const add = (shown: ReturnType<typeof within>, remote: string, local: string) => {
-    fireEvent.change(shown.getByLabelText('Remote path'), { target: { value: remote } })
-    fireEvent.change(shown.getByLabelText('Local path'), { target: { value: local } })
-    fireEvent.click(shown.getByRole('button', { name: 'Add mapping' }))
+    fireEvent.change(shown.getByLabelText('Remote Path'), { target: { value: remote } })
+    fireEvent.change(shown.getByLabelText('Local Path'), { target: { value: local } })
+    fireEvent.click(shown.getByRole('button', { name: 'Add Mapping' }))
   }
 
   test('adds and removes mappings, and Save sends the list with the client', async () => {
     const { panel, shown } = await openPaths()
-    const mappings = within(shown.getByRole('list', { name: 'Path mappings' }))
+    const mappings = within(shown.getByRole('list', { name: 'Path Mappings' }))
     expect(mappings.getByText('/data')).toBeTruthy()
     expect(mappings.getByText('/mnt/data')).toBeTruthy()
-    expect((shown.getByRole('button', { name: 'Add mapping' }) as HTMLButtonElement).disabled).toBe(true)
+    expect((shown.getByRole('button', { name: 'Add Mapping' }) as HTMLButtonElement).disabled).toBe(true)
     add(shown, ' /downloads ', '/mnt/dl')
     expect(mappings.getByText('/downloads')).toBeTruthy()
-    expect(shown.getByLabelText('Remote path')).toHaveProperty('value', '')
+    expect(shown.getByLabelText('Remote Path')).toHaveProperty('value', '')
     // Enter in a field adds the mapping; it does not save the client.
-    fireEvent.change(shown.getByLabelText('Remote path'), { target: { value: '/tv' } })
-    fireEvent.change(shown.getByLabelText('Local path'), { target: { value: '/mnt/tv' } })
-    fireEvent.keyDown(shown.getByLabelText('Local path'), { key: 'Enter' })
+    fireEvent.change(shown.getByLabelText('Remote Path'), { target: { value: '/tv' } })
+    fireEvent.change(shown.getByLabelText('Local Path'), { target: { value: '/mnt/tv' } })
+    fireEvent.keyDown(shown.getByLabelText('Local Path'), { key: 'Enter' })
     expect(mappings.getByText('/mnt/tv')).toBeTruthy()
     expect(sent('PUT', '/api/v1/admin/download-clients/c1')).toHaveLength(0)
     fireEvent.click(shown.getByRole('button', { name: 'Remove the mapping of /data' }))
@@ -383,35 +383,35 @@ describe("a client's path mappings", () => {
       id: 'c1',
       path_mappings: [{ remote_path: '/data', local_path: '/mnt/data' }, { remote_path: '/downloads', local_path: '/mnt/dl' }],
     })
-    expect(await panel.findByText(/kownip cannot read it; map the folder in Path mappings/)).toBeTruthy()
+    expect(await panel.findByText(/kownip cannot read it; map the folder in Path Mappings/)).toBeTruthy()
   })
 
   test('a refused mapping opens the Path mappings section with the reason', async () => {
     server = fakeServer([], [], [], { clientRefusal: { code: 'invalid_path_mapping', message: 'path_mappings.0.local_path must be an absolute path', details: { field: 'path_mappings.0.local_path' } } })
     vi.stubGlobal('fetch', server.fetcher)
     renderPage('/download/clients')
-    const list = await screen.findByRole('list', { name: 'Download clients' })
+    const list = await screen.findByRole('list', { name: 'Download Clients' })
     fireEvent.click(within(list).getByRole('button', { name: 'Edit SAB' }))
     const panel = within(await screen.findByRole('dialog', { name: 'Edit SAB' }))
     const form = within(panel.getByRole('form', { name: 'Edit SAB' }))
     expect(within(form.getByRole('tablist', { name: 'Sections' })).getByRole('tab', { name: 'Connection' })).toHaveProperty('ariaSelected', 'true')
     fireEvent.click(panel.getByRole('button', { name: 'Save' }))
-    const tab = await within(form.getByRole('tablist', { name: 'Sections' })).findByRole('tab', { name: /Path mappings/ })
+    const tab = await within(form.getByRole('tablist', { name: 'Sections' })).findByRole('tab', { name: /Path Mappings/ })
     await waitFor(() => expect(tab).toHaveProperty('ariaSelected', 'true'))
     expect(within(form.getByRole('tabpanel')).getByRole('alert').textContent).toBe('path_mappings.0.local_path must be an absolute path')
   })
 
   test('a blackhole has no Path mappings section and sends none', async () => {
     renderPage('/download/clients')
-    fireEvent.click(await screen.findByRole('button', { name: 'Add client' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Add Client' }))
     const panel = within(await screen.findByRole('dialog', { name: 'Add Download Client' }))
-    fireEvent.click(panel.getByRole('radio', { name: 'Torrent blackhole' }))
+    fireEvent.click(panel.getByRole('radio', { name: 'Torrent Blackhole' }))
     fireEvent.click(panel.getByRole('button', { name: 'Next' }))
     const tabs = within(panel.getByRole('tablist', { name: 'Sections' }))
     expect(tabs.getByRole('tab', { name: 'Folders' })).toBeTruthy()
-    expect(tabs.queryByRole('tab', { name: /Path mappings/ })).toBeNull()
-    fireEvent.change(panel.getByLabelText('Watch folder'), { target: { value: '/watch' } })
-    fireEvent.change(panel.getByLabelText('Completed folder'), { target: { value: '/done' } })
+    expect(tabs.queryByRole('tab', { name: /Path Mappings/ })).toBeNull()
+    fireEvent.change(panel.getByLabelText('Watch Folder'), { target: { value: '/watch' } })
+    fireEvent.change(panel.getByLabelText('Completed Folder'), { target: { value: '/done' } })
     fireEvent.click(panel.getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(sent('POST', '/api/v1/admin/download-clients')).toHaveLength(1))
     expect(sent('POST', '/api/v1/admin/download-clients')[0]!.body).not.toHaveProperty('path_mappings')
@@ -420,7 +420,7 @@ describe("a client's path mappings", () => {
 
 test('selects an engine, edits its settings, and keeps a custom name when changing engines', async () => {
   renderPage('/download/clients')
-  fireEvent.click(await screen.findByRole('button', { name: 'Add client' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Add Client' }))
   const form = within(await screen.findByRole('form', { name: 'Add Download Client' }))
   const panel = within(screen.getByRole('dialog', { name: 'Add Download Client' }))
   const button = (name: string) => panel.getByRole('button', { name })
@@ -429,25 +429,25 @@ test('selects an engine, edits its settings, and keeps a custom name when changi
   const engine = (name: string) => within(form.getByRole('radiogroup', { name: 'Engine' })).getByRole('radio', { name })
 
   expect(form.getByRole('radio', { name: 'Torrent' })).toHaveProperty('checked', true)
-  expect(within(form.getByRole('group', { name: 'Native' })).getByRole('radio', { name: 'Torrent on demand' })).toBeTruthy()
+  expect(within(form.getByRole('group', { name: 'Native' })).getByRole('radio', { name: 'Torrent on Demand' })).toBeTruthy()
   expect(within(form.getByRole('group', { name: 'External Torrent Engines' })).getByRole('radio', { name: 'qBittorrent' })).toBeTruthy()
-  expect(engine('Torrent download')).toHaveProperty('checked', true)
-  const torrentEngineDetails = form.getByRole('region', { name: 'kownip Torrent download' })
+  expect(engine('Torrent Download')).toHaveProperty('checked', true)
+  const torrentEngineDetails = form.getByRole('region', { name: 'kownip Torrent Download' })
   expect(within(torrentEngineDetails).getByText(/^The kownip server downloads the full torrent from peers/)).toBeTruthy()
-  const torrentEngineTitle = within(torrentEngineDetails).getByRole('heading', { name: 'kownip Torrent download' })
+  const torrentEngineTitle = within(torrentEngineDetails).getByRole('heading', { name: 'kownip Torrent Download' })
   expect(torrentEngineTitle.querySelector('svg.acq-pick-wordmark')).toHaveAttribute('aria-hidden', 'true')
   expect(torrentEngineDetails.querySelector('[data-native="engine"] .acq-native-mark')).toBeTruthy()
   expect(form.queryByRole('tablist')).toBeNull()
   expect(form.getByRole('link', { name: 'librqbit' })).toHaveProperty('href', 'https://github.com/ikatson/rqbit')
-  expect(form.queryByRole('heading', { name: 'What stays on disk' })).toBeNull()
-  fireEvent.click(engine('Torrent on demand'))
-  const torrentDavDetails = form.getByRole('region', { name: 'kownip Torrent on demand' })
+  expect(form.queryByRole('heading', { name: 'What Stays on Disk' })).toBeNull()
+  fireEvent.click(engine('Torrent on Demand'))
+  const torrentDavDetails = form.getByRole('region', { name: 'kownip Torrent on Demand' })
   expect(within(torrentDavDetails).getByText(/^The kownip server adds a stream link/)).toBeTruthy()
   expect(torrentDavDetails.querySelector('[data-native="dav"] .acq-native-mark')).toBeTruthy()
   expect(form.getByRole('link', { name: 'librqbit' })).toHaveProperty('href', 'https://github.com/ikatson/rqbit')
-  expect(form.getByRole('heading', { name: 'What stays on disk' })).toBeTruthy()
+  expect(form.getByRole('heading', { name: 'What Stays on Disk' })).toBeTruthy()
   expect(form.getByText(/saves the \.torrent metadata/)).toBeTruthy()
-  fireEvent.click(engine('Torrent download'))
+  fireEvent.click(engine('Torrent Download'))
   // kownip's own downloaders have no form here: Next opens a form of their own.
   expect(panel.queryByRole('button', { name: 'Save' })).toBeNull()
   expect(button('Next')).toBeTruthy()
@@ -468,24 +468,24 @@ test('selects an engine, edits its settings, and keeps a custom name when changi
   expect(form.getByLabelText('Name')).toHaveProperty('value', 'qBittorrent')
   expect(shown().getByLabelText('Host')).toBeTruthy()
   // Nothing of kownip's own engines is in an external client's form.
-  for (const label of ['Connections', 'Connections kept open', 'Stop seeding at ratio']) expect(shown().queryByLabelText(label)).toBeNull()
+  for (const label of ['Connections', 'Connections Kept Open', 'Stop Seeding at Ratio']) expect(shown().queryByLabelText(label)).toBeNull()
   fireEvent.click(tabs().getByRole('tab', { name: 'Cleanup' }))
-  expect(shown().getByRole('switch', { name: 'Remove failed downloads' })).toBeTruthy()
+  expect(shown().getByRole('switch', { name: 'Remove Failed Downloads' })).toBeTruthy()
   expect(shown().queryByLabelText('Host')).toBeNull()
   fireEvent.change(form.getByLabelText('Name'), { target: { value: 'Stream' } })
 
-  fireEvent.click(button('Change engine'))
+  fireEvent.click(button('Change Engine'))
   fireEvent.click(form.getByRole('radio', { name: 'Usenet' }))
-  expect(engine('Usenet download')).toHaveProperty('checked', true)
+  expect(engine('Usenet Download')).toHaveProperty('checked', true)
   expect(form.getByText(/^The kownip server reads the \.nzb and downloads the full release/)).toBeTruthy()
   expect(form.getByRole('link', { name: 'InfiniDysk' })).toHaveProperty('href', 'https://github.com/infinidysk/infinidysk')
-  expect(form.queryByRole('heading', { name: 'What stays on disk' })).toBeNull()
-  fireEvent.click(engine('Usenet blackhole'))
+  expect(form.queryByRole('heading', { name: 'What Stays on Disk' })).toBeNull()
+  fireEvent.click(engine('Usenet Blackhole'))
   expect(form.getByText('Install and run a separate download client that supports a watch folder.')).toBeTruthy()
-  fireEvent.click(engine('Usenet on demand'))
-  expect(form.getByRole('heading', { name: 'kownip Usenet on demand' })).toBeTruthy()
+  fireEvent.click(engine('Usenet on Demand'))
+  expect(form.getByRole('heading', { name: 'kownip Usenet on Demand' })).toBeTruthy()
   expect(form.getByText(/^The kownip server reads the \.nzb and checks the file layout/)).toBeTruthy()
-  expect(form.getByRole('heading', { name: 'What stays on disk' })).toBeTruthy()
+  expect(form.getByRole('heading', { name: 'What Stays on Disk' })).toBeTruthy()
   expect(form.getByText(/saves the \.nzb/)).toBeTruthy()
   fireEvent.click(within(form.getByRole('group', { name: 'External Usenet Engines' })).getByRole('radio', { name: 'SABnzbd' }))
   expect(form.getByRole('heading', { name: '16 languages' })).toBeTruthy()
@@ -505,7 +505,7 @@ test('selects an engine, edits its settings, and keeps a custom name when changi
 
 test('saves a new external client under the name of its engine', async () => {
   renderPage('/download/clients')
-  fireEvent.click(await screen.findByRole('button', { name: 'Add client' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Add Client' }))
   const panel = within(await screen.findByRole('dialog', { name: 'Add Download Client' }))
   fireEvent.click(panel.getByRole('radio', { name: 'qBittorrent' }))
   fireEvent.click(panel.getByRole('button', { name: 'Next' }))
@@ -519,7 +519,7 @@ test('an external client keeps its tags when it is saved again', async () => {
   server = fakeServer([{ id: 'c3', name: 'Qbit', kind: 'qbittorrent', host: 'qbit.lan', tags: ['anime'] }], [], [])
   vi.stubGlobal('fetch', server.fetcher)
   renderPage('/download/clients')
-  const list = await screen.findByRole('list', { name: 'Download clients' })
+  const list = await screen.findByRole('list', { name: 'Download Clients' })
   fireEvent.click(within(list).getByRole('button', { name: 'Edit Qbit' }))
   fireEvent.click(within(await screen.findByRole('dialog', { name: 'Edit Qbit' })).getByRole('button', { name: 'Save' }))
   await waitFor(() => expect(sent('PUT', '/api/v1/admin/download-clients/c3')).toHaveLength(1))
@@ -581,7 +581,7 @@ describe('on a phone', () => {
     const table = await screen.findByRole('table', { name: 'Blocklist' })
     const row = (await within(table).findByText('Bad.Release')).closest('tr')!
     expect(row).toHaveTextContent('CRC failed')
-    fireEvent.click(screen.getByRole('button', { name: 'Select mode' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Select Mode' }))
     fireEvent.click(row)
     expect(row).toHaveAttribute('data-selected')
     expect(screen.queryByRole('dialog')).toBeNull()
@@ -589,7 +589,7 @@ describe('on a phone', () => {
     await waitFor(() => expect(row).not.toHaveAttribute('data-selected'))
     fireEvent.click(row)
     const details = await screen.findByRole('dialog', { name: 'Blocked Release' })
-    fireEvent.click(within(details).getByRole('button', { name: 'Remove from blocklist' }))
+    fireEvent.click(within(details).getByRole('button', { name: 'Remove From Blocklist' }))
     const question = await screen.findByRole('alertdialog', { name: 'Remove 1 entry from the blocklist?' })
     expect(sent('POST', '/api/v1/admin/blocklist/delete')).toHaveLength(0)
     fireEvent.click(within(question).getByRole('button', { name: 'Remove' }))
@@ -620,7 +620,7 @@ test('the Blocklist removes the selected entries in one call, after a confirm', 
   renderPage('/download/blocklist')
   const table = await screen.findByRole('table', { name: 'Blocklist' })
   await within(table).findByText('Other.Release')
-  fireEvent.click(screen.getByRole('button', { name: 'Select mode' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Select Mode' }))
   fireEvent.click(within(table).getByText('Other.Release').closest('tr')!)
   fireEvent.click(within(table).getByRole('link', { name: 'Open Bad.Release on Feed' }).closest('td')!)
   fireEvent.click(screen.getByRole('button', { name: 'Remove 2 entries from the blocklist' }))
@@ -645,7 +645,7 @@ test('the queue shows live progress, and a download can be removed and blocked',
   expect(screen.getByText('in the queue', { exact: false }).closest('.dl-summary')).toHaveTextContent(/^1 in the queue1 downloading500 MB left$/)
   fireEvent.click(within(table).getByRole('button', { name: 'Remove Busy.Release' }))
   const dialog = await screen.findByRole('alertdialog')
-  expect(within(dialog).getByRole('switch', { name: 'Add the release to the blocklist' })).toHaveAttribute('aria-checked', 'true')
+  expect(within(dialog).getByRole('switch', { name: 'Add the Release to the Blocklist' })).toHaveAttribute('aria-checked', 'true')
   fireEvent.click(within(dialog).getByRole('button', { name: 'Remove' }))
   expect(await screen.findByText('Nothing is downloading.')).toBeTruthy()
   expect(server.calls.some((c) => c.method === 'DELETE' && c.path === '/api/v1/admin/grabs/q1')).toBe(true)
@@ -676,7 +676,7 @@ describe('the Requests page', () => {
   test('Decline asks first and sends the reason; with no reason it sends none', async () => {
     useServer([{ id: 'r2', title: 'Second' }])
     renderPage('/requests')
-    const waiting = await section('Waiting for approval')
+    const waiting = await section('Waiting for Approval')
     fireEvent.click(within(waiting).getByRole('button', { name: 'Decline The Movie (2021)' }))
     const dialog = await screen.findByRole('alertdialog', { name: 'Decline the request?' })
     expect(sent('POST', '/api/v1/admin/requests/r1/decline')).toHaveLength(0)
@@ -687,7 +687,7 @@ describe('the Requests page', () => {
     expect(await screen.findByText('Declined the request.')).toBeTruthy()
     await waitFor(() => expect(screen.queryByRole('alertdialog', { name: 'Decline the request?' })).toBeNull())
 
-    fireEvent.click(within(await section('Waiting for approval')).getByRole('button', { name: 'Decline Second (2021)' }))
+    fireEvent.click(within(await section('Waiting for Approval')).getByRole('button', { name: 'Decline Second (2021)' }))
     const again = await screen.findByRole('alertdialog', { name: 'Decline the request?' })
     expect(within(again).getByLabelText('Reason')).toHaveValue('')
     fireEvent.click(within(again).getByRole('button', { name: 'Decline' }))
@@ -703,13 +703,13 @@ describe('the Requests page', () => {
       { id: 'r6', title: 'Quay', state: 'wanted', poster_url: '/images/requests/r6/poster' },
     ])
     renderPage('/requests')
-    const waiting = await section('Waiting for approval')
+    const waiting = await section('Waiting for Approval')
     const rich = within(waiting).getAllByRole('listitem')[1]!
     expect(rich.querySelector('img.rq-card-backdrop')!.getAttribute('src')).toMatch(/backdrop\?w=1280$/) // 400px at 3 times
     expect(within(rich).getByRole('img', { name: 'Ashfall' }).getAttribute('src')).toMatch(/logo\?w=960$/) // 220px
-    const progress = await section('In progress')
+    const progress = await section('In Progress')
     expect(progress.querySelector('.rq-thumb img')!.getAttribute('src')).toMatch(/poster\?w=320$/) // 36px
-    const added = await section('Recently added')
+    const added = await section('Recently Added')
     expect(added.querySelector('img')!.getAttribute('src')).toMatch(/\/images\/requests\/r4\/poster\?w=640$/) // 110px
   })
 
@@ -719,7 +719,7 @@ describe('the Requests page', () => {
       { id: 'r3', title: 'Quay', state: 'wanted' },
     ], true)
     renderPage('/requests?state=wanted,grabbed')
-    const table = await screen.findByRole('table', { name: 'In progress' })
+    const table = await screen.findByRole('table', { name: 'In Progress' })
     expect(await within(table).findByRole('link', { name: 'Ashfall (2021)' })).toHaveAttribute('href', '/title/m2')
     expect(within(table).queryByRole('link', { name: 'Quay (2021)' })).toBeNull()
     const title = within(table).getByRole('button', { name: 'Quay (2021)' })
@@ -737,11 +737,11 @@ describe('the Requests page', () => {
       { id: 'r6', title: 'Paths', state: 'cancelled', reason: 'the film was deleted' },
     ], true)
     renderPage('/requests')
-    expect(within(await section('In progress')).getByRole('link', { name: 'Ashfall' })).toHaveAttribute('href', '/title/m2')
-    const added = within(await section('Recently added'))
+    expect(within(await section('In Progress')).getByRole('link', { name: 'Ashfall' })).toHaveAttribute('href', '/title/m2')
+    const added = within(await section('Recently Added'))
     expect(added.getByRole('link', { name: /Harbor/ })).toHaveAttribute('href', '/title/m4')
-    const cards = [within(await section('Waiting for approval')).getByRole('button', { name: 'Quay' }), added.getByRole('button', { name: /Pier/ })]
-    fireEvent.click(screen.getByRole('button', { name: 'Show closed requests' }))
+    const cards = [within(await section('Waiting for Approval')).getByRole('button', { name: 'Quay' }), added.getByRole('button', { name: /Pier/ })]
+    fireEvent.click(screen.getByRole('button', { name: 'Show Closed Requests' }))
     cards.push(screen.getByRole('button', { name: 'Paths (2021)' }))
     for (const [i, name] of ['Quay', 'Pier', 'Paths'].entries()) {
       fireEvent.click(cards[i]!)
@@ -754,17 +754,17 @@ describe('the Requests page', () => {
   test('nothing waiting while a request is in progress: Waiting is one quiet line', async () => {
     useServer([{ id: 'r2', title: 'Ashfall', state: 'wanted' }], true)
     renderPage('/requests')
-    expect(await section('In progress')).toBeTruthy()
-    expect(screen.queryByRole('region', { name: 'Waiting for approval' })).toBeNull()
-    expect(screen.getByText('No request waits for approval.').closest('.rq-quiet')).toHaveTextContent(/^Waiting for approval/)
-    expect(screen.queryByText('All caught up')).toBeNull()
+    expect(await section('In Progress')).toBeTruthy()
+    expect(screen.queryByRole('region', { name: 'Waiting for Approval' })).toBeNull()
+    expect(screen.getByText('No request waits for approval.').closest('.rq-quiet')).toHaveTextContent(/^Waiting for Approval/)
+    expect(screen.queryByText('All Caught Up')).toBeNull()
   })
 
   test('the request settings are their own page, without tabs', async () => {
     renderPage('/requests/settings')
-    expect(await settingRow('Requests need approval')).toBeTruthy()
+    expect(await settingRow('Requests Need Approval')).toBeTruthy()
     expect(screen.queryByRole('tab')).toBeNull()
-    expect(screen.queryByRole('region', { name: 'Waiting for approval' })).toBeNull()
+    expect(screen.queryByRole('region', { name: 'Waiting for Approval' })).toBeNull()
   })
 })
 
@@ -779,7 +779,7 @@ const choose = async (row: HTMLElement, choice: string) => {
 
 test('the request settings change approval, the defaults and a library default profile, each row with its stamp', async () => {
   renderPage('/requests/settings')
-  const approval = within(await settingRow('Requests need approval')).getByRole('switch')
+  const approval = within(await settingRow('Requests Need Approval')).getByRole('switch')
   expect(approval).toHaveAttribute('aria-checked', 'true')
   fireEvent.click(approval)
   await waitFor(() => expect(sent('PATCH', '/api/v1/admin/config')).toHaveLength(1))
@@ -815,14 +815,14 @@ test('queueStatus: the stage names of the title page, moss\'s import state first
   expect(queueStatus(e({ live: { ...live, status: 'checking', step: null, step_percent: null } }))).toBe('Verifying')
   expect(queueStatus(e({ live: { ...live, status: 'paused' } }))).toBe('Paused')
   expect(queueStatus(e({ live: { ...live, status: 'warning' } }))).toBe('Stalled')
-  expect(queueStatus(e({ live: { ...live, status: 'failed' } }))).toBe('Download failed')
+  expect(queueStatus(e({ live: { ...live, status: 'failed' } }))).toBe('Download Failed')
   expect(queueStatus(e({ live: { ...live, status: 'completed' } }))).toBe('Importing')
   expect(queueStatus(e({ state: 'completed', live: null }))).toBe('Importing')
   expect(queueStatus(e({ state: 'importing', live: { ...live, status: 'completed' } }))).toBe('Importing')
-  expect(queueStatus(e({ state: 'imported', live: { ...live, status: 'completed', seeding: true } }))).toBe('Adding to library')
-  expect(queueStatus(e({ state: 'import_failed' }))).toBe('Import failed')
+  expect(queueStatus(e({ state: 'imported', live: { ...live, status: 'completed', seeding: true } }))).toBe('Adding to Library')
+  expect(queueStatus(e({ state: 'import_failed' }))).toBe('Import Failed')
   expect(queueStatus(e({ live: { ...live, seeding: true } }))).toBe('Seeding')
-  expect(queueStatus(e({ live: null, client_error: 'refused' }))).toBe('Client not reached')
+  expect(queueStatus(e({ live: null, client_error: 'refused' }))).toBe('Client Not Reached')
 })
 
 describe('download row helpers', () => {
@@ -882,8 +882,8 @@ describe('download row helpers', () => {
     expect(statusWord(e({ live: { ...live, status: 'checking', step: 'Waiting to verify', step_percent: 0 } }))).toBe('Waiting to verify')
     expect(statusWord(e({ live: { ...live, status: 'queued', step: 'Waiting to download' } }))).toBe('Waiting to download')
     expect(statusWord(e({ live: { ...live, status: 'checking', step: 'Extracting', step_percent: 10 } }))).toBe('Extracting')
-    expect(statusWord(e({ live: { ...live, status: 'queued' } }))).toBe('Sent to client')
-    expect(statusWord(e({ state: 'import_failed' }))).toBe('Import failed')
+    expect(statusWord(e({ live: { ...live, status: 'queued' } }))).toBe('Sent to Client')
+    expect(statusWord(e({ state: 'import_failed' }))).toBe('Import Failed')
     expect(statusWord(e({}))).toBe('Downloading')
   })
 
@@ -987,7 +987,7 @@ test('the queue shows the title over the release name, and the episode', async (
   expect(within(row).getByText('3x12', { exact: false })).toHaveTextContent('3x12 (60)')
   expect(within(row).getByText('(60)', { exact: false })).toHaveClass('dl-abs')
   expect(within(row).getByText('The Long Night')).toBeTruthy()
-  expect(within(row).getByText('Not in the client')).toHaveClass('tone-muted')
+  expect(within(row).getByText('Not in the Client')).toHaveClass('tone-muted')
   const film = within(table).getByText('The Movie (2021)').closest('tr')!
   expect(within(film).getByText('Movie')).toBeTruthy()
   expect(film.querySelector('td.dl-quality')).toBeEmptyDOMElement()
@@ -1006,7 +1006,7 @@ test('?request= lists the downloads of one request, with a chip that clears the 
   expect(within(table).getByRole('button', { name: 'Remove Busy.Release' })).toBeTruthy()
   expect(within(table).queryByRole('button', { name: 'Remove First.Try' })).toBeNull()
   expect(server.fetcher.mock.calls.some(([u]) => String(u).startsWith('/api/v1/admin/grabs?') && String(u).includes('request=r1'))).toBe(true)
-  const clear = screen.getByRole('link', { name: 'Show the whole queue' })
+  const clear = screen.getByRole('link', { name: 'Show the Whole Queue' })
   expect(clear).toHaveTextContent('×')
   fireEvent.click(clear)
   expect(await screen.findByRole('table', { name: 'Queue' })).toBeTruthy()
@@ -1023,10 +1023,10 @@ test('the requests table links a request that has a grab to its downloads', asyn
   server = fakeServer([], [], [{ id: 'r2', title: 'Ashfall', year: 2019, kind: 'episode', season: 1, state: 'grabbed', grab_id: 'q1' }])
   vi.stubGlobal('fetch', server.fetcher)
   renderPage('/requests?state=wanted,grabbed')
-  const table = await screen.findByRole('table', { name: 'In progress' })
-  const link = await within(table).findByRole('link', { name: 'View downloads for Ashfall (2019) · season 1' })
+  const table = await screen.findByRole('table', { name: 'In Progress' })
+  const link = await within(table).findByRole('link', { name: 'View Downloads for Ashfall (2019) · season 1' })
   expect(link).toHaveAttribute('href', adminPath('/download?request=r2'))
-  expect(within(table).getAllByRole('link', { name: /^View downloads/ })).toHaveLength(1)
+  expect(within(table).getAllByRole('link', { name: /^View Downloads/ })).toHaveLength(1)
 })
 
 describe('a client that library files stream from', () => {
@@ -1038,7 +1038,7 @@ describe('a client that library files stream from', () => {
   }
   const edit = async () => {
     renderPage('/download/clients')
-    const list = await screen.findByRole('list', { name: 'Download clients' })
+    const list = await screen.findByRole('list', { name: 'Download Clients' })
     fireEvent.click(within(list).getByRole('button', { name: 'Edit News' }))
     return within(await screen.findByRole('dialog', { name: 'Edit News' }))
   }

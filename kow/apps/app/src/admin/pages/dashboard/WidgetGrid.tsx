@@ -146,8 +146,8 @@ function CellControls({ widget, at, count, columns, help, edit, sizing, onMove, 
       ...choice.options.map((o) => ({ key: `option-${o}`, label: choice.labels[o] ?? o, checked: o === widget.option, onSelect: () => onOption(o) })),
       'separator' as const,
     ] : []),
-    { label: 'Move earlier', disabled: at === 0, onSelect: () => onMove(at - 1) },
-    { label: 'Move later', disabled: at === count - 1, onSelect: () => onMove(at + 1) },
+    { label: 'Move Earlier', disabled: at === 0, onSelect: () => onMove(at - 1) },
+    { label: 'Move Later', disabled: at === count - 1, onSelect: () => onMove(at + 1) },
   ]
   return (
     <div className="dash-edit" role="group" aria-label={name}>

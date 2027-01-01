@@ -62,7 +62,7 @@ test('a title that cannot open is a message in the sheet, without a second page 
       </AuthProvider>
     </QueryClientProvider>,
   )
-  expect(await screen.findByRole('heading', { name: 'Title not found' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: 'Title Not Found' })).toBeInTheDocument()
   expect(screen.getByRole('alert')).toHaveTextContent('It is not on this server, or your account cannot open its library.')
   expect(screen.getAllByRole('button', { name: 'Close' })).toHaveLength(1)
   expect(document.querySelectorAll('nav, header.tb, [role="search"], [role="banner"]')).toHaveLength(0)

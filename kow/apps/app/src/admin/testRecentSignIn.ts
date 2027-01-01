@@ -38,19 +38,19 @@ export function withRecentSignInCheck(inner: Fetch, guarded: (method: string, pa
 }
 
 /** The open "Confirm it's you" dialog. */
-export const confirmDialog = () => screen.findByRole('dialog', { name: "Confirm it's you" })
+export const confirmDialog = () => screen.findByRole('dialog', { name: "Confirm It's You" })
 
 /** Confirms with the right password and waits until the dialog is gone. */
 export async function confirmItsMe() {
   const dialog = await confirmDialog()
   fireEvent.change(within(dialog).getByLabelText('Password'), { target: { value: RIGHT_PASSWORD } })
   fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm' }))
-  await waitFor(() => expect(screen.queryByRole('dialog', { name: "Confirm it's you" })).toBeNull())
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: "Confirm It's You" })).toBeNull())
 }
 
 /** Closes the dialog with Cancel and waits until it is gone. */
 export async function cancelConfirm() {
   const dialog = await confirmDialog()
   fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
-  await waitFor(() => expect(screen.queryByRole('dialog', { name: "Confirm it's you" })).toBeNull())
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: "Confirm It's You" })).toBeNull())
 }

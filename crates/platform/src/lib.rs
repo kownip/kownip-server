@@ -32,6 +32,7 @@ pub mod server_values;
 #[cfg(any(test, feature = "testing"))]
 pub mod testlog;
 pub mod timestamp;
+pub mod title_case;
 
 /// The `User-Agent` moss sends to indexers, download clients and outside
 /// sign-in providers. Some indexers (NZBgeek) refuse a request without one.

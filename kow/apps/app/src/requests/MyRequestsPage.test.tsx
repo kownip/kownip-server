@@ -83,7 +83,7 @@ const titles = (region: HTMLElement) => within(region).getAllByRole('heading', {
 test('the open requests come before the finished ones, and a row opens the title\'s page when a library has it', async () => {
   moss({ items: [request('a', { state: 'available', title_id: 't1' }), request('b'), request('c', { state: 'declined', reason: 'no room' })] })
   mount()
-  expect(titles(await list('In progress'))).toEqual(['Film b (2020)'])
+  expect(titles(await list('In Progress'))).toEqual(['Film b (2020)'])
   const finished = await list('Finished')
   expect(titles(finished)).toEqual(['Film a (2020)', 'Film c (2020)'])
   expect(within(finished).getByText('no room')).toBeInTheDocument()
@@ -102,18 +102,18 @@ test('Cancel asks first; then it cancels every season of the row, and the row mo
   const season = (n: number, state = 'pending') => request(`s${n}`, { metadata_id: 'show', title: 'Ashfall', kind: 'episode', season: n, state })
   const server = moss({ items: [season(1), season(2)] })
   mount()
-  const cancel = await screen.findByRole('button', { name: 'Cancel request for Ashfall, Seasons 1 and 2' })
+  const cancel = await screen.findByRole('button', { name: 'Cancel Request for Ashfall, Seasons 1 and 2' })
   fireEvent.click(cancel)
-  fireEvent.click(await screen.findByRole('button', { name: 'Keep request' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Keep Request' }))
   expect(server.calls.some((c) => c.startsWith('DELETE'))).toBe(false)
   cancel.focus()
   fireEvent.click(cancel)
   server.items = [season(1, 'cancelled'), season(2, 'cancelled')]
-  fireEvent.click(await screen.findByRole('button', { name: 'Cancel request' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Cancel Request' }))
   expect(titles(await list('Finished'))).toEqual(['Ashfall (2020)'])
   expect(server.calls.filter((c) => c.startsWith('DELETE'))).toEqual(['DELETE /api/v1/requests/s1', 'DELETE /api/v1/requests/s2'])
   await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
-  expect(screen.queryByRole('region', { name: 'In progress' })).toBeNull()
+  expect(screen.queryByRole('region', { name: 'In Progress' })).toBeNull()
   expect(await screen.findByText('Request cancelled.')).toBeInTheDocument()
   // The button that opened the dialog is gone.
   expect(screen.getByRole('heading', { name: 'My Requests' })).toHaveFocus()
@@ -122,9 +122,9 @@ test('Cancel asks first; then it cancels every season of the row, and the row mo
 test('a cancel that moss refuses says so, and the list is read again', async () => {
   const server = moss({ items: [request('b')], answers: { 'DELETE /api/v1/requests/b': () => [409, { error: { code: 'request_state', message: 'The request is closed.' } }] } })
   mount()
-  fireEvent.click(await screen.findByRole('button', { name: 'Cancel request for Film b' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Cancel Request for Film b' }))
   const before = server.calls.filter((c) => c === 'GET /api/v1/requests').length
-  fireEvent.click(await screen.findByRole('button', { name: 'Cancel request' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Cancel Request' }))
   expect(await screen.findByText(/Couldn't cancel the request/)).toBeInTheDocument()
   expect(server.calls.filter((c) => c === 'GET /api/v1/requests').length).toBeGreaterThan(before)
 })
@@ -156,7 +156,7 @@ test('what other people asked for is not on the page', async () => {
   moss({ answers: { 'GET /api/v1/requests': () => [200, { items: [], total: 0, others: [{ metadata_id: 'meta-x', library_id: 'films', season: null, episodes: [], state: 'pending' }] }] } })
   mount()
   expect(await screen.findByText('The movies and series that you request show here.')).toBeInTheDocument()
-  expect(screen.queryByRole('region', { name: 'In progress' })).toBeNull()
+  expect(screen.queryByRole('region', { name: 'In Progress' })).toBeNull()
 })
 
 test('with no request the page says so and leads to Search', async () => {
@@ -173,7 +173,7 @@ test('an error has Retry, which loads the list', async () => {
   expect(await screen.findByText("Couldn't load your requests")).toBeInTheDocument()
   fail = false
   fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
-  expect(titles(await list('In progress'))).toEqual(['Film b (2020)'])
+  expect(titles(await list('In Progress'))).toEqual(['Film b (2020)'])
 })
 
 test('without acquisition the page opens Home, and neither the account menu nor More has it', async () => {
@@ -182,7 +182,7 @@ test('without acquisition the page opens Home, and neither the account menu nor 
   await waitFor(() => expect(where()).toBe('/'))
   cleanup()
   mount('/library')
-  fireEvent.click(await screen.findByRole('button', { name: 'Account menu' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Account Menu' }))
   expect(await screen.findByRole('menuitem', { name: /Preferences/ })).toBeInTheDocument()
   expect(menuGroups()).toEqual([['Search', 'Browse'], ['Preferences'], ['Sign Out']])
   expect(rail()).toEqual(['Back to Home', '-', 'Search', 'Discover', 'Library', '-', 'Preferences'])
@@ -197,14 +197,14 @@ test('without acquisition the page opens Home, and neither the account menu nor 
 test.each([['a member', false, '/library'], ['an administrator', true, '/library'], ['an administrator in the admin portal', true, '/admin/logs']])('the account menu of %s opens the page', async (_who, admin, at) => {
   const server = moss({ admin, items: [request('b')] })
   mount(at)
-  fireEvent.click(await screen.findByRole('button', { name: 'Account menu' }, { timeout: 10_000 }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Account Menu' }, { timeout: 10_000 }))
   await screen.findByRole('menuitem', { name: 'My Requests' })
   expect(menuGroups()).toEqual([['Search', 'Browse', 'My Requests'], ['Preferences'], ...(admin ? [['Server Settings']] : []), ['Sign Out']])
   // The portal's own badge asks for everybody's: only what the page asks counts.
   server.calls.length = 0
   fireEvent.click(screen.getByRole('menuitem', { name: 'My Requests' }))
   await waitFor(() => expect(where()).toBe('/requests'))
-  expect(titles(await list('In progress'))).toEqual(['Film b (2020)'])
+  expect(titles(await list('In Progress'))).toEqual(['Film b (2020)'])
   // Never everybody's, for an administrator too.
   expect(server.calls.filter((c) => c.startsWith('GET /api/v1/requests'))).toEqual(['GET /api/v1/requests'])
 }, 15_000)
@@ -249,7 +249,7 @@ test('on a phone More has the row, and Back on the page goes back to More', asyn
   mount('/more')
   fireEvent.click(await screen.findByRole('button', { name: 'My Requests' }))
   await waitFor(() => expect(where()).toBe('/requests'))
-  expect(titles(await list('In progress'))).toEqual(['Film b (2020)'])
+  expect(titles(await list('In Progress'))).toEqual(['Film b (2020)'])
   fireEvent.click(screen.getByRole('button', { name: 'Back' }))
   await waitFor(() => expect(where()).toBe('/more'))
 })

@@ -6,7 +6,7 @@ const MISS = 'qzxvykw'
 
 export default async function searchPage({ page, app, expect, step, evidence, saveJson }) {
   // exact: a region name matches by substring, and "Not in your library" contains it.
-  const owned = page.getByRole('region', { name: 'In your library', exact: true })
+  const owned = page.getByRole('region', { name: 'In Your Library', exact: true })
   const online = page.getByRole('region', { name: 'Not in your library' })
   const form = page.getByRole('search')
 
@@ -39,7 +39,7 @@ export default async function searchPage({ page, app, expect, step, evidence, sa
 
   step('page-kind: Advanced, Type "Movies" filters the series out and writes kind=movie to the address')
   await form.getByRole('button', { name: 'Advanced' }).click()
-  const filters = page.getByRole('region', { name: 'Advanced search' })
+  const filters = page.getByRole('region', { name: 'Advanced Search' })
   await filters.getByRole('checkbox', { name: 'Movies' }).check()
   await expect(page).toHaveURL(/kind=movie/)
   await expect(owned.getByText('No library has a match.')).toBeVisible()
@@ -59,7 +59,7 @@ export default async function searchPage({ page, app, expect, step, evidence, sa
   await expect(series).toBeVisible()
 
   step('page-view: "Cards" shows the results as a poster grid; "List" brings the list back')
-  const views = page.getByRole('radiogroup', { name: 'Show results as' })
+  const views = page.getByRole('radiogroup', { name: 'Show Results As' })
   await views.getByRole('radio', { name: 'Cards' }).check({ force: true })
   // In cards, a film or a series is a button that opens its details dialog (other kinds are links).
   await expect(owned.getByRole('button', { name: new RegExp(SERIES) }).first()).toBeVisible()
@@ -89,6 +89,6 @@ export default async function searchPage({ page, app, expect, step, evidence, sa
   await expect(page).toHaveURL(/library=/)
   await expect(owned.getByText('No library has a match.')).toBeVisible()
   await expect(online).toBeHidden()
-  await filters.getByRole('combobox', { name: 'Library' }).selectOption({ label: 'All libraries' })
+  await filters.getByRole('combobox', { name: 'Library' }).selectOption({ label: 'All Libraries' })
   await expect(page).not.toHaveURL(/library=/)
 }

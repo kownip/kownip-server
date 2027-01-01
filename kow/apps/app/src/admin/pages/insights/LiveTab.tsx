@@ -47,7 +47,7 @@ function columns(now: Date): DataTableColumn<StreamSession, LiveSortId>[] {
       cellTitle: (s) => momentText(s.started_at), render: (s) => <Lines main={when(s.started_at, now)} mainTitle={momentText(s.started_at)} numeric />,
     },
     {
-      id: 'last', header: 'Last request', defaultWidth: 130, minWidth: 100, sortValue: (s) => new Date(s.last_seen_at).getTime(),
+      id: 'last', header: 'Last Request', defaultWidth: 130, minWidth: 100, sortValue: (s) => new Date(s.last_seen_at).getTime(),
       cellTitle: (s) => momentText(s.last_seen_at), render: (s) => <Lines main={agoText(s.last_seen_at, now)} mainTitle={momentText(s.last_seen_at)} numeric />,
     },
   ]
@@ -69,7 +69,7 @@ export function LiveTab() {
   const [snapshot, setSnapshot] = useState<StreamSession>()
   const cols = useMemo(() => columns(now), [now])
 
-  if (streams.isPending) return <TabSkeleton label="Loading the open sessions" />
+  if (streams.isPending) return <TabSkeleton label="Loading the Open Sessions" />
   if (streams.isError) return <ErrorPanel error={streams.error} title="Could not load the open sessions" onRetry={() => void streams.refetch()} />
 
   const { items, active, transcodes } = streams.data
@@ -99,20 +99,20 @@ export function LiveTab() {
   return (
     <div className="ins-tab" data-stale={streams.isPlaceholderData || undefined}>
       <Kpis about={`The open playback sessions, read every 5 seconds. Streams counts every open session, idle ones included. Send speed adds up the rates of the listed sessions over the last 10 seconds${total.capped ? `; kownip lists at most ${items.length} of the ${count(active)} open sessions, so it is a lower figure` : ''}.`}>
-        <Tile label="Send speed" value={total.bitrate > 0 ? formatBitrate(total.bitrate) : '0 kb/s'} note="Media sent to players now" />
-        <Tile label="Streams" value={count(total.streams)} note="Open sessions" />
-        <Tile label="Not transcoding" value={count(total.direct)} note="The video is sent as it is" />
+        <Tile label="Send Speed" value={total.bitrate > 0 ? formatBitrate(total.bitrate) : '0 kb/s'} note="Media sent to players now" />
+        <Tile label="Streams" value={count(total.streams)} note="Open Sessions" />
+        <Tile label="Not Transcoding" value={count(total.direct)} note="The video is sent as it is" />
         <Tile label="Transcoding" value={count(total.transcodes)} note="The video is converted" />
         <Tile label="Idle" value={count(total.idle)} note="No request for 30 seconds" />
       </Kpis>
       <Card
-        title="Open sessions"
+        title="Open Sessions"
         about={items.length === 0 ? 'Who is playing what right now.' : `${plural(items.length, 'session', 'sessions')} open now. Click one for its details.`}
         actions={items.length > 0 && (
           <div className="ins-live-tools">
             <TextInput
               type="search"
-              aria-label="Search sessions by user, title or client"
+              aria-label="Search Sessions By User, Title or Client"
               placeholder="Search by user, title or client"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
@@ -132,7 +132,7 @@ export function LiveTab() {
         ) : shown.length === 0 ? (
           <CardEmpty>{`No open session has a user, title or client that contains "${search.trim()}".`}</CardEmpty>
         ) : group === 'none' ? (
-          table(shown, 'Open sessions')
+          table(shown, 'Open Sessions')
         ) : (
           <div className="ins-groups">
             {groups.map((g) => (
@@ -151,7 +151,7 @@ export function LiveTab() {
       {detail && (
         <Drawer
           variant={phone ? 'bottom' : 'side'}
-          title={`${detail.user.name} is watching`}
+          title={`${detail.user.name} Is Watching`}
           description={sessionTitle(detail.item)}
           onClose={() => setOpenId(undefined)}
         >
@@ -166,7 +166,7 @@ export function LiveTab() {
 function History({ query }: { query: ReturnType<typeof useMetricsHistory> }) {
   if (query.isPending) return null
   if (query.isError) {
-    return <Card title="Last 24 hours" about="The server's send speed and open streams."><CardEmpty>Could not load the last 24 hours of metrics.</CardEmpty></Card>
+    return <Card title="Last 24 Hours" about="The server's send speed and open streams."><CardEmpty>Could not load the last 24 hours of metrics.</CardEmpty></Card>
   }
   const data: MetricsHistory = query.data
   // A bucket with no sample has no time of its own: it is placed from the first bucket that has one.
@@ -176,11 +176,11 @@ function History({ query }: { query: ReturnType<typeof useMetricsHistory> }) {
   const speed = (v: number) => `${formatBytes(v)}/s`
   return (
     <Pair>
-      <Card title="Send speed, last 24 hours" about={`Media bytes sent on /video/ per second, averaged over ${data.step_s / 60} minutes. It is not the network card's traffic. The history starts when the server starts.`}>
+      <Card title="Send Speed, Last 24 Hours" about={`Media bytes sent on /video/ per second, averaged over ${data.step_s / 60} minutes. It is not the network card's traffic. The history starts when the server starts.`}>
         <LineChart
-          label="Media send speed over the last 24 hours"
+          label="Media Send Speed Over the Last 24 Hours"
           category="Time"
-          series={[{ id: 'speed', name: 'Send speed', color: 'accent' }]}
+          series={[{ id: 'speed', name: 'Send Speed', color: 'accent' }]}
           points={points.map((p, i) => ({ key: String(i), label: clock(p.time), long: shortMoment(p.time), values: [p.sample?.net.out_bytes_per_s ?? 0] }))}
           format={speed}
           tick={(v) => (v === 0 ? '0' : speed(v)).replace('.0 ', ' ')}
@@ -188,11 +188,11 @@ function History({ query }: { query: ReturnType<typeof useMetricsHistory> }) {
           empty="The server sent no media in the last 24 hours."
         />
       </Card>
-      <Card title="Open streams, last 24 hours" about="Open playback sessions at each sample, and how many of them transcoded. Idle sessions are counted.">
+      <Card title="Open Streams, Last 24 Hours" about="Open playback sessions at each sample, and how many of them transcoded. Idle sessions are counted.">
         <ColumnChart
-          label="Open streams and transcodes over the last 24 hours"
+          label="Open Streams and Transcodes Over the Last 24 Hours"
           category="Time"
-          series={[{ id: 'direct', name: 'Not transcoded', color: CHART_COLOR.direct }, { id: 'transcodes', name: 'Transcodes', color: CHART_COLOR.transcode }]}
+          series={[{ id: 'direct', name: 'Not Transcoded', color: CHART_COLOR.direct }, { id: 'transcodes', name: 'Transcodes', color: CHART_COLOR.transcode }]}
           columns={points.map((p, i) => {
             const streams = p.sample?.streams ?? 0
             const transcodes = Math.min(streams, p.sample?.transcodes ?? 0)
@@ -226,7 +226,7 @@ function SessionDetail({ s, ended, now }: { s: StreamSession; ended: boolean; no
           <Row name="Client">{s.client?.name ?? 'The playback request named no client'}</Row>
           <Row name="State">{s.idle ? 'Idle: no media request for 30 seconds' : 'Playing: media is being requested'}</Row>
           {s.duration_ms !== undefined && <Row name="Length">{minutes(s.duration_ms)}</Row>}
-          {s.position_ms !== undefined && <Row name="Saved position">{minutes(s.position_ms)}</Row>}
+          {s.position_ms !== undefined && <Row name="Saved Position">{minutes(s.position_ms)}</Row>}
         </dl>
       </section>
       <section aria-label="Source">
@@ -240,18 +240,18 @@ function SessionDetail({ s, ended, now }: { s: StreamSession; ended: boolean; no
         <h3>Output</h3>
         <dl>
           <Row name="Playback">{p.mode}</Row>
-          {p.reason && <Row name={s.play_method === 'transcode' ? 'Why it transcodes' : 'Why the audio is converted'}>{p.reason}</Row>}
-          <Row name="Sent as">{outputText(s)}</Row>
+          {p.reason && <Row name={s.play_method === 'transcode' ? 'Why It Transcodes' : 'Why the Audio Is Converted'}>{p.reason}</Row>}
+          <Row name="Sent As">{outputText(s)}</Row>
           <Row name="Bitrate">{s.bitrate_bps === undefined ? 'None: the session is idle' : `${formatBitrate(s.bitrate_bps)} over the last 10 seconds`}</Row>
         </dl>
       </section>
       <section aria-label="Delivery">
         <h3>Delivery</h3>
         <dl>
-          <Row name="Protocol and packager">{deliveryText(s) ?? 'Not reported'}</Row>
+          <Row name="Protocol and Packager">{deliveryText(s) ?? 'Not reported'}</Row>
           <Row name="Started"><time dateTime={s.started_at}>{momentText(s.started_at)}</time>{` (${agoText(s.started_at, now)})`}</Row>
-          <Row name="Last request"><time dateTime={s.last_seen_at}>{momentText(s.last_seen_at)}</time>{` (${agoText(s.last_seen_at, now)})`}</Row>
-          <Row name="Session id"><span className="ins-mono">{s.id}</span></Row>
+          <Row name="Last Request"><time dateTime={s.last_seen_at}>{momentText(s.last_seen_at)}</time>{` (${agoText(s.last_seen_at, now)})`}</Row>
+          <Row name="Session ID"><span className="ins-mono">{s.id}</span></Row>
         </dl>
       </section>
     </div>

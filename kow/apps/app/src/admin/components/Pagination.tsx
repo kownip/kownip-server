@@ -18,13 +18,13 @@ export function Pagination({ label, page, pages, busy = false, onPage }: {
   return (
     <nav className="pager" aria-label={label} aria-busy={busy}>
       {!single && (
-        <button type="button" className="btn pager-prev" aria-label={phone ? 'Previous page' : undefined} disabled={page <= 1} onClick={() => onPage(page - 1)}>
+        <button type="button" className="btn pager-prev" aria-label={phone ? 'Previous Page' : undefined} disabled={page <= 1} onClick={() => onPage(page - 1)}>
           <ChevronIcon />{phone ? 'Prev' : 'Previous'}
         </button>
       )}
       <span className="pager-where" aria-live="polite"><PageJump page={page} pages={pages} onPage={onPage} short={phone} /></span>
       {!single && (
-        <button type="button" className="btn pager-next" aria-label={phone ? 'Next page' : undefined} disabled={page >= pages} onClick={() => onPage(page + 1)}>
+        <button type="button" className="btn pager-next" aria-label={phone ? 'Next Page' : undefined} disabled={page >= pages} onClick={() => onPage(page + 1)}>
           <span>Next</span><ChevronIcon />
         </button>
       )}
@@ -36,9 +36,9 @@ export function Pagination({ label, page, pages, busy = false, onPage }: {
 export function LeadPager({ page, pages, onPage }: { page: number; pages: number; onPage: (page: number) => void }) {
   return (
     <span className="lead-pager">
-      <button type="button" className="icon-btn lead-prev" aria-label="Previous page" disabled={page <= 1} onClick={() => onPage(page - 1)}><ChevronIcon /></button>
+      <button type="button" className="icon-btn lead-prev" aria-label="Previous Page" disabled={page <= 1} onClick={() => onPage(page - 1)}><ChevronIcon /></button>
       <span className="lead-where" aria-live="polite"><PageJump page={page} pages={pages} onPage={onPage} short /></span>
-      <button type="button" className="icon-btn lead-next" aria-label="Next page" disabled={page >= pages} onClick={() => onPage(page + 1)}><ChevronIcon /></button>
+      <button type="button" className="icon-btn lead-next" aria-label="Next Page" disabled={page >= pages} onClick={() => onPage(page + 1)}><ChevronIcon /></button>
     </span>
   )
 }

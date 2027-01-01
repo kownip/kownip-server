@@ -7,8 +7,8 @@ export function DisabledTitles({ libraryId, now }: { libraryId: string; now: Dat
   const enable = useEnableTitle(libraryId)
   if (titles.length === 0) return null
   return (
-    <section className="lib-section" aria-label="Disabled titles">
-      <h3>Disabled titles</h3>
+    <section className="lib-section" aria-label="Disabled Titles">
+      <h3>Disabled Titles</h3>
       <p className="lib-disabled-note">Their files are kept, and scans skip them. An enabled title comes back with the next scan, without its history.</p>
       <ul className="lib-group" data-material="well">
         {titles.map((title) => (

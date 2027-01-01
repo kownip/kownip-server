@@ -74,8 +74,8 @@ export function EpisodeStatusDialog({ a, title, meta, controls, extra = {}, phon
           <>
             <Cell label="Requested">{requestedLine(a)}</Cell>
             <Cell label="Scope">{scopeLine(a.item, a.series)}</Cell>
-            <Cell label="Last search">{req?.searched_at ? ago(req.searched_at) : 'Not yet'}</Cell>
-            <Cell label="Next search">{req?.next_search_at ? capitalise(until(req.next_search_at)) : '—'}</Cell>
+            <Cell label="Last Search">{req?.searched_at ? ago(req.searched_at) : 'Not yet'}</Cell>
+            <Cell label="Next Search">{req?.next_search_at ? capitalise(until(req.next_search_at)) : '—'}</Cell>
           </>
         )}
       </dl>
@@ -245,7 +245,7 @@ export function SheetAcquisition({ a, title, admin, actions, onChoose, searches 
   )
   if (a.upgrading && !others) return <>{summary}{dialogs}</>
   const link = grab ? { label: 'Downloads', name: 'Open in Downloads', go: () => void navigate(grabDownloadsPath(grab.id)) }
-    : job ? { label: 'Job', name: 'View job', go: () => void navigate(jobPath(job)) } : undefined
+    : job ? { label: 'Job', name: 'View Job', go: () => void navigate(jobPath(job)) } : undefined
   // Five round buttons fit a phone: three of the download's and the title's two leave no room for the link.
   const tucked = !!others && row.length >= 3
   return (
@@ -256,10 +256,10 @@ export function SheetAcquisition({ a, title, admin, actions, onChoose, searches 
           : <StatusPill a={a} onOpen={onStatus} wide />}
       </div>
       {(row.length > 0 || link || more.length > 0 || others) && (
-        <ActionRow label={others ? 'Title actions' : 'Download actions'}>
+        <ActionRow label={others ? 'Title Actions' : 'Download Actions'}>
           {row.map((c) => <LabelledAction key={c.key} label={c.short} name={c.label} icon={c.icon} onClick={c.run} />)}
           {link && !tucked && <LabelledAction label={link.label} name={link.name} icon={<ExternalIcon />} onClick={link.go} />}
-          {more.length > 0 && <LabelledMenu label="More" menuLabel="More for this episode" items={more} icon={<DotsIcon />} />}
+          {more.length > 0 && <LabelledMenu label="More" menuLabel="More for This Episode" items={more} icon={<DotsIcon />} />}
           {others?.(link && tucked ? [{ label: link.name, icon: <ExternalIcon />, onSelect: link.go }] : [])}
         </ActionRow>
       )}

@@ -18,7 +18,7 @@ import { momentText } from '../../dates'
 
 const RESULT_LABEL: Record<string, string> = {
   imported: 'Imported',
-  import_failed: 'Import failed',
+  import_failed: 'Import Failed',
   failed: 'Failed',
   lost: 'Lost',
   removed: 'Removed',
@@ -174,7 +174,7 @@ export function HistoryPanel() {
       {details && <GrabDetails grab={details} result={{ label: RESULT_LABEL[details.state] ?? details.state, tone: RESULT_TONE[details.state] ?? 'neutral' }} onClose={() => setDetails(null)} />}
       {!paged && historyQ.hasNextPage && (
         <button type="button" className="btn acq-more" disabled={historyQ.isFetchingNextPage} onClick={() => void historyQ.fetchNextPage()}>
-          {historyQ.isFetchingNextPage ? 'Loading…' : 'Show older downloads'}
+          {historyQ.isFetchingNextPage ? 'Loading…' : 'Show Older Downloads'}
         </button>
       )}
     </>
@@ -282,7 +282,7 @@ export function BlocklistPanel() {
   return (
     <>
       <Toolbar
-        label="Blocklist actions"
+        label="Blocklist Actions"
         lead={blocked.length > 0 && <Summary><Part n={blocked.length}>{blocked.length === 1 ? ' release blocked' : ' releases blocked'}</Part></Summary>}
       >
         <SelectTools select={select} count={entryWord} all="entries" buttonRef={selectButton} tipEnd>

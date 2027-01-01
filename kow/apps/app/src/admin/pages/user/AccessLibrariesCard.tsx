@@ -30,7 +30,7 @@ export function AccessLibrariesCard({ user }: { user: User }) {
       {user.is_admin ? (
         <FormNotice tone="positive">Admins see all libraries. Turn off Admin to choose specific libraries.</FormNotice>
       ) : librariesQ.isPending ? (
-        <div className="mform-toggles user-lib-skeleton" aria-label="Loading libraries">
+        <div className="mform-toggles user-lib-skeleton" aria-label="Loading Libraries">
           <div className="user-lib-skeleton-row"><SkeletonBar width={160} /></div>
           <div className="user-lib-skeleton-row"><SkeletonBar width={120} /></div>
           <div className="user-lib-skeleton-row"><SkeletonBar width={140} /></div>
@@ -44,7 +44,7 @@ export function AccessLibrariesCard({ user }: { user: User }) {
           <div className="user-lib-bar">
             <span className="user-lib-count">{ids.length} of {libraries.length} allowed</span>
             <div className="user-lib-actions">
-              <button type="button" className="btn" disabled={ids.length === libraries.length} onClick={() => choose(libraries.map((l) => l.id))}>Allow all</button>
+              <button type="button" className="btn" disabled={ids.length === libraries.length} onClick={() => choose(libraries.map((l) => l.id))}>Allow All</button>
               <button type="button" className="btn" disabled={ids.length === 0} onClick={() => choose([])}>Clear</button>
             </div>
           </div>

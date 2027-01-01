@@ -63,19 +63,19 @@ function LibraryCard({ row, counts, jobs, now, open, selecting, selectedIds, onT
   const many = selectedIds.size > 1 && selectedIds.has(lib.id)
   const items: MenuEntry[] = many ? [
     { group: `${selectedIds.size} libraries selected` },
-    { label: 'Scan selected', onSelect: onScanSelected },
-    { label: 'Refresh metadata of selected', onSelect: onRefreshSelected },
+    { label: 'Scan Selected', onSelect: onScanSelected },
+    { label: 'Refresh Metadata of Selected', onSelect: onRefreshSelected },
     'separator',
-    { label: 'Remove selected', onSelect: onRemoveSelected },
+    { label: 'Remove Selected', onSelect: onRemoveSelected },
   ] : [
-    { label: 'Open library', onSelect: () => actions.onOpen(lib.id) },
-    { label: 'Scan library', onSelect: () => actions.onScan(lib.id) },
-    { label: 'Refresh metadata', onSelect: () => actions.onRefreshMetadata(lib.id) },
-    { label: 'Rename files', onSelect: () => actions.onRename(lib.id) },
-    ...(running ? [{ label: 'Cancel job', onSelect: () => actions.onCancel(running.id) }] : []),
+    { label: 'Open Library', onSelect: () => actions.onOpen(lib.id) },
+    { label: 'Scan Library', onSelect: () => actions.onScan(lib.id) },
+    { label: 'Refresh Metadata', onSelect: () => actions.onRefreshMetadata(lib.id) },
+    { label: 'Rename Files', onSelect: () => actions.onRename(lib.id) },
+    ...(running ? [{ label: 'Cancel Job', onSelect: () => actions.onCancel(running.id) }] : []),
     'separator',
-    { label: 'Edit library', onSelect: () => actions.onEdit(lib.id) },
-    { label: 'Remove library', onSelect: () => actions.onRemove(lib.id) },
+    { label: 'Edit Library', onSelect: () => actions.onEdit(lib.id) },
+    { label: 'Remove Library', onSelect: () => actions.onRemove(lib.id) },
   ]
 
   const movies = lib.kind === 'movies'

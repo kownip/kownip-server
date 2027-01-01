@@ -55,8 +55,8 @@ export function PhoneCalendar({ anchor, first, today, days, loading, onPick, act
     <>
       <header className="cal-ph-head">
         <h1 aria-live="polite">{monthName(anchor)}</h1>
-        <button type="button" className="icon-btn" aria-label="Previous month" onClick={() => step(-1)}><ChevronIcon className="cal-back" /></button>
-        <button type="button" className="icon-btn" aria-label="Next month" onClick={() => step(1)}><ChevronIcon /></button>
+        <button type="button" className="icon-btn" aria-label="Previous Month" onClick={() => step(-1)}><ChevronIcon className="cal-back" /></button>
+        <button type="button" className="icon-btn" aria-label="Next Month" onClick={() => step(1)}><ChevronIcon /></button>
         {actions}
       </header>
       <div className="cal-mini" role="table" aria-label={monthName(anchor)} {...swipe}>

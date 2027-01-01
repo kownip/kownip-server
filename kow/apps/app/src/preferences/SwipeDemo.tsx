@@ -166,7 +166,7 @@ export function SwipeDemo({ dir }: { dir: 'left' | 'right' }) {
         <dl className="pf-swipe-says">
           {REACHES.map((r) => (
             <div key={r} data-now={reach === r || undefined}>
-              <dt>{r === 'short' ? 'Short swipe' : 'Long swipe'}</dt>
+              <dt>{r === 'short' ? 'Short Swipe' : 'Long Swipe'}</dt>
               <dd>{said(r)}</dd>
             </div>
           ))}

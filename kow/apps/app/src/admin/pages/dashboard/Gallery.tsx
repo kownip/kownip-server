@@ -53,14 +53,14 @@ export function Gallery(props: GalleryProps) {
   const inView = size ?? sizes[start]
   return (
     <Drawer
-      title={def ? def.name : 'Add widget'}
+      title={def ? def.name : 'Add Widget'}
       variant={phone ? 'bottom' : 'modal'}
       className="dash-gallery"
       description={def ? def.text : undefined}
-      back={chosen ? { label: 'All widgets', onBack: () => setChosen(null) } : undefined}
+      back={chosen ? { label: 'All Widgets', onBack: () => setChosen(null) } : undefined}
       bodyRef={body}
       footer={chosen && inView ? (
-        <button type="button" className="btn primary dash-gallery-add" onClick={() => props.onAdd(chosen, inView)}><AddIcon />Add widget</button>
+        <button type="button" className="btn primary dash-gallery-add" onClick={() => props.onAdd(chosen, inView)}><AddIcon />Add Widget</button>
       ) : undefined}
       // Escape and the backdrop go back one step, as the arrow does.
       onClose={chosen ? () => setChosen(null) : props.onClose}
@@ -87,7 +87,7 @@ function Choices({ acquisition, present, canAdd, find, onFind, onChoose }: Galle
   const ids = WIDGET_IDS.filter((id) => (acquisition || !widgetDef(id).acquisition) && matches(id, find))
   return (
     <>
-      <TextInput type="search" className="dash-gallery-find" aria-label="Search widgets" placeholder="Search widgets" value={find} onChange={(e) => onFind(e.target.value)} />
+      <TextInput type="search" className="dash-gallery-find" aria-label="Search Widgets" placeholder="Search Widgets" value={find} onChange={(e) => onFind(e.target.value)} />
       <p className="dash-sr" role="status">{find.trim() ? `${ids.length} ${ids.length === 1 ? 'widget' : 'widgets'}` : ''}</p>
       {ids.length === 0 && <p className="chart-empty">No widget matches “{find.trim()}”.</p>}
       {GROUPS.map((group) => {

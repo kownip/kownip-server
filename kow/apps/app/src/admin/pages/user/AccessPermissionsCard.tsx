@@ -32,7 +32,7 @@ export function AccessPermissionsCard({ user }: { user: User }) {
         <ToggleRow label="Admin" hint="Admins see all libraries and manage users." checked={view.admin} onChange={(on) => edit({ is_admin: on })} />
         {acquisition && (
           <ToggleRow
-            label="Choose request options"
+            label="Choose Request Options"
             hint="Lets this user pick the profile, client, tags, folder and other advanced fields when they request a title."
             checked={view.advanced}
             disabled={view.admin}
@@ -45,7 +45,7 @@ export function AccessPermissionsCard({ user }: { user: User }) {
           layer="page"
           tone="danger"
           title="Remove your own admin access?"
-          confirmLabel="Remove admin"
+          confirmLabel="Remove Admin"
           pendingLabel="Removing…"
           pending={pending}
           onConfirm={() => save(patch, () => { setDraft({}); setAsking(false) }, () => setAsking(false))}

@@ -11,11 +11,11 @@ import { LeaveRoom } from './Exit'
 
 export type SettingsSection = 'room' | 'playback' | 'device'
 
-const CONTROL = [{ value: 'everyone', label: 'Everyone' }, { value: 'host', label: 'Host only' }] as const
+const CONTROL = [{ value: 'everyone', label: 'Everyone' }, { value: 'host', label: 'Host Only' }] as const
 
 const CONTROL_NOTE = { everyone: 'Everyone can play, pause and seek.', host: 'Only the host and the acting host can play, pause and seek.' }
 
-const QUEUE_ADDS = [{ value: 'host', label: 'Only the host' }, { value: 'ask', label: 'Ask the host' }, { value: 'anyone', label: 'Anyone adds' }] as const
+const QUEUE_ADDS = [{ value: 'host', label: 'Only the Host' }, { value: 'ask', label: 'Ask the Host' }, { value: 'anyone', label: 'Anyone Adds' }] as const
 
 const QUEUE_NOTE = {
   host: 'Only the host adds titles to the queue.',
@@ -23,7 +23,7 @@ const QUEUE_NOTE = {
   anyone: 'Every member adds titles to the end of the queue.',
 }
 
-const STALL = [{ value: 'pause_once', label: 'Pause once' }, { value: 'never', label: 'Never pause' }, { value: 'always', label: 'Always pause' }] as const
+const STALL = [{ value: 'pause_once', label: 'Pause Once' }, { value: 'never', label: 'Never pause' }, { value: 'always', label: 'Always Pause' }] as const
 
 const STALL_NOTE = {
   pause_once: 'The room waits for a member who stalls. After 3 stalls, that member catches up alone.',
@@ -53,7 +53,7 @@ function useStepped(value: number, commit: (v: number) => void): [number, (v: nu
   }]
 }
 
-const PLACES = [{ value: 'player', label: 'Player' }, { value: 'menu', label: 'Watch Party menu' }] as const
+const PLACES = [{ value: 'player', label: 'Player' }, { value: 'menu', label: 'Watch Party Menu' }] as const
 
 /** This device's own sync setting: any member changes it, and it stays on this device. */
 function DeviceSection() {

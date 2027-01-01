@@ -74,7 +74,7 @@ export default async function railTips({ open, app, expect, step, evidence }) {
   await expect(tip(p)).toHaveCount(0)
   // On the icon: the button is narrower after it, and the pointer must still be on it.
   await p.locator('.side-rail-toggle').click({ position: { x: 20, y: 20 } })
-  await expect(tip(p)).toHaveText('Expand sidebar')
+  await expect(tip(p)).toHaveText('Expand Sidebar')
   await expect.poll(async () => (await tip(p).boundingBox()).x).toBeLessThan(120)
-  await whole(p, p.locator('.side-rail-toggle'), 'Expand sidebar')
+  await whole(p, p.locator('.side-rail-toggle'), 'Expand Sidebar')
 }

@@ -18,10 +18,10 @@ it('shows no room and no Join to a person the host removed, also when the page s
       <MemoryRouter initialEntries={['/watch-party/ABC']}><Routes><Route path="/watch-party/:code" element={<JoinPage />} /></Routes></MemoryRouter>
     </QueryClientProvider>,
   )
-  expect(await screen.findByRole('button', { name: 'Join room' })).toBeInTheDocument()
+  expect(await screen.findByRole('button', { name: 'Join Room' })).toBeInTheDocument()
   preview.mockRejectedValue(new ApiError(403, 'removed', 'removed'))
   await act(() => client.refetchQueries())
   expect(await screen.findByText('The host removed you from this room. Ask the host to invite you again.')).toBeInTheDocument()
-  expect(screen.queryByRole('button', { name: 'Join room' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Join Room' })).toBeNull()
   expect(screen.queryByText('Olive Cove')).toBeNull()
 })

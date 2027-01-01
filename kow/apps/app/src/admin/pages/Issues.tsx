@@ -52,9 +52,9 @@ export function Issues() {
   const columnsInfo: { id: ColumnId; header: string; defaultHidden?: boolean }[] = [
     { id: 'status', header: 'Status' },
     { id: 'title', header: 'Error' },
-    { id: 'reporter', header: 'Sent by' },
+    { id: 'reporter', header: 'Sent By' },
     { id: 'time', header: 'Sent' },
-    { id: 'request', header: 'Request id', defaultHidden: true },
+    { id: 'request', header: 'Request ID', defaultHidden: true },
   ]
   const tablePrefs = useTablePrefs(TABLE_STORE, ['request'])
   const items = issuesQ.data?.items ?? []
@@ -85,7 +85,7 @@ export function Issues() {
         </>
       ),
     },
-    { id: 'reporter', header: 'Sent by', defaultWidth: 160, minWidth: 110, sortValue: (i) => i.reporter_name.toLowerCase(), render: (i) => i.reporter_name },
+    { id: 'reporter', header: 'Sent By', defaultWidth: 160, minWidth: 110, sortValue: (i) => i.reporter_name.toLowerCase(), render: (i) => i.reporter_name },
     {
       id: 'time',
       header: 'Sent',
@@ -96,7 +96,7 @@ export function Issues() {
       cellTitle: (i) => momentSeconds(i.created_at),
       render: (i) => when(i.created_at, now),
     },
-    { id: 'request', header: 'Request id', defaultWidth: 260, defaultHidden: true, cellClassName: 'mono dim', render: (i) => i.request_id ?? '—' },
+    { id: 'request', header: 'Request ID', defaultWidth: 260, defaultHidden: true, cellClassName: 'mono dim', render: (i) => i.request_id ?? '—' },
     {
       id: 'act',
       header: 'Actions',
@@ -109,7 +109,7 @@ export function Issues() {
       pinned: 'right',
       render: (i) => {
         const entries: MenuEntry[] = [
-          { label: 'Open issue', onSelect: () => setOpen(i.id) },
+          { label: 'Open Issue', onSelect: () => setOpen(i.id) },
           i.status === 'open'
             ? { label: 'Resolve', onSelect: () => changeStatus(i, 'resolved') }
             : { label: 'Reopen', onSelect: () => changeStatus(i, 'open') },
@@ -133,7 +133,7 @@ export function Issues() {
       .filter((c) => c.id !== 'title')
       .map((c) => ({ label: c.header, checked: !tablePrefs.isHidden(c.id), onSelect: () => tablePrefs.toggle(c.id) })),
     'separator',
-    { label: 'Show all columns', onSelect: tablePrefs.showAll },
+    { label: 'Show All Columns', onSelect: tablePrefs.showAll },
   ]
   const lead = issuesQ.isPending || issuesQ.isError
     ? ''
@@ -143,15 +143,15 @@ export function Issues() {
     <div className="list-page page-head issues-page">
       <div className="kow-page-title">
         <h1>Issues</h1>
-        {acquisition && <SettingsToggle open={false} page={REQUESTS_PATH} settings={REQUESTS_SETTINGS} title="Requests settings" />}
+        {acquisition && <SettingsToggle open={false} page={REQUESTS_PATH} settings={REQUESTS_SETTINGS} title="Requests Settings" />}
         {acquisition && <SectionGear page={REQUESTS_PATH} />}
       </div>
       {acquisition && <SectionNav page={REQUESTS_PATH} />}
 
-      <Toolbar label="Issue actions" lead={<span className="count">{lead}</span>}>
+      <Toolbar label="Issue Actions" lead={<span className="count">{lead}</span>}>
         <ToolGroup>
           <Menu
-            label="Filter issues"
+            label="Filter Issues"
             triggerClassName={`icon-btn filter-btn${filter === 'open' ? '' : ' on'}`}
             triggerLabel={filterLabel}
             triggerTip={filterLabel}
@@ -161,10 +161,10 @@ export function Issues() {
             <FilterIcon />
           </Menu>
           <Menu
-            label="Table settings"
+            label="Table Settings"
             triggerClassName="icon-btn table-settings-btn"
-            triggerLabel="Table settings"
-            triggerTip="Table settings"
+            triggerLabel="Table Settings"
+            triggerTip="Table Settings"
             triggerTipEnd
             selection="multiple"
             items={columnItems}

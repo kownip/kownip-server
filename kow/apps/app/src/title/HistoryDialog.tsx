@@ -12,14 +12,14 @@ export const EVENT_NAMES: Record<HistoryEntry['event'], string> = {
   grabbed: 'Grabbed',
   imported: 'Imported',
   upgraded: 'Upgraded',
-  download_failed: 'Download failed',
-  import_failed: 'Import failed',
-  file_deleted: 'File deleted',
-  file_renamed: 'File renamed',
-  file_moved: 'File moved',
-  health_check_failed: 'Health check failed',
-  health_check_repaired: 'Repaired from PAR2',
-  source_removed: 'Source removed',
+  download_failed: 'Download Failed',
+  import_failed: 'Import Failed',
+  file_deleted: 'File Deleted',
+  file_renamed: 'File Renamed',
+  file_moved: 'File Moved',
+  health_check_failed: 'Health Check Failed',
+  health_check_repaired: 'Repaired From PAR2',
+  source_removed: 'Source Removed',
 }
 
 /** moss marks failed only a grab or an import of a download (a row with a grab). */
@@ -70,7 +70,7 @@ export function HistoryDialog({ title, onClose }: { title: TitleRef; onClose: ()
           {(e.quality || (acquisition && canMarkFailed(e))) && (
             <div className="tdh-foot">
               {e.quality && <span className="tdh-quality">{e.quality_name ?? e.quality}</span>}
-              {acquisition && canMarkFailed(e) && <button type="button" className="btn tdh-fail" onClick={() => { setRefusal(null); setAsking(e) }}>Mark failed</button>}
+              {acquisition && canMarkFailed(e) && <button type="button" className="btn tdh-fail" onClick={() => { setRefusal(null); setAsking(e) }}>Mark Failed</button>}
             </div>
           )}
         </li>
@@ -82,12 +82,12 @@ export function HistoryDialog({ title, onClose }: { title: TitleRef; onClose: ()
     <TitleDialog wide title="History" description={title.title} onClose={onClose}
       footer={<>
         {refusal && <p className="tdf-error drawer-foot-start" role="alert">{refusal}</p>}
-        {history.hasNextPage && <button type="button" className="btn" disabled={history.isFetchingNextPage} onClick={() => void history.fetchNextPage()}>{history.isFetchingNextPage ? 'Loading…' : 'Load more'}</button>}
+        {history.hasNextPage && <button type="button" className="btn" disabled={history.isFetchingNextPage} onClick={() => void history.fetchNextPage()}>{history.isFetchingNextPage ? 'Loading…' : 'Load More'}</button>}
         <button type="button" className="btn" onClick={onClose}>Close</button>
       </>}>
       {body}
       {asking && (
-        <ConfirmDialog layer="page" title="Mark failed?" tone="danger" confirmLabel="Mark failed" pending={pending} onConfirm={() => void fail(asking)} onCancel={() => setAsking(null)}>
+        <ConfirmDialog layer="page" title="Mark Failed?" tone="danger" confirmLabel="Mark Failed" pending={pending} onConfirm={() => void fail(asking)} onCancel={() => setAsking(null)}>
           <p>kownip blocks this release and searches again.{asking.event === 'imported' ? ' The imported files stay on disk.' : ''}</p>
           {asking.source_title && <p className="tdh-source">{asking.source_title}</p>}
         </ConfirmDialog>

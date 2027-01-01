@@ -59,7 +59,7 @@ export function NowPlaying({ onOpen }: { onOpen?: () => void }) {
         <b className="wp-now-show">{parts?.show ?? title.ref?.title ?? ''}</b>
         {line && <span className="wp-now-ep">{line}</span>}
       </div>
-      {onOpen && <IconAct label="Open player" onClick={() => onOpen()}><OpenPlayerIcon /></IconAct>}
+      {onOpen && <IconAct label="Open Player" onClick={() => onOpen()}><OpenPlayerIcon /></IconAct>}
       <div className="wp-now-bar">
         <Progress shown={shown} length={length} />
         <span className="wp-now-times"><span>{stamp(shown)}</span>{length > 0 && <span>{stamp(Math.max(0, length - shown))} left</span>}</span>
@@ -74,7 +74,7 @@ export function NoTitle() {
   return (
     <div className="wp-empty" data-material="pending">
       <span className="wp-empty-icon" aria-hidden="true"><MovieIcon /></span>
-      <b>No title yet</b>
+      <b>No Title Yet</b>
       {watchParty.stoppedBy && <span className="wp-note-small" role="status">{watchParty.stoppedBy} stopped the video</span>}
       <span className="wp-hint">{hint}</span>
     </div>

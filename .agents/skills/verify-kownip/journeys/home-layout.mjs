@@ -78,7 +78,7 @@ export default async function homeLayout({ page, app, expect, step, evidence, sa
 
   step('home-nav-capsule: in a scaled bar only the button of the current page shows its glass, inside its own box')
   await page.setViewportSize({ width: 3440, height: 1440 })
-  for (const name of ['Browse libraries', 'Calendar', 'Home']) {
+  for (const name of ['Browse Libraries', 'Calendar', 'Home']) {
     await page.locator('.hm-nav').getByRole('button', { name, exact: true }).click()
     await expect(page.locator('.hm-nav [aria-current="page"]')).toHaveAttribute('aria-label', name)
     // Each button draws its own glass (::before). Poll, because the glass fades in and out.

@@ -50,11 +50,11 @@ export default async function watchOnDemand4k({ page, open, app, expect, step, e
   const card = adminPage.getByRole('dialog', { name: new RegExp(MOVIE) })
   await expect(card).toBeVisible()
   await card.getByRole('button', { name: 'Request…' }).click()
-  const form = adminPage.getByRole('dialog', { name: 'Request movie' })
+  const form = adminPage.getByRole('dialog', { name: 'Request Movie' })
   await expect(form).toBeVisible()
-  await form.getByRole('button', { name: /^Quality profile:/ }).click()
+  await form.getByRole('button', { name: /^quality profile:/ }).click()
   await adminPage.getByRole('menuitemradio', { name: PROFILE }).click()
-  await expect(form.getByRole('button', { name: `Quality profile: ${PROFILE}` })).toBeVisible()
+  await expect(form.getByRole('button', { name: `Quality Profile: ${PROFILE}` })).toBeVisible()
   // One library fits a film here, so the field is a static group, not a menu button.
   await expect(form.getByLabel(`Library: ${LIBRARY}`)).toBeVisible()
   await evidence(adminPage, 'add-request-form')
@@ -97,7 +97,7 @@ export default async function watchOnDemand4k({ page, open, app, expect, step, e
   await page.goto(app(`/search?q=${encodeURIComponent(QUERY)}`))
   // A search hit opens the details dialog; its Open link goes to the title page. Online results load first: scope
   // the click to "In your library".
-  await page.getByRole('region', { name: 'In your library', exact: true }).getByRole('button', { name: new RegExp(`^${MOVIE}(?![:\\w])`) }).first().click()
+  await page.getByRole('region', { name: 'In Your Library', exact: true }).getByRole('button', { name: new RegExp(`^${MOVIE}(?![:\\w])`) }).first().click()
   await page.getByRole('dialog').getByRole('link', { name: 'Open', exact: true }).click()
   await expect(page).toHaveURL(/#\/title\/[^/?]+/)
   await evidence(page, 'watch-title')
@@ -115,7 +115,7 @@ export default async function watchOnDemand4k({ page, open, app, expect, step, e
     const end = Date.now() + 90_000
     for (;;) {
       if (await failure.isVisible()) {
-        const details = page.getByText('Technical details')
+        const details = page.getByText('Technical Details')
         if (await details.isVisible()) await details.click()
         await evidence(page, `${label}-error`)
         throw new Error(`the player shows "Can't play this": ${(await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 600)}`)

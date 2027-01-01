@@ -13,12 +13,12 @@ export function EmptyCalendar({ today, onAddShows }: { today: Day; onAddShows: (
   return (
     <div className="cal-empty">
       <EmptyState fill={false} title="Your calendar is empty" icon={<CalendarIcon />}
-        action={<button type="button" className="btn primary" onClick={onAddShows}><AddIcon />Add shows</button>}>
+        action={<button type="button" className="btn primary" onClick={onAddShows}><AddIcon />Add Shows</button>}>
         Add the series you follow to see when their next episodes air.
       </EmptyState>
       {(isPending || !!data?.items.length) && (
         <section className="cal-soon" aria-labelledby="cal-soon" aria-busy={isPending || undefined}>
-          <h2 className="cal-day-head" id="cal-soon">Airing soon <span className="cal-day-note">in your library</span></h2>
+          <h2 className="cal-day-head" id="cal-soon">Airing Soon <span className="cal-day-note">in your library</span></h2>
           <ul className="cal-soon-grid">
             {isPending && [0, 1, 2, 3, 4, 5].map((i) => <li key={i} className="cal-soon-card"><span className="sk cal-art" /><SkeletonBar width="80%" /><SkeletonBar width="50%" /></li>)}
             {data?.items.slice(0, MOST).map((series) => (

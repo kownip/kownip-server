@@ -38,13 +38,13 @@ test('the header menu outside a room: what a room is, three open rooms to read, 
   const session = mount(null, [entry(1), entry(2, { join: 'locked' }), entry(3), entry(4)])
   expect(await screen.findByText('Room 1')).toBeTruthy()
   expect(screen.queryByText(/^Watch a title with other people/)).toBeNull() // no description: the page has it
-  expect(screen.getByText('Open now · 4')).toBeTruthy()
+  expect(screen.getByText('Open Now · 4')).toBeTruthy()
   expect(screen.getByText('Room 3')).toBeTruthy()
   expect(screen.queryByText('Room 4')).toBeNull()
   expect(screen.getByText('and 1 more')).toBeTruthy()
   // Information only: the rooms are joined, and rooms are made, on the Watch Party page.
   expect(screen.queryByRole('button', { name: /^Join/ })).toBeNull()
-  expect(screen.queryByRole('button', { name: 'Create room' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Create Room' })).toBeNull()
   expect(screen.queryByRole('textbox')).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: /^Open Watch Party/ }))
   expect(screen.getByTestId('where').textContent).toBe('/watch-party')
@@ -69,8 +69,8 @@ test('the header menu in a room: who is here, the host, what plays and who needs
   expect(screen.getByRole('img', { name: '2 in the room' })).toBeTruthy()
   expect(screen.getByText('Jo is catching up')).toBeTruthy()
   // No room work in the menu: the page has Play and Pause, Invite and Leave.
-  for (const name of ['Pause', 'Play', 'Leave', 'Leave Room', 'Copy invite link', 'Watch']) expect(screen.queryByRole('button', { name })).toBeNull()
-  fireEvent.click(screen.getByRole('button', { name: /^Open room/ }))
+  for (const name of ['Pause', 'Play', 'Leave', 'Leave Room', 'Copy Invite Link', 'Watch']) expect(screen.queryByRole('button', { name })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: /^Open Room/ }))
   expect(screen.getByTestId('where').textContent).toBe('/watch-party')
 })
 
@@ -87,7 +87,7 @@ test('the header menu in a room names the host for a member, and a member who ca
 test('the header menu in a room with no title yet says how to start one', () => {
   const watchParty = makeWatchParty({ room: makeRoom({ item_id: null }), memberId: 'u1:d1', members: [makeMember()] })
   mount(watchParty)
-  expect(screen.getByText('No title yet')).toBeTruthy()
+  expect(screen.getByText('No Title Yet')).toBeTruthy()
   expect(screen.getByText('Play any title to watch it in the room.')).toBeTruthy()
 })
 

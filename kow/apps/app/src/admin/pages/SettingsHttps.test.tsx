@@ -81,7 +81,7 @@ test('the same page turns the answers for searching apps off', async () => {
     setting({ key: 'KOWNIP_LOCAL_DISCOVERY_PORT', type: 'integer', value: 0, default: 0, minimum: 0, restart_required: false }),
   ]
   mount()
-  const local = (await screen.findByRole('heading', { name: 'Local network' })).closest('section')!
+  const local = (await screen.findByRole('heading', { name: 'Local Network' })).closest('section')!
   expect(within(local).getByText('Search Port')).toBeInTheDocument()
   const answers = within(local).getByRole('radiogroup', { name: 'Let Apps Find This Server on the Local Network' })
   fireEvent.click(within(answers).getByRole('radio', { name: 'Off' }))

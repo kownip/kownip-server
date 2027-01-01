@@ -7,7 +7,7 @@ import {
 
 type Phase = { name: 'redeeming' } | { name: 'signedIn' } | { name: 'invalid' } | { name: 'failed'; message: string }
 
-const toSignIn = <div className="auth-form"><Link className="btn" to="/login">Go to sign in</Link></div>
+const toSignIn = <div className="auth-form"><Link className="btn" to="/login">Go to Sign in</Link></div>
 
 /** A one-time sign-in link from an admin. The code leaves the address bar at once and is used once. Then the person
     is offered a passkey, so the next sign-in needs no link. */
@@ -33,9 +33,9 @@ export function LoginCodePage() {
     )
   }, [code, completeSignIn, navigate])
 
-  if (phase.name === 'redeeming') return <AuthCard title="Signing you in" lead="One moment." />
+  if (phase.name === 'redeeming') return <AuthCard title="Signing You in" lead="One moment." />
   if (phase.name === 'invalid') {
-    return <AuthCard title="This link does not work" lead="This sign-in link doesn't work. It may be used, expired or replaced by a newer link. Ask your admin for a new one.">{toSignIn}</AuthCard>
+    return <AuthCard title="This Link Does Not Work" lead="This sign-in link doesn't work. It may be used, expired or replaced by a newer link. Ask your admin for a new one.">{toSignIn}</AuthCard>
   }
   if (phase.name === 'failed') return <AuthCard title="Could not sign in" lead={phase.message}>{toSignIn}</AuthCard>
 
@@ -56,11 +56,11 @@ export function LoginCodePage() {
   }
 
   return (
-    <AuthCard title="You're signed in" lead="Add a passkey so you can sign in next time without a link?">
+    <AuthCard title="You're Signed in" lead="Add a passkey so you can sign in next time without a link?">
       <div className="auth-form">
         {error && <p className="auth-error" role="alert">{error}</p>}
-        <button type="button" className="btn primary" disabled={adding} onClick={() => void add()}>{adding ? 'Adding…' : 'Add a passkey'}</button>
-        <button type="button" className="btn" disabled={adding} onClick={() => void navigate('/', { replace: true })}>Not now</button>
+        <button type="button" className="btn primary" disabled={adding} onClick={() => void add()}>{adding ? 'Adding…' : 'Add a Passkey'}</button>
+        <button type="button" className="btn" disabled={adding} onClick={() => void navigate('/', { replace: true })}>Not Now</button>
       </div>
     </AuthCard>
   )

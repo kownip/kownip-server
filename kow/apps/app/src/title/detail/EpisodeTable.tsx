@@ -19,7 +19,7 @@ export type TableMark = (key: string, how: 'range' | 'toggle') => void
 const OFF_TIP: Record<MonitorOff, string> = {
   series: 'Not monitored: the series is off',
   season: 'Not monitored: the season is off',
-  episode: 'Not monitored',
+  episode: 'Not Monitored',
 }
 
 /** Up to three subtitle languages as codes, then "+N" for the rest. */
@@ -63,7 +63,7 @@ export function EpisodeTable({ items, marks, onMark, onMarkAll, progress, eyebro
       <table className="td-table" data-marking={all || some || undefined}>
         <thead>
           <tr>
-            <th className="td-tc-lead"><Checkbox aria-label="Select all episodes" checked={all} indeterminate={some} onChange={() => onMarkAll(!all)} /></th>
+            <th className="td-tc-lead"><Checkbox aria-label="Select All Episodes" checked={all} indeterminate={some} onChange={() => onMarkAll(!all)} /></th>
             <th className="td-tc-title" scope="col">Title</th>
             <th className="td-tc-date" scope="col">Aired</th>
             <th className="td-tc-run" scope="col">Length</th>

@@ -17,7 +17,7 @@ export function SlashTip({ target }: { target: () => HTMLElement | null }) {
   const close = useCallback(() => setOpen(false), [])
   if (!open) return null
   return (
-    <Spotlight target={lit} label="Tip: search shortcut" title="Search from anywhere" onClose={close}>
+    <Spotlight target={lit} label="Tip: Search Shortcut" title="Search From Anywhere" onClose={close}>
       Press <Keycap>/</Keycap> on Home to open search. Press <Keycap>Enter</Keycap> on an empty search to open the full search page.
     </Spotlight>
   )

@@ -28,7 +28,7 @@ export function UserSignInLinks({ user }: { user: User }) {
 
   return (
     <div className="mform-body">
-        {linksQ.isPending && <div aria-label="Loading linked accounts"><SkeletonBar width={200} /></div>}
+        {linksQ.isPending && <div aria-label="Loading Linked Accounts"><SkeletonBar width={200} /></div>}
         {linksQ.isSuccess && links.length === 0 && <CardEmpty>No outside accounts are linked.</CardEmpty>}
         {linksQ.isError && <p className="mform-error" role="alert">{describeError(linksQ.error, '').message}</p>}
         {links.length > 0 && <ul className="user-links">

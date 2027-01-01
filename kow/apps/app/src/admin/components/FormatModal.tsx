@@ -78,7 +78,7 @@ export function FormatModal({ format, clone, start, onClose, onSaved }: FormatMo
     })
   }
 
-  const title = format ? `Edit ${format.name}` : 'Add custom format'
+  const title = format ? `Edit ${format.name}` : 'Add Custom Format'
   const nameProblem = problem?.field === 'name' ? problem.text : undefined
   const listProblem = problem?.field === 'conditions'
     ? problem.index === undefined ? problem.text : `Condition ${problem.index + 1}: ${problem.text}`
@@ -98,7 +98,7 @@ export function FormatModal({ format, clone, start, onClose, onSaved }: FormatMo
       )}
       <DrawerCancel />
       <button className="btn primary" type="submit" form={formId} disabled={save.isPending}>
-        {save.isPending ? 'Saving…' : format ? 'Save' : 'Add format'}
+        {save.isPending ? 'Saving…' : format ? 'Save' : 'Add Format'}
       </button>
     </>
   )
@@ -122,7 +122,7 @@ export function FormatModal({ format, clone, start, onClose, onSaved }: FormatMo
   let view: { title: string; footer?: ReactNode; content: ReactNode } | undefined
   if (step?.kind === 'pick') {
     view = {
-      title: 'Add condition',
+      title: 'Add Condition',
       content: <TypePicker onPick={(type) => setStep({ kind: 'edit', condition: newCondition(type) })} />,
     }
   } else if (step?.kind === 'edit') {
@@ -130,7 +130,7 @@ export function FormatModal({ format, clone, start, onClose, onSaved }: FormatMo
     const info = typeInfo(step.condition.type)
     const conditionFormId = `${formId}-condition`
     view = {
-      title: index === undefined ? `Add ${info.label.toLowerCase()} condition` : `Edit ${info.label.toLowerCase()} condition`,
+      title: index === undefined ? `Add ${info.label.toLowerCase()} Condition` : `Edit ${info.label.toLowerCase()} Condition`,
       footer: (
         <>
           {index !== undefined && (
@@ -164,7 +164,7 @@ export function FormatModal({ format, clone, start, onClose, onSaved }: FormatMo
       title={view?.title ?? title}
       onClose={view ? closeStep : onClose}
       unsaved={view ? conditionChanged : changed && !save.isPending && !remove.isPending}
-      back={view ? { label: 'Back to the format', onBack: closeStep, asks: true } : undefined}
+      back={view ? { label: 'Back to the Format', onBack: closeStep, asks: true } : undefined}
       variant="modal"
       footer={view ? view.footer : footer}
       bodyRef={body}
@@ -188,7 +188,7 @@ export function FormatModal({ format, clone, start, onClose, onSaved }: FormatMo
               </FormRow>
               <ToggleList>
                 <ToggleRow
-                  label="Include custom format when renaming"
+                  label="Include Custom Format When Renaming"
                   hint="The format's name can then go in a file name."
                   checked={draft.includeInName ?? false}
                   onChange={(on) => change({ ...draft, includeInName: on })}
@@ -217,7 +217,7 @@ export function FormatModal({ format, clone, start, onClose, onSaved }: FormatMo
                     </SettingsCard>
                   )
                 })}
-                {draft.conditions.length < MAX_CONDITIONS && <AddCard label="Add condition" icon={<AddIcon />} onPress={() => openStep({ kind: 'pick' })} />}
+                {draft.conditions.length < MAX_CONDITIONS && <AddCard label="Add Condition" icon={<AddIcon />} onPress={() => openStep({ kind: 'pick' })} />}
               </ul>
             </FormGroup>
           </div>
@@ -257,7 +257,7 @@ function TypePicker({ onPick }: { onPick: (type: DraftCondition['type']) => void
   return (
     <>
       <p className="drawer-note">What should the condition look at?</p>
-      <ul className="format-types" aria-label="Condition types">
+      <ul className="format-types" aria-label="Condition Types">
         {TYPES.map((t) => (
           <li key={t.type}>
             <button type="button" className="format-type" onClick={() => onPick(t.type)}>{t.label}</button>
@@ -332,7 +332,7 @@ function ConditionEditor({ formId, initial, onChanged, onType, onSave }: Conditi
       <FormRow stacked label="Type" id={`${id}-type`}>
         <Select
           field
-          name="Condition type"
+          name="Condition Type"
           value={info.label}
           items={TYPES.map((t) => ({ label: t.label, checked: t.type === condition.type, onSelect: () => { setCondition(setType(holder(condition), 0, t.type).conditions[0]!); setProblem(undefined); onType(t.type) } }))}
         />
@@ -408,19 +408,19 @@ function TryRelease({ draft }: { draft: Draft }) {
   ].filter(Boolean)
 
   return (
-    <section className="drawer-section format-try" aria-label="Try a release">
-      <h3>Try a release</h3>
+    <section className="drawer-section format-try" aria-label="Try a Release">
+      <h3>Try a Release</h3>
       <p className="drawer-note">Type a release name to see what kownip reads from it and whether this format matches.</p>
       <form className="format-try-form" onSubmit={run}>
-        <label className="sr" htmlFor={inputId}>Release name</label>
+        <label className="sr" htmlFor={inputId}>Release Name</label>
         <TextInput id={inputId} value={name} onChange={(e) => setName(e.target.value)} placeholder="The.Movie.2020.1080p.BluRay.x264-GRP" autoComplete="off" spellCheck={false} />
         <button className="btn" type="submit" disabled={test.isPending}>{test.isPending ? 'Testing…' : 'Test'}</button>
         {draft.conditions.some((c) => c.type === 'language') && (
           <span className="format-try-language">
             <Select
-              name="Original language of the title"
-              value={original ?? 'Not known'}
-              items={[{ label: 'Not known', checked: !original, onSelect: () => setOriginal(undefined) },
+              name="Original Language of the Title"
+              value={original ?? 'Not Known'}
+              items={[{ label: 'Not Known', checked: !original, onSelect: () => setOriginal(undefined) },
                 ...RELEASE_LANGUAGES.map((language) => ({ label: language, checked: language === original, onSelect: () => setOriginal(language) }))]}
             />
           </span>

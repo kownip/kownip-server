@@ -29,12 +29,12 @@ export default async function searchRequest({ page, open, app, expect, step, evi
   await expect(card).toBeVisible()
   await expect(stateOf(card)).toHaveText('Not in your library. Not requested.')
   await expect(card.getByRole('button', { name: 'Request…' })).toBeVisible()
-  await expect(card.getByRole('button', { name: 'Quick request' })).toBeVisible()
+  await expect(card.getByRole('button', { name: 'Quick Request' })).toBeVisible()
   await expect(page).toHaveURL(/#\/search\?q=/)
   await evidence(page, 'req-card')
 
   step('req-options: as a viewer, Request… opens the Request dialog with Library only; Cancel requests nothing')
-  const heading = hit.kind === 'series' ? 'Request series' : 'Request movie'
+  const heading = hit.kind === 'series' ? 'Request Series' : 'Request Movie'
   const cancelled = async (p, who) => {
     const list = await (await api(who)).get('/api/v1/requests')
     expect(list.items?.some(isOpen(hit.id)) ?? false).toBe(false)
@@ -44,10 +44,10 @@ export default async function searchRequest({ page, open, app, expect, step, evi
   await expect(dialog).toBeVisible({ timeout: 15000 })
   await expect(dialog.getByText('Library', { exact: true })).toBeVisible()
   // The quality profile, the tags and More options need the `request_advanced` permission, which a viewer has not.
-  await expect(dialog.getByRole('button', { name: /^More options/ })).toHaveCount(0)
+  await expect(dialog.getByRole('button', { name: /^More Options/ })).toHaveCount(0)
   await evidence(page, 'req-options.viewer')
   await dialog.getByRole('button', { name: 'Cancel' }).click()
-  await expect(card.getByRole('button', { name: 'Quick request' })).toBeVisible()
+  await expect(card.getByRole('button', { name: 'Quick Request' })).toBeVisible()
   await cancelled(page, 'viewer')
 
   step('req-options: as the admin (request_advanced), More options opens a second view; Done and Cancel go back')
@@ -57,25 +57,25 @@ export default async function searchRequest({ page, open, app, expect, step, evi
   await adminCard.getByRole('button', { name: 'Request…' }).click()
   const adminDialog = admin.getByRole('dialog', { name: heading })
   await expect(adminDialog).toBeVisible({ timeout: 15000 })
-  await adminDialog.getByRole('button', { name: /^More options/ }).click()
-  const more = admin.getByRole('dialog', { name: 'More options' })
+  await adminDialog.getByRole('button', { name: /^More Options/ }).click()
+  const more = admin.getByRole('dialog', { name: 'More Options' })
   await expect(more).toBeVisible()
   await evidence(admin, 'req-options.admin-more')
   await more.getByRole('button', { name: 'Done' }).click()
   await expect(adminDialog).toBeVisible()
   await adminDialog.getByRole('button', { name: 'Cancel' }).click()
-  await expect(adminCard.getByRole('button', { name: 'Quick request' })).toBeVisible()
+  await expect(adminCard.getByRole('button', { name: 'Quick Request' })).toBeVisible()
   await cancelled(admin, 'admin')
   await admin.close()
 
   step('req-quick: Quick request creates the request; the status shows its state')
   const created = page.waitForResponse((r) => r.url().endsWith('/api/v1/requests') && r.request().method() === 'POST')
-  await card.getByRole('button', { name: 'Quick request' }).click()
+  await card.getByRole('button', { name: 'Quick Request' }).click()
   const res = await created
   expect(res.status()).toBeLessThan(300)
   saveJson('req-quick.post-requests', await res.json())
   await expect(stateOf(card)).toHaveText(/^Requested\./, { timeout: 15000 })
-  await expect(card.getByRole('button', { name: 'Quick request' })).toHaveCount(0)
+  await expect(card.getByRole('button', { name: 'Quick Request' })).toHaveCount(0)
   const mine = await viewer.get('/api/v1/requests')
   saveJson('req-quick.get-requests', mine)
   expect(mine.items.some(isOpen(hit.id))).toBe(true)
@@ -86,7 +86,7 @@ export default async function searchRequest({ page, open, app, expect, step, evi
   const linked = page.getByRole('dialog', { name: hit.title })
   await expect(linked).toBeVisible()
   await expect(stateOf(linked)).toHaveText(/^Requested\./, { timeout: 15000 })
-  await expect(linked.getByRole('button', { name: 'Quick request' })).toHaveCount(0)
+  await expect(linked.getByRole('button', { name: 'Quick Request' })).toHaveCount(0)
   await evidence(page, 'req-discover.card')
   await linked.getByRole('button', { name: 'Close' }).click()
   await expect(linked).toBeHidden()
@@ -99,11 +99,11 @@ export default async function searchRequest({ page, open, app, expect, step, evi
   const again = page.getByRole('dialog', { name: hit.title })
   const [deleted] = await Promise.all([
     page.waitForResponse((r) => r.request().method() === 'DELETE' && /\/api\/v1\/requests\/[^/]+$/.test(r.url())),
-    again.getByRole('button', { name: 'Cancel request' }).click(),
+    again.getByRole('button', { name: 'Cancel Request' }).click(),
   ])
   expect(deleted.status()).toBeLessThan(300)
   saveJson('req-cancel.delete-request', await deleted.json().catch(() => null))
-  await expect(again.getByRole('button', { name: 'Quick request' })).toBeVisible({ timeout: 15000 })
+  await expect(again.getByRole('button', { name: 'Quick Request' })).toBeVisible({ timeout: 15000 })
   expect((await viewer.get('/api/v1/requests')).items.some(isOpen(hit.id))).toBe(false)
   await evidence(page, 'req-cancel')
 }

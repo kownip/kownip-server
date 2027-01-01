@@ -16,7 +16,7 @@ export function StatusStrip({ client, live }: { client: Downloader; live: Downlo
   const usenet = live.kind === 'usenet' ? live : undefined
   const idle = usenet ? isIdle({ ...usenet, paused }) : live.rate_bytes_per_second === 0
   return (
-    <Surface variant="panel" as="section" className="dlr-strip" aria-label="Downloader status" data-state={paused ? 'paused' : idle ? 'idle' : 'running'}>
+    <Surface variant="panel" as="section" className="dlr-strip" aria-label="Downloader Status" data-state={paused ? 'paused' : idle ? 'idle' : 'running'}>
       {controls && <PauseControl client={client} paused={paused} />}
 
       <div className="dlr-stat dlr-speed">
@@ -44,7 +44,7 @@ export function StatusStrip({ client, live }: { client: Downloader; live: Downlo
       {usenet && !controls && (
         <div className="dlr-stat">
           <span className="dlr-cap">Streams</span>
-          <span className="dlr-val" data-tone={usenet.streams.length > 0 ? undefined : 'faint'}>{usenet.streams.length > 0 ? `${count(usenet.streams.length)} open` : 'None open'}</span>
+          <span className="dlr-val" data-tone={usenet.streams.length > 0 ? undefined : 'faint'}>{usenet.streams.length > 0 ? `${count(usenet.streams.length)} open` : 'None Open'}</span>
         </div>
       )}
 
@@ -71,7 +71,7 @@ function PauseControl({ client, paused }: { client: Downloader; paused: boolean 
     ...PAUSE_CHOICES.map((choice) => ({ label: choice.label, onSelect: () => pauseFor(choice.minutes) })),
     { label: 'Custom…', onSelect: () => setAsking(true) },
     'separator',
-    { label: 'Until I resume', onSelect: () => pauseFor(null) },
+    { label: 'Until I Resume', onSelect: () => pauseFor(null) },
   ]
   return (
     <div className="dlr-pause" role="group" aria-label="Pause">
@@ -84,12 +84,12 @@ function PauseControl({ client, paused }: { client: Downloader; paused: boolean 
           <PauseIcon />Pause
         </button>
       )}
-      <Menu label="Pause for" triggerLabel="Pause for…" triggerClassName="btn dlr-pause-more" items={items} disabled={busy} alignStart>
+      <Menu label="Pause for" triggerLabel="Pause For…" triggerClassName="btn dlr-pause-more" items={items} disabled={busy} alignStart>
         <ChevronIcon />
       </Menu>
       {asking && (
         <NumberDialog
-          title="Pause the downloads"
+          title="Pause the Downloads"
           label="Pause for"
           unit="minutes"
           min={1}
@@ -97,7 +97,7 @@ function PauseControl({ client, paused }: { client: Downloader; paused: boolean 
           step={1}
           confirm="Pause"
           tooLow="Pause for at least 1 minute."
-          tooHigh="Pause for 24 hours (1440 minutes) at most. Use Until I resume for longer."
+          tooHigh="Pause for 24 hours (1440 minutes) at most. Use Until I Resume for longer."
           onClose={() => setAsking(false)}
           onSubmit={(minutes) => { setAsking(false); pauseFor(Math.round(minutes)) }}
         />
@@ -117,25 +117,25 @@ function LimitControl({ client, limit }: { client: Downloader; limit: number | n
   )
   const preset = LIMIT_CHOICES_MB.find((mb) => mb * MB === limit)
   const items: MenuEntry[] = [
-    { label: 'No limit', checked: limit == null, onSelect: () => limitTo(null) },
+    { label: 'No Limit', checked: limit == null, onSelect: () => limitTo(null) },
     ...LIMIT_CHOICES_MB.map((mb) => ({ label: `${mb} MB/s`, checked: preset === mb, onSelect: () => limitTo(mb * MB) })),
     { label: 'Custom…', checked: limit != null && preset === undefined, onSelect: () => setAsking(true) },
   ]
   return (
     <div className="dlr-stat dlr-limit">
-      <span className="dlr-cap">Speed limit</span>
-      <Select name="Speed limit" value={limitLabel(limit)} items={items} hideName className="dlr-limit-select" disabled={save.isPending} />
+      <span className="dlr-cap">Speed Limit</span>
+      <Select name="Speed Limit" value={limitLabel(limit)} items={items} hideName className="dlr-limit-select" disabled={save.isPending} />
       {asking && (
         <NumberDialog
-          title="Set a speed limit"
-          label="Limit downloads to"
+          title="Set a Speed Limit"
+          label="Limit Downloads to"
           unit="MB/s"
           initial={limit == null ? undefined : limit / MB}
           min={MIN_LIMIT_MB}
           max={MAX_LIMIT_MB}
           step={0.1}
-          confirm="Set limit"
-          tooLow={`Use ${MIN_LIMIT_MB} MB/s or more. For no limit, choose No limit.`}
+          confirm="Set Limit"
+          tooLow={`Use ${MIN_LIMIT_MB} MB/s or more. For no limit, choose No Limit.`}
           tooHigh="That is more than any connection gives."
           onClose={() => setAsking(false)}
           onSubmit={(mb) => { setAsking(false); limitTo(limitBytes(mb)) }}
@@ -157,7 +157,7 @@ function LeftAndFree({ usenet: u }: { usenet: Extract<DownloaderLive, { kind: 'u
       </div>
       {u.free_bytes != null && (
         <div className="dlr-stat" data-tone={tight ? 'warning' : undefined}>
-          <span className="dlr-cap">Free space</span>
+          <span className="dlr-cap">Free Space</span>
           <span className="dlr-val" title={tight ? `The downloads need ${formatBytes(u.remaining_bytes)} and the folder has ${formatBytes(u.free_bytes)} free.` : undefined}>
             {tight && <WarningIcon aria-hidden="true" />}
             {formatBytes(u.free_bytes)} free

@@ -8,8 +8,8 @@ const MOST = 8
 
 export function UpNext({ series, today }: { series: readonly UpcomingSeries[] | undefined; today: Day }) {
   return (
-    <aside className="cal-next" aria-label="Up next">
-      <h2 className="cal-day-head">Up next</h2>
+    <aside className="cal-next" aria-label="Up Next">
+      <h2 className="cal-day-head">Up Next</h2>
       {!series && <div className="cal-rows">{[0, 1, 2, 3].map((i) => <div className="cal-next-row" key={i}><span className="sk cal-art cal-art-sk" /><span className="cal-row-text"><SkeletonBar width="70%" /><SkeletonBar width="40%" /></span></div>)}</div>}
       {series?.length === 0 && <p className="cal-note">No dates are known yet.</p>}
       {!!series?.length && (

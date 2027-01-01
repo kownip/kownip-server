@@ -1,7 +1,7 @@
 // Feature map: features/admin-user.md. The viewer plays a film; the admin opens the viewer's page from the Users table,
 // reads every tab at ultrawide, desktop and phone, and changes the account there.
 // Run: node <skill>/bin/verify-kownip.mjs launch --fresh, then drive admin-user
-const TABS = ['Overview', 'Profiles', 'Access & limits', 'Sign-in', 'Activity', 'Downloads', 'Preferences']
+const TABS = ['Overview', 'Profiles', 'Access & Limits', 'Sign-in', 'Activity', 'Downloads', 'Preferences']
 const VIEWPORTS = [['ultrawide', { width: 2560, height: 1080 }], ['desktop', { width: 1440, height: 900 }], ['tablet', { width: 900, height: 1000 }], ['phone', null]]
 const BROKEN = /^(Not found|No such user|Couldn't load.*|Could not load.*|Something went wrong.*)$/m
 
@@ -95,25 +95,25 @@ export default async function adminUser({ page, open, app, api, expect, step, ev
   await expect(p.getByText('a private search')).toHaveCount(0)
 
   step('usr-edit: a new display name is kept while another tab is open, then saved')
-  await p.getByRole('tab', { name: 'Access & limits' }).click()
-  await p.getByLabel('Display name').fill('Verified Viewer')
+  await p.getByRole('tab', { name: 'Access & Limits' }).click()
+  await p.getByLabel('Display Name').fill('Verified Viewer')
   await p.getByRole('tab', { name: 'Overview' }).click()
-  await p.getByRole('tab', { name: 'Access & limits' }).click()
-  await expect(p.getByLabel('Display name')).toHaveValue('Verified Viewer')
+  await p.getByRole('tab', { name: 'Access & Limits' }).click()
+  await expect(p.getByLabel('Display Name')).toHaveValue('Verified Viewer')
   await evidence(p, 'usr-edit.draft')
   await p.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(p.getByRole('heading', { name: 'Verified Viewer', level: 1 })).toBeVisible()
   expect((await admin.get(`/api/v1/admin/users/${me.id}`)).display_name).toBe('Verified Viewer')
 
   step('usr-disable: Disable asks first; the page then shows the account as disabled, and Enable brings it back')
-  await p.getByRole('button', { name: /^More actions for/ }).click()
+  await p.getByRole('button', { name: /^More Actions for/ }).click()
   await p.getByRole('menuitem', { name: /Disable/ }).click()
   await evidence(p, 'usr-disable.confirm')
   await p.getByRole('alertdialog').getByRole('button', { name: 'Disable' }).click()
   await expect(p.getByText('Disabled', { exact: true }).first()).toBeVisible()
   expect((await admin.get(`/api/v1/admin/users/${me.id}`)).disabled).toBe(true)
   await evidence(p, 'usr-disable.done')
-  await p.getByRole('button', { name: /^More actions for/ }).click()
+  await p.getByRole('button', { name: /^More Actions for/ }).click()
   await p.getByRole('menuitem', { name: /Enable/ }).click()
   await expect(p.getByText('Active', { exact: true }).first()).toBeVisible()
   await admin.patch(`/api/v1/admin/users/${me.id}`, { display_name: me.display_name })

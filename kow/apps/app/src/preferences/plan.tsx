@@ -59,11 +59,11 @@ export const LAYOUT: Tab[] = [
         title: 'Rows',
         rows: [
           {
-            id: 'row-continue', name: 'Continue watching', desc: 'Titles you started and did not finish. If you hide the row, kownip keeps your place in each title.',
+            id: 'row-continue', name: 'Continue Watching', desc: 'Titles you started and did not finish. If you hide the row, kownip keeps your place in each title.',
             control: <ContinueWatchingSwitch />, preview: <HomePicture of="continue" />, below: <SaveProblem doc="home" fields={['continueWatching']} />,
           },
           {
-            id: 'row-order', name: 'Row order', desc: 'Choose Custom to put the rows of Home in the order you like.',
+            id: 'row-order', name: 'Row Order', desc: 'Choose Custom to put the rows of Home in the order you like.',
             control: <RowOrderChoice />, preview: <HomePicture of="order" />, below: <><RowOrderList /><SaveProblem doc="home" fields={['rowOrder', 'customOrder']} /></>,
           },
         ],
@@ -71,18 +71,18 @@ export const LAYOUT: Tab[] = [
       {
         title: 'Collections',
         rows: [
-          toggle('col-recent', 'Just added', 'The newest titles across every library you can see.', true),
-          toggle('col-top', 'Top rated', 'The highest rated movies and shows you can see.', false),
+          toggle('col-recent', 'Just Added', 'The newest titles across every library you can see.', true),
+          toggle('col-top', 'Top Rated', 'The highest rated movies and shows you can see.', false),
           toggle('col-franchise', 'Franchises', 'Titles that belong together, such as a movie series, as a row each.', true),
-          choice('col-max', 'Collections on Home', 'How many collection rows Home shows before the rest move behind “See all”.', ['3', '5', '8', 'All'], '5'),
+          choice('col-max', 'Collections on Home', 'How many collection rows Home shows before the rest move behind “See All”.', ['3', '5', '8', 'All'], '5'),
         ],
       },
       {
         title: 'Style',
         rows: [
-          { id: 'poster-size', name: 'Poster size', desc: 'How large the posters on Home and in a library are. ' + savedText(CARD_SIZE), control: <PosterSize /> },
+          { id: 'poster-size', name: 'Poster Size', desc: 'How large the posters on Home and in a library are. ' + savedText(CARD_SIZE), control: <PosterSize /> },
           {
-            id: 'hero', name: 'Hero banner', desc: 'A large featured title at the top of Home.',
+            id: 'hero', name: 'Hero Banner', desc: 'A large featured title at the top of Home.',
             control: <HeroBannerSwitch />, preview: <HomePicture of="banner" />, below: <SaveProblem doc="home" fields={['heroBanner']} />,
           },
         ],
@@ -97,25 +97,25 @@ export const LAYOUT: Tab[] = [
       {
         title: 'Posters',
         rows: [
-          choice('aspect', 'Aspect ratio', 'The shape of each card.', ['Poster 2:3', 'Thumb 16:9', 'Square']),
-          choice('poster-radius', 'Poster corners', 'How round the corners of a poster are.', ['Sharp', 'Soft', 'Round'], 'Soft'),
-          choice('titles', 'Titles under posters', 'When a poster shows its name.', ['Always', 'On hover', 'Never']),
-          choice('fallback', 'Missing artwork', 'What a title shows when it has no poster.', ['Initials', 'Gradient', 'Icon']),
+          choice('aspect', 'Aspect Ratio', 'The shape of each card.', ['Poster 2:3', 'Thumb 16:9', 'Square']),
+          choice('poster-radius', 'Poster Corners', 'How round the corners of a poster are.', ['Sharp', 'Soft', 'Round'], 'Soft'),
+          choice('titles', 'Titles Under Posters', 'When a poster shows its name.', ['Always', 'On Hover', 'Never']),
+          choice('fallback', 'Missing Artwork', 'What a title shows when it has no poster.', ['Initials', 'Gradient', 'Icon']),
         ],
       },
       {
-        title: 'Overlays and hover',
+        title: 'Overlays and Hover',
         rows: [
           { id: 'badges', name: 'Badges', desc: 'Short facts on the posters of films and series, for example 4K or New. ' + savedText(BADGE_CHOICES), control: <BadgesSwitch />, preview: <BadgesDesign /> },
-          toggle('progress', 'Watched and progress overlay', 'Mark finished titles and draw a bar on ones you have started.', true),
-          choice('hover', 'Hover effect', 'What a poster does when you point at it.', ['None', 'Lift', 'Zoom', 'Preview'], 'Lift'),
+          toggle('progress', 'Watched and Progress Overlay', 'Mark finished titles and draw a bar on ones you have started.', true),
+          choice('hover', 'Hover Effect', 'What a poster does when you point at it.', ['None', 'Lift', 'Zoom', 'Preview'], 'Lift'),
         ],
       },
       {
         title: 'Browsing',
         rows: [
-          choice('view', 'Library view', 'How a library lists its titles.', ['Grid', 'List', 'Table']),
-          choice('per-row', 'Items per row', 'Fit as many as the screen allows, or keep a fixed count.', ['Auto', 'Fixed']),
+          choice('view', 'Library View', 'How a library lists its titles.', ['Grid', 'List', 'Table']),
+          choice('per-row', 'Items per Row', 'Fit as many as the screen allows, or keep a fixed count.', ['Auto', 'Fixed']),
         ],
       },
     ],
@@ -128,16 +128,16 @@ export const LAYOUT: Tab[] = [
       {
         title: 'Page',
         rows: [
-          toggle('backdrop', 'Backdrop artwork', 'The large picture behind the title’s details.', true),
-          toggle('logos', 'Prefer title logos', 'Show a title’s logo instead of plain text when it has one.', false),
-          choice('episodes', 'Episode list', 'How a series lists its episodes.', ['List', 'Grid']),
+          toggle('backdrop', 'Backdrop Artwork', 'The large picture behind the title’s details.', true),
+          toggle('logos', 'Prefer Title Logos', 'Show a title’s logo instead of plain text when it has one.', false),
+          choice('episodes', 'Episode List', 'How a series lists its episodes.', ['List', 'Grid']),
         ],
       },
       {
-        title: 'Below the details',
+        title: 'Below the Details',
         rows: [
-          toggle('cast', 'Cast and crew', 'The people in front of and behind the camera.', true),
-          toggle('similar', 'Similar titles', 'A row of titles like this one, and the rest of its collection.', true),
+          toggle('cast', 'Cast and Crew', 'The people in front of and behind the camera.', true),
+          toggle('similar', 'Similar Titles', 'A row of titles like this one, and the rest of its collection.', true),
         ],
       },
     ],
@@ -147,11 +147,11 @@ export const LAYOUT: Tab[] = [
 /** The tab of Layout for the phone layout's bottom bar. A wide screen has no such bar. */
 export const bottomBarTab = (tablet: boolean): Tab => ({
   id: 'bottom-bar',
-  label: 'Bottom bar',
+  label: 'Bottom Bar',
   about: 'The bar at the bottom of the screen. Home and More are always in it, and More lists every page. ' + SAVED_HERE,
   groups: [{ demo: <BottomBarPreview />, rows: [
     { id: 'bottom-bar-pages', name: 'Pages', desc: 'Tick one to three pages, and drag them into the order you like.', control: <BarPageCount />, below: <BarPageList /> },
-    ...(tablet ? [{ id: 'bottom-bar-width', name: 'Width', desc: '**Compact** keeps the bar as wide as its tabs. **Full width** spreads it across the screen.', control: <BottomBarWidth /> }] : []),
+    ...(tablet ? [{ id: 'bottom-bar-width', name: 'Width', desc: '**Compact** keeps the bar as wide as its tabs. **Full Width** spreads it across the screen.', control: <BottomBarWidth /> }] : []),
   ] }],
 })
 
@@ -166,16 +166,16 @@ export const APPEARANCE: Tab[] = [
         title: 'Color',
         rows: [
           choice('mode', 'Mode', 'Light, dark, or whichever your device is using.', ['Light', 'Dark', 'System'], 'System'),
-          { id: 'accent', name: 'Color palette', desc: 'The colors of selections, links and progress, and the glow behind the glass.', control: <ColorPalette /> },
+          { id: 'accent', name: 'Color Palette', desc: 'The colors of selections, links and progress, and the glow behind the glass.', control: <ColorPalette /> },
           choice('background', 'Background', 'What sits behind the glass.', ['Solid', 'Gradient', 'Artwork']),
-          choice('radius', 'Corner radius', 'How round buttons, panels and cards are.', ['Sharp', 'Soft', 'Round'], 'Soft'),
+          choice('radius', 'Corner Radius', 'How round buttons, panels and cards are.', ['Sharp', 'Soft', 'Round'], 'Soft'),
         ],
       },
       {
         title: 'Text',
         rows: [
           choice('font', 'Font', 'The typeface used across kownip.', ['System', 'Inter', 'Dyslexia-friendly'], 'Inter'),
-          choice('text-size', 'Text size', 'Scales all text in the app.', ['Small', 'Default', 'Large'], 'Default'),
+          choice('text-size', 'Text Size', 'Scales all text in the app.', ['Small', 'Default', 'Large'], 'Default'),
         ],
       },
     ],
@@ -185,10 +185,10 @@ export const APPEARANCE: Tab[] = [
     label: 'Effects',
     about: 'Glass and motion effects. ' + savedText(LOOK),
     groups: [{ rows: [
-      { id: 'surface-style', name: 'Surface style', desc: 'How panels and menus look: **Glass** lets the backdrop show through. _Flat black and Original are coming._', control: <SurfaceStyle /> },
-      { id: 'reduce-transparency', name: 'Reduce transparency', desc: 'Swap glass for solid surfaces. **Follow system** uses your device setting.', control: <ReduceTransparencyControl /> },
-      { id: 'reduce-motion', name: 'Reduce motion', desc: 'Swap slides and zooms for quick fades. **Follow system** uses your device setting.', control: <ReduceMotionControl /> },
-      { id: 'blur', name: 'Blur strength', desc: 'How much the glass blurs what is behind it. **Low** is faster on older devices.', control: <BlurStrengthControl />, note: <BlurStrengthNote />, preview: <BlurStrengthPreview /> },
+      { id: 'surface-style', name: 'Surface Style', desc: 'How panels and menus look: **Glass** lets the backdrop show through. _Flat black and Original are coming._', control: <SurfaceStyle /> },
+      { id: 'reduce-transparency', name: 'Reduce Transparency', desc: 'Swap glass for solid surfaces. **Follow System** uses your device setting.', control: <ReduceTransparencyControl /> },
+      { id: 'reduce-motion', name: 'Reduce Motion', desc: 'Swap slides and zooms for quick fades. **Follow System** uses your device setting.', control: <ReduceMotionControl /> },
+      { id: 'blur', name: 'Blur Strength', desc: 'How much the glass blurs what is behind it. **Low** is faster on older devices.', control: <BlurStrengthControl />, note: <BlurStrengthNote />, preview: <BlurStrengthPreview /> },
     ] }],
   },
 ]
@@ -203,31 +203,31 @@ export const PLAYBACK: Tab[] = [
       {
         title: 'Playback',
         rows: [
-          { id: 'quality', name: 'Preferred quality', desc: 'The quality a title starts at. **Automatic** and **Original** play the file as it is when this device can. When the server must convert it, Automatic picks a resolution that the server keeps up with. The player’s menu changes it for one title.', control: <PreferredQualityControl /> },
-          { id: 'autoplay-next', name: 'Play next episode', desc: 'Start the next episode by itself when one ends. When off, the player offers it and waits for you.', control: <AutoplayNextControl /> },
+          { id: 'quality', name: 'Preferred Quality', desc: 'The quality a title starts at. **Automatic** and **Original** play the file as it is when this device can. When the server must convert it, Automatic picks a resolution that the server keeps up with. The player’s menu changes it for one title.', control: <PreferredQualityControl /> },
+          { id: 'autoplay-next', name: 'Play Next Episode', desc: 'Start the next episode by itself when one ends. When off, the player offers it and waits for you.', control: <AutoplayNextControl /> },
         ],
       },
       {
         title: 'Controls',
         about: 'When the player’s controls show and what they offer.',
         rows: [
-          { id: 'hide-controls', name: 'Hide controls after', desc: 'How long the controls stay up when you stop moving. **Never** keeps them up.', control: <HideControlsControl /> },
-          { id: 'seek-seconds', name: 'Seek interval', desc: 'How many seconds the skip buttons and double-tap jump.', control: <SeekSecondsControl /> },
-          toggle('thumbs', 'Seek thumbnails', 'Preview frames when you hover the progress bar.', true),
-          { id: 'skip-buttons', name: 'Skip intro button', desc: 'Offer a button to jump past an intro, a recap or the credits.', control: <SkipButtonsControl /> },
+          { id: 'hide-controls', name: 'Hide Controls After', desc: 'How long the controls stay up when you stop moving. **Never** keeps them up.', control: <HideControlsControl /> },
+          { id: 'seek-seconds', name: 'Seek Interval', desc: 'How many seconds the skip buttons and double-tap jump.', control: <SeekSecondsControl /> },
+          toggle('thumbs', 'Seek Thumbnails', 'Preview frames when you hover the progress bar.', true),
+          { id: 'skip-buttons', name: 'Skip Intro Button', desc: 'Offer a button to jump past an intro, a recap or the credits.', control: <SkipButtonsControl /> },
         ],
       },
       {
-        title: 'Glass buttons',
+        title: 'Glass Buttons',
         about: 'How much of the film shows through the player’s buttons. ' + savedText(PLAYER_GLASS),
         demo: <PlayerGlassPreview />,
         rows: [
-          { id: 'liquid-glass', name: 'Liquid glass', desc: 'The buttons bend and blur the film behind them. When off, they are plain glass.', control: <LiquidGlassControl />, note: <LiquidGlassNote /> },
+          { id: 'liquid-glass', name: 'Liquid Glass', desc: 'The buttons bend and blur the film behind them. When off, they are plain glass.', control: <LiquidGlassControl />, note: <LiquidGlassNote /> },
           { id: 'glass-preset', name: 'Preset', desc: 'Sets all the values below at once. **Balanced** is the default.', control: <GlassPresetControl /> },
           { id: 'glass-transparency', name: 'Transparency', desc: 'How clear the buttons are. The icons keep a thin dark edge, so you can read them on a bright film.', control: <GlassSlider label="Transparency" field="transparency" /> },
           { id: 'glass-blur', name: 'Blur', desc: 'How soft the film is behind a button.', control: <GlassSlider label="Blur" field="blur" /> },
-          { id: 'glass-bending', name: 'Edge bending', desc: 'How far the edge of a button bends the film, as a lens does.', control: <GlassSlider label="Edge bending" field="bending" /> },
-          { id: 'glass-light', name: 'Edge light', desc: 'How bright the light on the edge is.', control: <GlassSlider label="Edge light" field="light" /> },
+          { id: 'glass-bending', name: 'Edge Bending', desc: 'How far the edge of a button bends the film, as a lens does.', control: <GlassSlider label="Edge Bending" field="bending" /> },
+          { id: 'glass-light', name: 'Edge Light', desc: 'How bright the light on the edge is.', control: <GlassSlider label="Edge Light" field="light" /> },
           { id: 'glass-shadow', name: 'Shadow', desc: 'How dark the shadow around a button is.', control: <GlassSlider label="Shadow" field="shadow" /> },
         ],
       },
@@ -240,8 +240,8 @@ export const PLAYBACK: Tab[] = [
     groups: [
       {
         rows: [
-          { id: 'audio-lang', name: 'Preferred language', desc: 'The audio language to prefer when a title has more than one. **Original** is the language the title was made in.', control: <AudioLanguage /> },
-          { id: 'remember-volume', name: 'Remember volume', desc: 'Start each title at the volume you last used on this device.', control: <RememberVolumeControl /> },
+          { id: 'audio-lang', name: 'Preferred Language', desc: 'The audio language to prefer when a title has more than one. **Original** is the language the title was made in.', control: <AudioLanguage /> },
+          { id: 'remember-volume', name: 'Remember Volume', desc: 'Start each title at the volume you last used on this device.', control: <RememberVolumeControl /> },
         ],
       },
     ],
@@ -254,18 +254,18 @@ export const PLAYBACK: Tab[] = [
       {
         title: 'Style',
         rows: [
-          { id: 'sub-style', name: 'Subtitle style', desc: 'Font, size, color, edge and position. Pick a ready-made look or design your own, with a live preview. ' + savedText(SUBTITLE_STYLE), control: <SubtitleStyleControl /> },
+          { id: 'sub-style', name: 'Subtitle Style', desc: 'Font, size, color, edge and position. Pick a ready-made look or design your own, with a live preview. ' + savedText(SUBTITLE_STYLE), control: <SubtitleStyleControl /> },
         ],
       },
       {
         title: 'Choosing',
         rows: [
-          { id: 'sub-mode', name: 'Show subtitles', desc: 'When subtitles turn on by themselves. Until you choose, the server decides. ' + SAVED_TO_ACCOUNT, control: <SubtitleMode /> },
-          { id: 'sub-lang', name: 'Preferred language', desc: 'The subtitle language to prefer. Requires **Show subtitles** to be set to Foreign audio or Always.', control: <SubtitleLanguage /> },
+          { id: 'sub-mode', name: 'Show Subtitles', desc: 'When subtitles turn on by themselves. Until you choose, the server decides. ' + SAVED_TO_ACCOUNT, control: <SubtitleMode /> },
+          { id: 'sub-lang', name: 'Preferred Language', desc: 'The subtitle language to prefer. Requires **Show Subtitles** to be set to Foreign audio or Always.', control: <SubtitleLanguage /> },
         ],
       },
       {
-        title: 'Embedded subtitles',
+        title: 'Embedded Subtitles',
         rows: [
           {
             id: 'sub-override', name: 'Override Embedded Styling',
@@ -278,9 +278,9 @@ export const PLAYBACK: Tab[] = [
         title: 'Rendering',
         rows: [
           choice(
-            'sub-burn', 'Burn subtitles into the video',
+            'sub-burn', 'Burn Subtitles Into the Video',
             'The server draws the subtitles onto the picture, so they look the same on every device, whatever it can render.\nThe cost is on your server: the video is transcoded for that stream, which uses more CPU or hardware encoding and cannot play directly.\n**When needed** does this only if a device cannot draw your style exactly; a device that can will always draw it itself.',
-            ['Never', 'When needed', 'Always'], 'When needed',
+            ['Never', 'When Needed', 'Always'], 'When Needed',
           ),
         ],
       },

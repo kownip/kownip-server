@@ -47,7 +47,7 @@ const THUMBS: { thumb: Thumb; label: string }[] = [
 const sayValue = (limits: SizeLimits, thumb: Thumb) => {
   const value = limits[thumb]
   if (thumb === 'min') return `${value} MB per minute`
-  return value === null ? 'No limit' : `${value} MB per minute`
+  return value === null ? 'No Limit' : `${value} MB per minute`
 }
 
 /** Three thumbs on one track, as on Radarr's size page: minimum, preferred and maximum size in MB per minute.

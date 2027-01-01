@@ -133,7 +133,7 @@ export function Passkeys({ hasPassword, onHasPassword }: { hasPassword: boolean;
             <li key={p.id} className="pf-app">
               {renaming?.id === p.id ? (
                 <form className="pf-rename" onSubmit={(e) => void saveName(e)} aria-label={`Rename ${p.name}`}>
-                  <TextInput aria-label="Passkey name" value={renaming.value} maxLength={64} ref={focusOnce}
+                  <TextInput aria-label="Passkey Name" value={renaming.value} maxLength={64} ref={focusOnce}
                     onChange={(e) => { setRenaming({ id: p.id, value: e.target.value }); setRenameError(null) }} />
                   {renameError && <p className="pf-error" role="alert">{renameError}</p>}
                   <div className="pf-row-actions">
@@ -159,13 +159,13 @@ export function Passkeys({ hasPassword, onHasPassword }: { hasPassword: boolean;
       )}
       {removeError && <p className="pf-error" role="alert">{removeError}</p>}
       {passkeysSupported() ? (
-        <form className="pf-form" onSubmit={add} aria-label="Add a passkey">
+        <form className="pf-form" onSubmit={add} aria-label="Add a Passkey">
           <div className="pf-field">
             <label htmlFor="pf-passkey-name">Name (optional)</label>
             <TextInput id="pf-passkey-name" value={name} maxLength={64} placeholder="For example, Work laptop" autoComplete="off" onChange={(e) => setName(e.target.value)} />
           </div>
           {addError && <p className="pf-error" role="alert">{addError}</p>}
-          <button type="submit" className="btn primary" disabled={adding}>{adding ? 'Adding…' : 'Add a passkey'}</button>
+          <button type="submit" className="btn primary" disabled={adding}>{adding ? 'Adding…' : 'Add a Passkey'}</button>
         </form>
       ) : (
         <p className="pf-hint">This browser cannot make passkeys.</p>
@@ -173,13 +173,13 @@ export function Passkeys({ hasPassword, onHasPassword }: { hasPassword: boolean;
       {items && items.length > 0 && hasPassword && (
         <div className="pf-field pf-password-off">
           <span className="pf-hint">Want to sign in only with passkeys? Remove your password.</span>
-          <button type="button" className="btn" onClick={() => setAskingPassword(true)}>Stop using a password</button>
+          <button type="button" className="btn" onClick={() => setAskingPassword(true)}>Stop Using a Password</button>
         </div>
       )}
       {!hasPassword && <p className="pf-hint">You have no password. You sign in with a passkey.</p>}
       {confirming && (
         <ConfirmItsYou hasPassword={hasPassword} hasPasskey={(items?.length ?? 0) > 0} action="add a passkey"
-          next={{ label: 'Add passkey', hint: 'Confirmed. Add the passkey now.' }}
+          next={{ label: 'Add Passkey', hint: 'Confirmed. Add the passkey now.' }}
           onConfirmed={() => { setConfirming(false); void register(true) }} onCancel={() => setConfirming(false)} />
       )}
       {asking && (
@@ -189,7 +189,7 @@ export function Passkeys({ hasPassword, onHasPassword }: { hasPassword: boolean;
         </ConfirmDialog>
       )}
       {askingPassword && (
-        <ConfirmDialog layer="page" title="Stop using a password?" confirmLabel="Remove password" tone="danger" pending={pending}
+        <ConfirmDialog layer="page" title="Stop using a password?" confirmLabel="Remove Password" tone="danger" pending={pending}
           onConfirm={() => void dropPassword()} onCancel={() => setAskingPassword(false)}>
           Your password is deleted. You will sign in only with passkeys. If you lose all of them, an admin must give you a sign-in link.
         </ConfirmDialog>

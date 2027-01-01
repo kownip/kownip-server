@@ -7,8 +7,8 @@ export interface SelectionAction { key: string; label: string; icon: ReactNode; 
     clears the marks, and an icon for each action that applies to the marked episodes. */
 export function EpisodeSelectionBar({ count, actions, onClear }: { count: number; actions: SelectionAction[]; onClear: () => void }) {
   return (
-    <div className="td-bar" role="toolbar" aria-label="Actions for the selected episodes" data-material="sheet">
-      <button type="button" className="td-ibtn td-bar-clear quiet" data-tip="Clear selection" data-tip-side="top" aria-label="Clear selection" onClick={onClear}>
+    <div className="td-bar" role="toolbar" aria-label="Actions for the Selected Episodes" data-material="sheet">
+      <button type="button" className="td-ibtn td-bar-clear quiet" data-tip="Clear Selection" data-tip-side="top" aria-label="Clear Selection" onClick={onClear}>
         <span className="td-bar-count" role="status">{count} selected</span>
         <CloseIcon />
       </button>

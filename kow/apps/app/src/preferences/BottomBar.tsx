@@ -12,8 +12,8 @@ import './BottomBar.css'
 export function BottomBarWidth() {
   const [bar, setBar] = useStored(BOTTOM_BAR)
   return (
-    <Segmented label="Bottom bar" options={['Compact', 'Full width']} value={bar === 'full' ? 'Full width' : 'Compact'}
-      onChange={(label) => setBar(label === 'Full width' ? 'full' : 'compact')} />
+    <Segmented label="Bottom Bar" options={['Compact', 'Full Width']} value={bar === 'full' ? 'Full Width' : 'Compact'}
+      onChange={(label) => setBar(label === 'Full Width' ? 'full' : 'compact')} />
   )
 }
 
@@ -46,7 +46,7 @@ export function BarPageList() {
   const { available, inBar, setInBar, move, reset } = useBarPages()
   return (
     <SortableList
-      label="Pages of the bottom bar"
+      label="Pages of the Bottom Bar"
       rows={available.map((page) => {
         const on = inBar.includes(page)
         const { label, icon } = PAGE_TABS[page]

@@ -67,7 +67,7 @@ export function ScheduleEditModal({ schedule, onClose, onRefused }: {
 
   return (
     <Drawer
-      title="Change schedule"
+      title="Change Schedule"
       description={schedule.label}
       onClose={onClose}
       unsaved={!unchanged && !saving}
@@ -77,7 +77,7 @@ export function ScheduleEditModal({ schedule, onClose, onRefused }: {
     >
       <form id={formId} className="mform" onSubmit={submit} aria-label={`Change the schedule of ${schedule.label}`}>
         <div className="mform-field">
-          <span className="mform-label">How often</span>
+          <span className="mform-label">How Often</span>
           <ScheduleInput
             label={`Schedule of ${schedule.label}`}
             allowManual={library}

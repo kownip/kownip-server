@@ -74,9 +74,9 @@ export function AccessKeyRow({ settingKey, keyId, nameId, desc, revokedEffect, s
   const keys = keysQ.data ?? []
   const usable = usableKeys(keys)
   const current = keys.find((k) => k.id === keyId)
-  const value = keysQ.isPending ? 'Loading…' : !keyId ? 'Choose a key' : current ? keyLabel(current) : 'Unknown key'
+  const value = keysQ.isPending ? 'Loading…' : !keyId ? 'Choose a Key' : current ? keyLabel(current) : 'Unknown Key'
   const items: MenuEntry[] = [
-    { label: 'No key', checked: !keyId, onSelect: () => { if (keyId) saver.save(settingKey, null) } },
+    { label: 'No Key', checked: !keyId, onSelect: () => { if (keyId) saver.save(settingKey, null) } },
     ...(current?.revoked_at ? [{ label: keyLabel(current), checked: true, onSelect: () => {} }] : []),
     ...usable.map((k) => ({ label: keyLabel(k), checked: k.id === keyId, onSelect: () => { if (k.id !== keyId) saver.save(settingKey, k.id) } })),
   ]
@@ -84,12 +84,12 @@ export function AccessKeyRow({ settingKey, keyId, nameId, desc, revokedEffect, s
     ? `This key is revoked, so ${revokedEffect}. Choose another key.`
     : keyId && keysQ.isSuccess && !current ? 'This key does not exist. Choose another key.' : undefined
   const link = keysQ.isSuccess && usable.length === 0
-    ? <span className="kow-set-desc">No access keys yet. <Link to={ACCESS_KEYS_PATH}>Make an access key</Link></span>
-    : <span className="kow-set-desc"><Link to={ACCESS_KEYS_PATH}>Make an access key</Link></span>
+    ? <span className="kow-set-desc">No access keys yet. <Link to={ACCESS_KEYS_PATH}>Make an Access Key</Link></span>
+    : <span className="kow-set-desc"><Link to={ACCESS_KEYS_PATH}>Make an Access Key</Link></span>
   return (
     <OptionRow
       id={settingKey}
-      name="Access key"
+      name="Access Key"
       nameId={nameId}
       desc={desc}
       required={!keyId}
@@ -97,7 +97,7 @@ export function AccessKeyRow({ settingKey, keyId, nameId, desc, revokedEffect, s
       saved={saver.savedKey === settingKey}
       extra={link}
     >
-      <Select name="Access key" field value={value} items={items} disabled={locked || keysQ.isPending} className="oa-select" />
+      <Select name="Access Key" field value={value} items={items} disabled={locked || keysQ.isPending} className="oa-select" />
     </OptionRow>
   )
 }

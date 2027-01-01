@@ -18,9 +18,9 @@ export interface PhoneLibrariesProps {
 /** One library: its type icon, name and count (a tap opens it); the trailing … holds Get info and Pin. */
 function LibraryRow({ lib, server, pinned, onPin, onInfo }: { lib: Library; server: Server; pinned: boolean; onPin: () => void; onInfo: () => void }) {
   const items: MenuEntry[] = [
-    { label: 'Get info', icon: <InfoIcon />, onSelect: onInfo },
+    { label: 'Get Info', icon: <InfoIcon />, onSelect: onInfo },
     'separator',
-    { label: pinned ? 'Unpin from Browse' : 'Pin to Browse', icon: <PinIcon />, onSelect: onPin },
+    { label: pinned ? 'Unpin From Browse' : 'Pin to Browse', icon: <PinIcon />, onSelect: onPin },
   ]
   return (
     <li className="plb-item">

@@ -100,7 +100,7 @@ function open(id: string, tab?: string) {
   return { client, view }
 }
 
-const meta = () => screen.getByRole('list', { name: 'About this account' })
+const meta = () => screen.getByRole('list', { name: 'About This Account' })
 
 test('the header names the account, its status and what is known about it', async () => {
   passkeys = [{ id: 'k1' }]
@@ -118,7 +118,7 @@ test('the header names the account, its status and what is known about it', asyn
   expect(line).toHaveTextContent('Joined Mar 18, 2026')
   expect(line).toHaveTextContent('Last active 5 min ago')
   await waitFor(() => expect(line).toHaveTextContent('Sign-in: Password, Passkey, Pocket ID'))
-  expect(screen.getByRole('button', { name: 'Reset password' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Reset Password' })).toBeInTheDocument()
 })
 
 test('an account that never signed in, has no email and no way to sign in says so', async () => {
@@ -128,7 +128,7 @@ test('an account that never signed in, has no email and no way to sign in says s
   await waitFor(() => expect(meta()).toHaveTextContent('No way to sign in yet'))
   expect(meta()).toHaveTextContent('Never signed in')
   expect(meta()).not.toHaveTextContent('ada@example.com')
-  expect(screen.getByRole('button', { name: 'Set password' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Set Password' })).toBeInTheDocument()
   expect(screen.queryByText('You')).toBeNull()
 })
 
@@ -137,8 +137,8 @@ test('a disabled account shows the Disabled status and Enable user in the menu',
   await screen.findByRole('heading', { level: 1, name: 'Switched Off' })
   expect(screen.getByText('Disabled')).toBeInTheDocument()
   expect(screen.queryByText('Active')).toBeNull()
-  fireEvent.click(screen.getByRole('button', { name: 'More actions for Switched Off' }))
-  fireEvent.click(screen.getByRole('menuitem', { name: 'Enable user' }))
+  fireEvent.click(screen.getByRole('button', { name: 'More Actions for Switched Off' }))
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Enable User' }))
   await waitFor(() => expect(patches).toEqual([{ path: '/api/v1/admin/users/u-off', body: { disabled: false } }]))
   expect(await screen.findByText('Enabled Switched Off.')).toBeInTheDocument()
 })
@@ -146,8 +146,8 @@ test('a disabled account shows the Disabled status and Enable user in the menu',
 test('Disable user asks first, and names the consequence for your own account', async () => {
   open('u-ada')
   await screen.findByRole('heading', { level: 1, name: 'Ada Lovelace' })
-  fireEvent.click(screen.getByRole('button', { name: 'More actions for Ada Lovelace' }))
-  fireEvent.click(screen.getByRole('menuitem', { name: 'Disable user' }))
+  fireEvent.click(screen.getByRole('button', { name: 'More Actions for Ada Lovelace' }))
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Disable User' }))
   const ask = await screen.findByRole('alertdialog', { name: 'Disable Ada Lovelace?' })
   expect(ask.textContent).toMatch(/This is you/)
   expect(patches).toEqual([])
@@ -158,8 +158,8 @@ test('Disable user asks first, and names the consequence for your own account', 
 test('Disable user for somebody else says they are signed out everywhere', async () => {
   open('u-linus')
   await screen.findByRole('heading', { level: 1, name: 'Linus' })
-  fireEvent.click(screen.getByRole('button', { name: 'More actions for Linus' }))
-  fireEvent.click(screen.getByRole('menuitem', { name: 'Disable user' }))
+  fireEvent.click(screen.getByRole('button', { name: 'More Actions for Linus' }))
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Disable User' }))
   const ask = await screen.findByRole('alertdialog', { name: 'Disable Linus?' })
   expect(ask.textContent).toMatch(/signed out everywhere/)
 })
@@ -168,24 +168,24 @@ test('Create sign-in link opens the Sign-in tab', async () => {
   open('u-linus')
   await screen.findByRole('heading', { level: 1, name: 'Linus' })
   expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true')
-  fireEvent.click(screen.getByRole('button', { name: 'More actions for Linus' }))
-  fireEvent.click(screen.getByRole('menuitem', { name: 'Create sign-in link' }))
+  fireEvent.click(screen.getByRole('button', { name: 'More Actions for Linus' }))
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Create Sign-in Link' }))
   await waitFor(() => expect(screen.getByRole('tab', { name: 'Sign-in' })).toHaveAttribute('aria-selected', 'true'))
 })
 
 test('Reset password checks the length first, then sends the new password and says so', async () => {
   open('u-linus')
   await screen.findByRole('heading', { level: 1, name: 'Linus' })
-  fireEvent.click(screen.getByRole('button', { name: 'Reset password' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Reset Password' }))
   const dialog = await screen.findByRole('dialog', { name: 'Reset password for Linus' })
   expect(dialog.textContent).toMatch(/signs this user out everywhere/)
-  fireEvent.change(within(dialog).getByLabelText('New password'), { target: { value: 'short' } })
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Reset password' }))
+  fireEvent.change(within(dialog).getByLabelText('New Password'), { target: { value: 'short' } })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Reset Password' }))
   expect((await within(dialog).findByRole('alert')).textContent).toBe('This password is too short.')
   expect(within(dialog).getAllByText(/At least 12 characters/)).toHaveLength(1)
   expect(patches).toEqual([])
-  fireEvent.change(within(dialog).getByLabelText('New password'), { target: { value: 'correct horse battery' } })
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Reset password' }))
+  fireEvent.change(within(dialog).getByLabelText('New Password'), { target: { value: 'correct horse battery' } })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Reset Password' }))
   await waitFor(() => expect(patches).toEqual([{ path: '/api/v1/admin/users/u-linus', body: { password: 'correct horse battery' } }]))
   await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Reset password for Linus' })).toBeNull())
   expect(await screen.findByText('Reset the password of Linus.')).toBeInTheDocument()
@@ -194,14 +194,14 @@ test('Reset password checks the length first, then sends the new password and sa
 test('an account with no password gets Set password', async () => {
   open('u-nopw')
   await screen.findByRole('heading', { level: 1, name: 'No Password' })
-  fireEvent.click(screen.getByRole('button', { name: 'Set password' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Set Password' }))
   expect(await screen.findByRole('dialog', { name: 'Set password for No Password' })).toBeInTheDocument()
 })
 
 test('an account that does not exist says so, with a way back', async () => {
   open('u-ghost')
   expect(await screen.findByText('No such user')).toBeInTheDocument()
-  expect(screen.getByRole('link', { name: 'All users' })).toHaveAttribute('href', '/admin/users')
+  expect(screen.getByRole('link', { name: 'All Users' })).toHaveAttribute('href', '/admin/users')
 })
 
 test('a refetch that answers 404 replaces the page, old data or not', async () => {
@@ -217,7 +217,7 @@ test('the tab bar lists the seven tabs', async () => {
   open('u-linus')
   await screen.findByRole('heading', { level: 1, name: 'Linus' })
   const tabs = within(screen.getByRole('tablist', { name: 'User' })).getAllByRole('tab').map((t) => t.textContent)
-  expect(tabs).toEqual(['Overview', 'Profiles', 'Access & limits', 'Sign-in', 'Activity', 'Downloads', 'Preferences'])
+  expect(tabs).toEqual(['Overview', 'Profiles', 'Access & Limits', 'Sign-in', 'Activity', 'Downloads', 'Preferences'])
 })
 
 const figure = (name: string) => screen.getByRole('group', { name })
@@ -225,10 +225,10 @@ const figure = (name: string) => screen.getByRole('group', { name })
 test('Overview counts only this user\'s streams, and a capped list says "at least"', async () => {
   streams = { active: 4, transcodes: 2, items: [stream('1', 'u-linus', 'transcode'), stream('2', 'u-ada', 'remux'), stream('3', 'u-linus', 'direct')] }
   open('u-linus')
-  await waitFor(() => expect(figure('Streams now')).toHaveTextContent('2'))
-  expect(figure('Transcodes now')).toHaveTextContent('1')
-  expect(figure('Streams now')).toHaveTextContent('At least')
-  const now = await screen.findByRole('region', { name: 'Watching now' })
+  await waitFor(() => expect(figure('Streams Now')).toHaveTextContent('2'))
+  expect(figure('Transcodes Now')).toHaveTextContent('1')
+  expect(figure('Streams Now')).toHaveTextContent('At least')
+  const now = await screen.findByRole('region', { name: 'Watching Now' })
   expect(within(now).getByText('Film 1 (2000)')).toBeInTheDocument()
   expect(within(now).queryByText('Film 2 (2000)')).toBeNull()
 })
@@ -236,17 +236,17 @@ test('Overview counts only this user\'s streams, and a capped list says "at leas
 test('with every open session listed there is no "at least"; with no stream there is no Watching now card', async () => {
   streams = { active: 1, transcodes: 0, items: [stream('2', 'u-ada', 'remux')] }
   open('u-linus')
-  await waitFor(() => expect(figure('Streams now')).toHaveTextContent('0'))
-  expect(figure('Streams now')).not.toHaveTextContent('At least')
-  expect(screen.queryByRole('region', { name: 'Watching now' })).toBeNull()
+  await waitFor(() => expect(figure('Streams Now')).toHaveTextContent('0'))
+  expect(figure('Streams Now')).not.toHaveTextContent('At least')
+  expect(screen.queryByRole('region', { name: 'Watching Now' })).toBeNull()
 })
 
 test('Overview figures: libraries, requests off, watch time', async () => {
   open('u-linus')
   await waitFor(() => expect(figure('Libraries')).toHaveTextContent('2 of 7'))
   expect(figure('Requests')).toHaveTextContent('Off')
-  await waitFor(() => expect(figure('Watched, last 30 days')).toHaveTextContent('3 min'))
-  expect(figure('Watched, last 30 days')).toHaveTextContent('7 plays')
+  await waitFor(() => expect(figure('Watched, Last 30 Days')).toHaveTextContent('3 min'))
+  expect(figure('Watched, Last 30 Days')).toHaveTextContent('7 plays')
   expect(asked.some((u) => u.pathname === '/api/v1/requests')).toBe(false)
 })
 
@@ -267,14 +267,14 @@ test('Recently watched asks for the last five sessions of this user and links to
     played('s2', { title: { kind: 'series', id: 'x1', title: 'Lost', year: 2004 }, episode: { id: 'e1', season: 1, number: 2, title: 'Pilot' }, client_name: '', play_method: 'transcode' }),
   ]
   open('u-ada')
-  const card = await screen.findByRole('region', { name: 'Recently watched' })
+  const card = await screen.findByRole('region', { name: 'Recently Watched' })
   const rows = await within(card).findAllByRole('listitem')
   expect(rows).toHaveLength(2)
   expect(rows[0]).toHaveTextContent('Heat (1995)')
-  expect(rows[0]).toHaveTextContent('Direct stream · Web')
+  expect(rows[0]).toHaveTextContent('Direct Stream · Web')
   expect(rows[1]).toHaveTextContent('S01E02 · Pilot')
   expect(rows[1]).toHaveTextContent('Transcode')
-  expect(within(card).getByRole('link', { name: 'All activity' })).toHaveAttribute('href', '/admin/users/u-ada?tab=activity')
+  expect(within(card).getByRole('link', { name: 'All Activity' })).toHaveAttribute('href', '/admin/users/u-ada?tab=activity')
   const call = asked.find((u) => u.pathname === '/api/v1/admin/insights/history')!
   expect(call.searchParams.get('user_id')).toBe('u-ada')
   expect(call.searchParams.get('limit')).toBe('5')
@@ -283,7 +283,7 @@ test('Recently watched asks for the last five sessions of this user and links to
 
 test('Recently watched says when nothing was watched', async () => {
   open('u-ada')
-  const card = await screen.findByRole('region', { name: 'Recently watched' })
+  const card = await screen.findByRole('region', { name: 'Recently Watched' })
   expect(await within(card).findByText('Nothing watched in the last 30 days.')).toBeInTheDocument()
 })
 
@@ -291,9 +291,9 @@ test('Access names up to three libraries, then how many more, and links to Acces
   open('u-lib')
   const card = await screen.findByRole('region', { name: 'Access' })
   await waitFor(() => expect(card).toHaveTextContent('Lib a, Lib b, Lib c +2 more'))
-  expect(card).toHaveTextContent('Requests are off')
-  expect(card).toHaveTextContent('Not an admin')
-  expect(within(card).getByRole('link', { name: 'Access & limits' })).toHaveAttribute('href', '/admin/users/u-lib?tab=access')
+  expect(card).toHaveTextContent('Requests Are Off')
+  expect(card).toHaveTextContent('Not an Admin')
+  expect(within(card).getByRole('link', { name: 'Access & Limits' })).toHaveAttribute('href', '/admin/users/u-lib?tab=access')
 })
 
 test('Access shows the request permission', async () => {
@@ -309,5 +309,5 @@ test('Details lists the username, the email with its check, and the dates', asyn
   expect(card).toHaveTextContent('@ada')
   expect(card).toHaveTextContent('ada@example.com · Verified')
   expect(card).toHaveTextContent('Created')
-  expect(card).toHaveTextContent('Last change')
+  expect(card).toHaveTextContent('Last Change')
 })

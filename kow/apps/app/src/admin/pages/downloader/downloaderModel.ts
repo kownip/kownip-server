@@ -38,7 +38,7 @@ export const MAX_LIMIT_MB = 100_000
 export const limitBytes = (mb: number) => Math.max(MIN_SPEED_LIMIT, Math.round(mb * MB))
 
 /** What the limit button says. */
-export const limitLabel = (limit: number | null) => (limit == null ? 'No limit' : `Limit ${rate(limit)}`)
+export const limitLabel = (limit: number | null) => (limit == null ? 'No Limit' : `Limit ${rate(limit)}`)
 
 /** `Paused · resumes 14:05`, or `Paused` when only a person resumes it. */
 export const pausedText = (u: Pick<UsenetSnapshot, 'resume_at'>) => (u.resume_at ? `Paused · resumes ${clock(u.resume_at)}` : 'Paused')
@@ -135,7 +135,7 @@ export const ACCOUNT_STATE: Record<UsenetAccountState['state'], { word: string; 
   connected: { word: 'Connected', tone: 'positive' },
   connecting: { word: 'Connecting', tone: 'running' },
   idle: { word: 'Idle', tone: 'neutral' },
-  error: { word: "Can't connect", tone: 'negative' },
+  error: { word: "Can't Connect", tone: 'negative' },
   disabled: { word: 'Off', tone: 'neutral' },
 }
 

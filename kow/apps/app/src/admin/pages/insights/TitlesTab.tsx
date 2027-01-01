@@ -59,8 +59,8 @@ export function TitlesTab({ filters, all, sort, onSort }: TabProps & { sort: Ins
       {(data) => (
         <>
           <div className="ins-rank">
-            <span aria-hidden="true">Rank the lists by</span>
-            <Segmented label="Rank the lists by" options={SORTS} labels={SORT_LABEL} value={sort} onChange={(v) => onSort(v as InsightsSort)} />
+            <span aria-hidden="true">Rank the Lists By</span>
+            <Segmented label="Rank the Lists By" options={SORTS} labels={SORT_LABEL} value={sort} onChange={(v) => onSort(v as InsightsSort)} />
           </div>
           <Pair>
             <Card title="Movies" about={`The movies with the most ${by} in this range, top 10. Viewers counts different people.`}>
@@ -75,10 +75,10 @@ export function TitlesTab({ filters, all, sort, onSort }: TabProps & { sort: Ins
               <BarList label={`Libraries by ${by}`} ordered items={libraryItems(data.libraries, sort)} empty="Nobody played anything in this range." />
             </Card>
             <Card
-              title="Often left unfinished"
+              title="Often Left Unfinished"
               about="Titles with at least 3 plays, the largest share of plays that did not finish first. A play finishes when the title is marked watched or the position reaches 90%."
             >
-              <BarList label="Titles often left unfinished" ordered max={1} items={unfinishedItems(data.unfinished)} empty="No title with 3 plays or more was left unfinished in this range." />
+              <BarList label="Titles Often Left Unfinished" ordered max={1} items={unfinishedItems(data.unfinished)} empty="No title with 3 plays or more was left unfinished in this range." />
             </Card>
           </Pair>
         </>

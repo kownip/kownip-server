@@ -85,7 +85,7 @@ export function AppDrawer({ client, onClose, onSaved, onDeleted }: AppDrawerProp
   const formError = refusal && !refusal.field ? refusal.text : undefined
   const formId = useId()
   const changed = useChanged(draft)
-  const title = client ? `Edit ${client.name}` : 'Add app'
+  const title = client ? `Edit ${client.name}` : 'Add App'
 
   return (
     <Drawer
@@ -98,7 +98,7 @@ export function AppDrawer({ client, onClose, onSaved, onDeleted }: AppDrawerProp
           {formError && <FormNotice tone="negative">{formError}</FormNotice>}
           <DrawerCancel />
           <button className="btn primary" type="submit" form={formId} disabled={save.isPending}>
-            {save.isPending ? 'Saving…' : client ? 'Save' : 'Add app'}
+            {save.isPending ? 'Saving…' : client ? 'Save' : 'Add App'}
           </button>
         </>
       }
@@ -120,7 +120,7 @@ export function AppDrawer({ client, onClose, onSaved, onDeleted }: AppDrawerProp
         </div>
 
         <div className="field">
-          <label htmlFor={ids.redirect_uris}>Redirect addresses</label>
+          <label htmlFor={ids.redirect_uris}>Redirect Addresses</label>
           <textarea
             id={ids.redirect_uris}
             rows={3}
@@ -136,7 +136,7 @@ export function AppDrawer({ client, onClose, onSaved, onDeleted }: AppDrawerProp
         </div>
 
         <div className="field">
-          <label htmlFor={ids.post_logout_redirect_uris}>Sign-out redirect addresses</label>
+          <label htmlFor={ids.post_logout_redirect_uris}>Sign-out Redirect Addresses</label>
           <textarea
             id={ids.post_logout_redirect_uris}
             rows={2}
@@ -153,19 +153,19 @@ export function AppDrawer({ client, onClose, onSaved, onDeleted }: AppDrawerProp
 
         <fieldset className="app-options">
           <legend>Options</legend>
-          <Switch label="Public app" checked={draft.isPublic} onChange={(on) => set({ isPublic: on, ...(on ? { requirePkce: true } : {}) })} />
+          <Switch label="Public App" checked={draft.isPublic} onChange={(on) => set({ isPublic: on, ...(on ? { requirePkce: true } : {}) })} />
           <span className="field-hint">An app that can't keep a secret, for example a phone app or a single-page app. It has no secret and always uses PKCE.</span>
           <Switch label="Require PKCE" checked={draft.isPublic ? true : draft.requirePkce} disabled={draft.isPublic} onChange={(on) => set({ requirePkce: on })} />
-          <Switch label="Skip the consent screen" checked={draft.skipConsent} onChange={(on) => set({ skipConsent: on })} />
-          <Switch label="Allow plain http redirect addresses" checked={draft.allowHttp} onChange={(on) => set({ allowHttp: on })} />
+          <Switch label="Skip the Consent Screen" checked={draft.skipConsent} onChange={(on) => set({ skipConsent: on })} />
+          <Switch label="Allow Plain HTTP Redirect Addresses" checked={draft.allowHttp} onChange={(on) => set({ allowHttp: on })} />
           <span className="field-hint app-warn">Use this only for an app on your home network. Anyone on the network path can read an http address.</span>
         </fieldset>
 
         <div className="field">
-          <label htmlFor={ids.access_token_ttl_s}>Access token lifetime</label>
+          <label htmlFor={ids.access_token_ttl_s}>Access Token Lifetime</label>
           <TtlField
             id={ids.access_token_ttl_s}
-            label="Access token lifetime"
+            label="Access Token Lifetime"
             value={draft.access}
             invalid={!!fieldError('access_token_ttl_s')}
             describedBy={describe('access_token_ttl_s', `${ids.access_token_ttl_s}-hint`)}
@@ -176,10 +176,10 @@ export function AppDrawer({ client, onClose, onSaved, onDeleted }: AppDrawerProp
         </div>
 
         <div className="field">
-          <label htmlFor={ids.refresh_token_ttl_s}>Refresh token lifetime</label>
+          <label htmlFor={ids.refresh_token_ttl_s}>Refresh Token Lifetime</label>
           <TtlField
             id={ids.refresh_token_ttl_s}
-            label="Refresh token lifetime"
+            label="Refresh Token Lifetime"
             value={draft.refresh}
             invalid={!!fieldError('refresh_token_ttl_s')}
             describedBy={describe('refresh_token_ttl_s', `${ids.refresh_token_ttl_s}-hint`)}

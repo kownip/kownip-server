@@ -4787,7 +4787,7 @@ impl Requests {
     ) -> tokio::task::JoinHandle<()> {
         schedules.register(
             SWEEP.job,
-            "Request retry sweep",
+            "Request Retry Sweep",
             &moss_platform::schedule::Schedule::Every(
                 moss_platform::timestamp::Duration::from_std(SWEEP_EVERY),
             ),

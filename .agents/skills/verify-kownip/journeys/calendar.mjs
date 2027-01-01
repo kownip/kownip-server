@@ -139,7 +139,7 @@ async function onDesktop({ app, expect, step, evidence, saveJson, viewer, sound,
   expect((await added).status()).toBe(204)
 
   // cal-add: Add shows searches the library, and stays open for the next one.
-  await page.getByRole('button', { name: 'Add shows' }).first().click()
+  await page.getByRole('button', { name: 'Add Shows' }).first().click()
   const dialog = page.getByRole('dialog')
   await expect(dialog).toBeVisible()
   await sound(page, 'cal-add')
@@ -192,25 +192,25 @@ async function onDesktop({ app, expect, step, evidence, saveJson, viewer, sound,
   // The page opens folded at the episode: the hero, with the calendar button, is one click away.
   await expect(page.getByRole('region', { name: 'Episodes' })).toBeVisible()
   await evidence(page, 'cal-open')
-  await page.getByRole('button', { name: 'Expand hero' }).click()
-  const toggle = page.getByRole('button', { name: 'Remove from calendar' }).first()
+  await page.getByRole('button', { name: 'Expand Hero' }).click()
+  const toggle = page.getByRole('button', { name: 'Remove From Calendar' }).first()
   await expect(toggle).toBeVisible()
   await sound(page, 'cal-title')
 
   // cal-title: the title page's button removes and adds.
   await toggle.click()
-  await expect(page.getByRole('button', { name: 'Add to calendar' }).first()).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Add to Calendar' }).first()).toBeVisible()
   await expect.poll(async () => (await viewer.get(`/api/v1/me/calendar/series?from=${TODAY}`)).items.length).toBe(ADDED.length - 1)
-  await page.getByRole('button', { name: 'Add to calendar' }).first().click()
+  await page.getByRole('button', { name: 'Add to Calendar' }).first().click()
   await expect(toggle).toBeVisible()
   await evidence(page, 'cal-title-added')
 
   // cal-prefs: the settings, then off. Off takes the button away everywhere, and the page says how to turn it on.
   await page.goto(app('/preferences/calendar'))
-  await expect(page.getByRole('switch', { name: 'Show calendar' })).toBeChecked()
+  await expect(page.getByRole('switch', { name: 'Show Calendar' })).toBeChecked()
   await sound(page, 'cal-prefs')
-  await page.getByRole('switch', { name: 'Show calendar' }).click()
-  await expect(page.getByRole('switch', { name: 'Show calendar' })).not.toBeChecked()
+  await page.getByRole('switch', { name: 'Show Calendar' }).click()
+  await expect(page.getByRole('switch', { name: 'Show Calendar' })).not.toBeChecked()
   await expect.poll(async () => (await viewer.get('/api/v1/me/preferences/calendar')).value.enabled).toBe(false)
   await page.goto(app('/'))
   await page.reload()
@@ -255,7 +255,7 @@ async function onPhone({ app, expect, step, saveJson, viewer, sound, start }) {
   await sound(page, 'cal-empty')
 
   // cal-add
-  await page.getByRole('button', { name: 'Add shows' }).first().tap()
+  await page.getByRole('button', { name: 'Add Shows' }).first().tap()
   const dialog = page.getByRole('dialog')
   await sound(page, 'cal-add')
   const field = dialog.getByRole('searchbox')
@@ -288,20 +288,20 @@ async function onPhone({ app, expect, step, saveJson, viewer, sound, start }) {
   // cal-title
   await page.getByRole('link', { name: /The Apothecary Diaries/ }).or(page.getByRole('button', { name: /^The Apothecary Diaries/ })).first().tap()
   await expect(page).toHaveURL(/#\/title\//)
-  await expect(page.getByRole('button', { name: 'Remove from calendar' }).first()).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Remove From Calendar' }).first()).toBeVisible()
   await sound(page, 'cal-open')
   // The season chips stop below the sheet's close button.
   const close = await page.getByRole('dialog').getByRole('button', { name: 'Close' }).first().boundingBox()
   const chip = await page.getByRole('group', { name: 'Season' }).getByRole('button').first().boundingBox()
   expect(chip.y).toBeGreaterThanOrEqual(close.y + close.height - 1)
-  await page.getByRole('button', { name: 'Remove from calendar' }).first().scrollIntoViewIfNeeded()
+  await page.getByRole('button', { name: 'Remove From Calendar' }).first().scrollIntoViewIfNeeded()
   await sound(page, 'cal-title')
 
   // cal-prefs
   await page.goto(app('/preferences/calendar'))
-  await expect(page.getByRole('switch', { name: 'Show calendar' })).toBeChecked()
+  await expect(page.getByRole('switch', { name: 'Show Calendar' })).toBeChecked()
   await sound(page, 'cal-prefs')
-  await page.getByRole('switch', { name: 'Show calendar' }).tap()
+  await page.getByRole('switch', { name: 'Show Calendar' }).tap()
   await page.goto(app('/'))
   await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Library' })).toBeVisible()
   await expect(tab).toHaveCount(0)

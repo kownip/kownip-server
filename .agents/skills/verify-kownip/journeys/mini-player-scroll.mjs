@@ -26,7 +26,7 @@ export default async function miniPlayerScroll({ page, app, expect, step, eviden
   await expect(page).toHaveURL(/#\/watch\//)
   await expect(player).not.toHaveAttribute('data-boot', /.*/, { timeout: 30_000 })
   await expect(player).not.toHaveAttribute('data-opening', /.*/, { timeout: 15_000 })
-  const minimise = player.getByRole('button', { name: 'Minimise to a small window' })
+  const minimise = player.getByRole('button', { name: 'Minimise to a Small Window' })
   if ((await player.getAttribute('data-up')) === null) {
     if (phone) await player.locator('video').tap()
     else await player.hover()

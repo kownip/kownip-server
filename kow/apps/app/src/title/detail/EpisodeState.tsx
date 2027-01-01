@@ -30,8 +30,8 @@ export function episodeState(ep: EpisodeListItem, acq: EpisodeActivity | null, s
     return { kind: 'activity', activity: acq.kind, tone: TONE[acq.kind], tip: detail ? `${activityLabel(acq)} · ${detail}` : activityLabel(acq), ...(hasProgress(acq) ? { progress: acq.progress } : {}) }
   }
   if (searching) return { kind: 'activity', activity: 'search', tone: 'running', tip: 'Searching' }
-  if (isOwned(ep)) return { kind: 'file', text: quality ?? 'File', tip: quality ? `In the library · ${quality}` : 'In the library' }
-  if (ep.availability === 'unaired') { const d = airDate(ep.air_date); return { kind: 'unaired', tip: d ? `Airs ${d}` : 'Not aired yet' } }
+  if (isOwned(ep)) return { kind: 'file', text: quality ?? 'File', tip: quality ? `In the Library · ${quality}` : 'In the Library' }
+  if (ep.availability === 'unaired') { const d = airDate(ep.air_date); return { kind: 'unaired', tip: d ? `Airs ${d}` : 'Not Aired Yet' } }
   if (monitor?.unmonitored) return { kind: 'none', tip: 'Not monitored: search does not look for it' }
   return { kind: 'missing', tip: 'Missing: monitored and not in the library' }
 }

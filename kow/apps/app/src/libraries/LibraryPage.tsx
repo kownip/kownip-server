@@ -21,10 +21,10 @@ type Title = components['schemas']['Title']
 /** The sort choices. `shows` marks a choice that only a shows library offers. */
 const SORTS: { id: TitleSort; label: string; shows?: true }[] = [
   { id: 'title', label: 'Title A–Z' },
-  { id: 'release_desc', label: 'Release year' },
-  { id: 'added_desc', label: 'Date added' },
-  { id: 'episode_added_desc', label: 'Latest episode added', shows: true },
-  { id: 'episode_aired_desc', label: 'Latest episode aired', shows: true },
+  { id: 'release_desc', label: 'Release Year' },
+  { id: 'added_desc', label: 'Date Added' },
+  { id: 'episode_added_desc', label: 'Latest Episode Added', shows: true },
+  { id: 'episode_aired_desc', label: 'Latest Episode Aired', shows: true },
   { id: 'rating_desc', label: 'Rating' },
 ]
 const sortsFor = (kind: Library['kind']) => (kind === 'shows' ? SORTS : SORTS.filter((s) => !s.shows))
@@ -72,7 +72,7 @@ function TitleCardMore({ t, load, onOpen }: { t: Title; load: boolean; onOpen: (
   // The dialogs sit outside the overlay, which lets clicks through (pointer-events: none) and would pass that on.
   return (<>
     <div className="lp-card-more">
-      <Menu label={`${t.title} actions`} triggerLabel={`More actions for ${t.title}`} triggerClassName="lp-card-more-btn" triggerMaterial="control" alignStart={false} items={more}
+      <Menu label={`${t.title} actions`} triggerLabel={`More Actions for ${t.title}`} triggerClassName="lp-card-more-btn" triggerMaterial="control" alignStart={false} items={more}
         onOpenChange={(open) => { if (open) onOpen() }}>
         <DotsIcon />
       </Menu>
@@ -133,7 +133,7 @@ function Titles({ lib, collections, params, setParams }: { lib: Library; collect
     setParams(next)
   }
   const sorts: MenuEntry[] = options.map((s) => ({ label: s.label, checked: s.id === sort, onSelect: () => set('sort', s.id === 'title' ? '' : s.id) }))
-  const genreItems: MenuEntry[] = [{ label: 'All genres', checked: !genre, onSelect: () => set('genre', '') }, ...genres.map((g) => ({ label: g, checked: g === genre, onSelect: () => set('genre', g) }))]
+  const genreItems: MenuEntry[] = [{ label: 'All Genres', checked: !genre, onSelect: () => set('genre', '') }, ...genres.map((g) => ({ label: g, checked: g === genre, onSelect: () => set('genre', g) }))]
   const collectionItems: MenuEntry[] = [{ label: 'All', checked: !collection, onSelect: () => set('collection', '') }, ...collections.map((c) => ({ label: c.name, checked: c.id === collection, onSelect: () => set('collection', c.id) }))]
   const letters = new Set(loaded.map((t) => letterOf(t.title)))
   const jump = (letter: string) => document.querySelector(`.lp-grid [data-letter="${letter}"]`)?.scrollIntoView({ behavior: scrollBehavior(), block: 'start' })
@@ -142,22 +142,22 @@ function Titles({ lib, collections, params, setParams }: { lib: Library; collect
   return (
     <>
       {phone ? (
-        <div className="lp-tools lp-tools--phone" role="toolbar" aria-label="Sort and filter">
+        <div className="lp-tools lp-tools--phone" role="toolbar" aria-label="Sort and Filter">
           <span className="lp-grow" />
           <button type="button" className="lp-chip" aria-haspopup="dialog" onClick={() => setSheet(true)}>
             <SlidersIcon /><span>{filtered ? `${sortLabel} · ${filtered}` : sortLabel}</span>
           </button>
         </div>
-      ) : <div className="lp-tools" role="toolbar" aria-label="Sort and filter">
-        <Select name="Genre" value={genre || 'All genres'} items={genreItems} navigateOnArrows />
+      ) : <div className="lp-tools" role="toolbar" aria-label="Sort and Filter">
+        <Select name="Genre" value={genre || 'All Genres'} items={genreItems} navigateOnArrows />
         {collections.length > 0 && <Select name="Collection" value={collections.find((c) => c.id === collection)?.name ?? 'All'} items={collectionItems} navigateOnArrows />}
         <span className="lp-grow" />
         <label className="lp-find"><span className="sr">Find in {lib.name}</span><input type="search" maxLength={200} placeholder={`Find in ${lib.name}`} value={find} onChange={(e) => setFind(e.target.value)} /></label>
-        <Select name="Sort by" value={sortLabel} items={sorts} navigateOnArrows />
+        <Select name="Sort By" value={sortLabel} items={sorts} navigateOnArrows />
       </div>}
       {sheet && (
-        <Drawer variant="bottom" title="Sort and filter" onClose={() => setSheet(false)} className="lp-sheet">
-          <SheetChoices label="Sort by" items={sorts} />
+        <Drawer variant="bottom" title="Sort and Filter" onClose={() => setSheet(false)} className="lp-sheet">
+          <SheetChoices label="Sort By" items={sorts} />
           {genres.length > 0 && <SheetChoices label="Genre" items={genreItems} />}
           {collections.length > 0 && <SheetChoices label="Collection" items={collectionItems} />}
         </Drawer>
@@ -169,13 +169,13 @@ function Titles({ lib, collections, params, setParams }: { lib: Library; collect
           <div className="lp-layout" data-rail-entry aria-busy={stale || undefined}>
             <div className="lp-grid" style={{ '--cs': SIZE_SCALE[size] } as CSSProperties}>{loaded.map((t) => <TitleCard key={t.id} t={t} width={posterWidth} />)}</div>
             {sort === 'title' && !phone && (
-              <div className="lp-az" role="group" aria-label="Jump to letter">
+              <div className="lp-az" role="group" aria-label="Jump to Letter">
                 {['#', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].map((c) => <button key={c} type="button" disabled={!letters.has(c)} aria-label={`Jump to ${c}`} onClick={() => jump(c)}>{c}</button>)}
               </div>
             )}
           </div>
         )}
-      {query.hasNextPage && <div className="lp-more"><button type="button" className="btn" disabled={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>{query.isFetchingNextPage ? 'Loading…' : 'Load more'}</button></div>}
+      {query.hasNextPage && <div className="lp-more"><button type="button" className="btn" disabled={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>{query.isFetchingNextPage ? 'Loading…' : 'Load More'}</button></div>}
     </>
   )
 }

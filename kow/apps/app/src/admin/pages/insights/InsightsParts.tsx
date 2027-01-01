@@ -9,7 +9,7 @@ import { startsBeforeHistory, titleText } from './insightsModel'
 import { PIN_CARDS, usePins, type PinId } from './pins'
 import { dateText } from '../../dates'
 
-/** What every tab gets from the page: the parameters of its call, and whether the range is "All time". */
+/** What every tab gets from the page: the parameters of its call, and whether the range is "All Time". */
 export interface TabProps { filters: InsightsSessionFilters; all: boolean }
 
 /** A tab's row of figures, over its cards. It is a region named "Overview"; `about` says what the figures count, in a
@@ -147,7 +147,7 @@ export function TitleLink({ title }: { title: InsightsTitleRef }) {
 
 /** What the history does not cover. With no history at all, kownip starts recording now; with a range that starts
     before the history, the first days are empty because nothing was recorded then, not because nobody watched. For
-    "All time" the charts start where the history does, so that is what the note says. */
+    "All Time" the charts start where the history does, so that is what the note says. */
 export function HistoryNotes({ range, all }: { range: InsightsRange; all: boolean }) {
   if (range.history_since === null) {
     return (
@@ -164,7 +164,7 @@ export function HistoryNotes({ range, all }: { range: InsightsRange; all: boolea
       <InfoIcon />
       <span>
         {all
-          ? `Recorded since ${since}, so "All time" starts there.`
+          ? `Recorded since ${since}, so "All Time" starts there.`
           : `Recorded since ${since}. The days before it show no playback.`}
       </span>
     </p>

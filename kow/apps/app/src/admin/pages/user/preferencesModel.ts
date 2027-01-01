@@ -4,7 +4,7 @@
 import { BADGES } from '../../../badges/model'
 import type { UserPreferences } from '../../api/queries/users'
 
-export const AREAS = ['Playback', 'Subtitles and languages', 'Appearance', 'Browsing and controls', 'Admin portal', 'Other'] as const
+export const AREAS = ['Playback', 'Subtitles and Languages', 'Appearance', 'Browsing and Controls', 'Admin Portal', 'Other'] as const
 export type Area = (typeof AREAS)[number]
 
 export interface PreferenceLine { area: Area; label: string; value: string }
@@ -33,20 +33,20 @@ const languageNames = (() => {
 
 /** "en" as "English", "pt-BR" as "Brazilian Portuguese". `original` and `none` are the two words moss also accepts. */
 export function languageText(code: string): string {
-  if (code === 'original') return 'Original audio language'
+  if (code === 'original') return 'Original Audio Language'
   if (code === 'none') return 'None'
   try { return languageNames?.of(code) ?? code } catch { return code }
 }
 const language: Show = (v) => (typeof v === 'string' ? languageText(v) : JSON.stringify(v))
 
-const swipe = words({ none: 'Nothing', play: 'Play', restart: 'Play from the start', watched: 'Mark as watched', search: 'Search' })
-const font = words({ sans: 'Sans serif', serif: 'Serif', rounded: 'Rounded', mono: 'Monospace', dyslexia: 'Dyslexia friendly' })
-const edge = words({ none: 'None', outline: 'Outline', 'outline-shadow': 'Outline and shadow', shadow: 'Shadow', raised: 'Raised' })
+const swipe = words({ none: 'Nothing', play: 'Play', restart: 'Play From the Start', watched: 'Mark As Watched', search: 'Search' })
+const font = words({ sans: 'Sans Serif', serif: 'Serif', rounded: 'Rounded', mono: 'Monospace', dyslexia: 'Dyslexia Friendly' })
+const edge = words({ none: 'None', outline: 'Outline', 'outline-shadow': 'Outline and Shadow', shadow: 'Shadow', raised: 'Raised' })
 
 const libraryNames: Show = (v, libraries) => {
   const ids = Array.isArray(v) ? v.map(String) : []
   if (ids.length === 0) return 'None'
-  return ids.map((id) => (libraries ? (libraries.get(id) ?? 'A removed library') : id)).join(', ')
+  return ids.map((id) => (libraries ? (libraries.get(id) ?? 'A Removed Library') : id)).join(', ')
 }
 
 /** The rows of Home in the user's own order. A library reads as its name, and a collection has no name here. */
@@ -57,63 +57,63 @@ const homeRows: Show = (v, libraries) => (Array.isArray(v) ? v.map(String) : [])
   if (kind === 'collection') return `Collection ${id}`
   return HOME_ROWS[id] ?? id
 }).join(', ') || 'None'
-const HOME_ROWS: Record<string, string> = { continue: 'Continue watching', just_added: 'Just added', top_rated: 'Top rated' }
+const HOME_ROWS: Record<string, string> = { continue: 'Continue Watching', just_added: 'Just Added', top_rated: 'Top Rated' }
 const badgeNames: Show = (v) => (Array.isArray(v) ? v.map((id) => BADGES.find((badge) => badge.id === id)?.name ?? String(id)).join(', ') || 'None' : String(v))
 
 interface Field { area: Area; label: string; show: Show }
 
 /** Each field as `<key>.<path inside the document>`. `version` is not a choice and is left out. */
 const FIELDS: Record<string, Field> = {
-  'playback.autoplay_next_episode': { area: 'Playback', label: 'Play next episode automatically', show: onOff },
-  'playback.seek_seconds': { area: 'Playback', label: 'Seek interval', show: seconds },
-  'playback.quality': { area: 'Playback', label: 'Preferred quality', show: words({ auto: 'Automatic', original: 'Original', '1080p': '1080p', '720p': '720p', '480p': '480p' }) },
-  'playback.hide_controls_seconds': { area: 'Playback', label: 'Hide controls after', show: (v) => (v === 0 ? 'Never' : seconds(v)) },
-  'playback.skip_buttons': { area: 'Playback', label: 'Skip intro button', show: onOff },
-  'playback.remember_volume': { area: 'Playback', label: 'Remember volume', show: onOff },
+  'playback.autoplay_next_episode': { area: 'Playback', label: 'Play Next Episode Automatically', show: onOff },
+  'playback.seek_seconds': { area: 'Playback', label: 'Seek Interval', show: seconds },
+  'playback.quality': { area: 'Playback', label: 'Preferred Quality', show: words({ auto: 'Automatic', original: 'Original', '1080p': '1080p', '720p': '720p', '480p': '480p' }) },
+  'playback.hide_controls_seconds': { area: 'Playback', label: 'Hide Controls After', show: (v) => (v === 0 ? 'Never' : seconds(v)) },
+  'playback.skip_buttons': { area: 'Playback', label: 'Skip Intro Button', show: onOff },
+  'playback.remember_volume': { area: 'Playback', label: 'Remember Volume', show: onOff },
 
-  'playback.audio.language': { area: 'Subtitles and languages', label: 'Default audio language', show: language },
-  'playback.subtitles.mode': { area: 'Subtitles and languages', label: 'Subtitles', show: words({ off: 'Off', foreign_only: 'Foreign audio only', always: 'Always' }) },
-  'playback.subtitles.language': { area: 'Subtitles and languages', label: 'Default subtitle language', show: language },
-  'audio-language.language': { area: 'Subtitles and languages', label: 'Default audio language', show: language },
-  'subtitle-language.language': { area: 'Subtitles and languages', label: 'Default subtitle language', show: language },
-  'subtitle-style.preset': { area: 'Subtitles and languages', label: 'Subtitle style preset', show: text },
-  'subtitle-style.account.size': { area: 'Subtitles and languages', label: 'Subtitle size', show: (v) => `${v}% of the picture height` },
-  'subtitle-style.account.font': { area: 'Subtitles and languages', label: 'Subtitle font', show: font },
-  'subtitle-style.account.color': { area: 'Subtitles and languages', label: 'Subtitle colour', show: text },
-  'subtitle-style.account.edge': { area: 'Subtitles and languages', label: 'Subtitle edge', show: edge },
-  'subtitle-style.account.edgeColor': { area: 'Subtitles and languages', label: 'Subtitle edge colour', show: text },
-  'subtitle-style.account.edgeSize': { area: 'Subtitles and languages', label: 'Subtitle edge size', show: text },
-  'subtitle-style.account.edgeAngle': { area: 'Subtitles and languages', label: 'Subtitle edge angle', show: (v) => `${v} degrees` },
-  'subtitle-style.account.position': { area: 'Subtitles and languages', label: 'Subtitle position', show: percent },
-  'subtitle-style.account.overrideEmbedded': { area: 'Subtitles and languages', label: 'Replace the style of embedded subtitles', show: onOff },
-  'subtitle-style.account.background.color': { area: 'Subtitles and languages', label: 'Subtitle background colour', show: text },
-  'subtitle-style.account.background.opacity': { area: 'Subtitles and languages', label: 'Subtitle background opacity', show: text },
-  'subtitle-style.account.background.padding': { area: 'Subtitles and languages', label: 'Subtitle background padding', show: text },
+  'playback.audio.language': { area: 'Subtitles and Languages', label: 'Default Audio Language', show: language },
+  'playback.subtitles.mode': { area: 'Subtitles and Languages', label: 'Subtitles', show: words({ off: 'Off', foreign_only: 'Foreign Audio Only', always: 'Always' }) },
+  'playback.subtitles.language': { area: 'Subtitles and Languages', label: 'Default Subtitle Language', show: language },
+  'audio-language.language': { area: 'Subtitles and Languages', label: 'Default Audio Language', show: language },
+  'subtitle-language.language': { area: 'Subtitles and Languages', label: 'Default Subtitle Language', show: language },
+  'subtitle-style.preset': { area: 'Subtitles and Languages', label: 'Subtitle Style Preset', show: text },
+  'subtitle-style.account.size': { area: 'Subtitles and Languages', label: 'Subtitle Size', show: (v) => `${v}% of the picture height` },
+  'subtitle-style.account.font': { area: 'Subtitles and Languages', label: 'Subtitle Font', show: font },
+  'subtitle-style.account.color': { area: 'Subtitles and Languages', label: 'Subtitle Colour', show: text },
+  'subtitle-style.account.edge': { area: 'Subtitles and Languages', label: 'Subtitle Edge', show: edge },
+  'subtitle-style.account.edgeColor': { area: 'Subtitles and Languages', label: 'Subtitle Edge Colour', show: text },
+  'subtitle-style.account.edgeSize': { area: 'Subtitles and Languages', label: 'Subtitle Edge Size', show: text },
+  'subtitle-style.account.edgeAngle': { area: 'Subtitles and Languages', label: 'Subtitle Edge Angle', show: (v) => `${v} degrees` },
+  'subtitle-style.account.position': { area: 'Subtitles and Languages', label: 'Subtitle Position', show: percent },
+  'subtitle-style.account.overrideEmbedded': { area: 'Subtitles and Languages', label: 'Replace the Style of Embedded Subtitles', show: onOff },
+  'subtitle-style.account.background.color': { area: 'Subtitles and Languages', label: 'Subtitle Background Colour', show: text },
+  'subtitle-style.account.background.opacity': { area: 'Subtitles and Languages', label: 'Subtitle Background Opacity', show: text },
+  'subtitle-style.account.background.padding': { area: 'Subtitles and Languages', label: 'Subtitle Background Padding', show: text },
 
-  'appearance.scheme': { area: 'Appearance', label: 'Color palette', show: words({ moss: 'Fern', ocean: 'Ocean', canyon: 'Canyon', nebula: 'Nebula', blossom: 'Blossom' }) },
-  'appearance.cardSize': { area: 'Appearance', label: 'Poster size', show: words({ compact: 'Compact', medium: 'Medium', large: 'Large', 'x-large': 'Extra large' }) },
-  'appearance.keyboardHelpButton': { area: 'Appearance', label: 'Keyboard help button', show: onOff },
-  'appearance.keyboardTipsDisabled': { area: 'Appearance', label: 'Keyboard tips turned off', show: onOff },
+  'appearance.scheme': { area: 'Appearance', label: 'Color Palette', show: words({ moss: 'Fern', ocean: 'Ocean', canyon: 'Canyon', nebula: 'Nebula', blossom: 'Blossom' }) },
+  'appearance.cardSize': { area: 'Appearance', label: 'Poster Size', show: words({ compact: 'Compact', medium: 'Medium', large: 'Large', 'x-large': 'Extra Large' }) },
+  'appearance.keyboardHelpButton': { area: 'Appearance', label: 'Keyboard Help Button', show: onOff },
+  'appearance.keyboardTipsDisabled': { area: 'Appearance', label: 'Keyboard Tips Turned Off', show: onOff },
 
-  'home.heroBanner': { area: 'Appearance', label: 'Hero banner on Home', show: onOff },
-  'home.continueWatching': { area: 'Appearance', label: 'Continue watching on Home', show: onOff },
-  'home.rowOrder': { area: 'Appearance', label: 'Row order on Home', show: words({ default: 'Default', custom: 'Custom' }) },
-  'home.customOrder': { area: 'Appearance', label: 'Custom order of the Home rows', show: homeRows },
+  'home.heroBanner': { area: 'Appearance', label: 'Hero Banner on Home', show: onOff },
+  'home.continueWatching': { area: 'Appearance', label: 'Continue Watching on Home', show: onOff },
+  'home.rowOrder': { area: 'Appearance', label: 'Row Order on Home', show: words({ default: 'Default', custom: 'Custom' }) },
+  'home.customOrder': { area: 'Appearance', label: 'Custom Order of the Home Rows', show: homeRows },
 
-  'browse.pinnedLibraries': { area: 'Browsing and controls', label: 'Libraries pinned to Browse', show: libraryNames },
-  'browse.searchView': { area: 'Browsing and controls', label: 'Search results', show: words({ list: 'List', cards: 'Cards' }) },
-  'swipe-actions.leftShort': { area: 'Browsing and controls', label: 'Short swipe left', show: swipe },
-  'swipe-actions.leftLong': { area: 'Browsing and controls', label: 'Long swipe left', show: swipe },
-  'swipe-actions.rightShort': { area: 'Browsing and controls', label: 'Short swipe right', show: swipe },
-  'swipe-actions.rightLong': { area: 'Browsing and controls', label: 'Long swipe right', show: swipe },
+  'browse.pinnedLibraries': { area: 'Browsing and Controls', label: 'Libraries Pinned to Browse', show: libraryNames },
+  'browse.searchView': { area: 'Browsing and Controls', label: 'Search Results', show: words({ list: 'List', cards: 'Cards' }) },
+  'swipe-actions.leftShort': { area: 'Browsing and Controls', label: 'Short Swipe Left', show: swipe },
+  'swipe-actions.leftLong': { area: 'Browsing and Controls', label: 'Long Swipe Left', show: swipe },
+  'swipe-actions.rightShort': { area: 'Browsing and Controls', label: 'Short Swipe Right', show: swipe },
+  'swipe-actions.rightLong': { area: 'Browsing and Controls', label: 'Long Swipe Right', show: swipe },
 
-  'badges.enabled': { area: 'Appearance', label: 'Badges on posters', show: onOff },
-  'badges.show': { area: 'Appearance', label: 'Badges to show', show: badgeNames },
-  'badges.corner': { area: 'Appearance', label: 'Badge position', show: words({ 'top-left': 'Top left', 'top-right': 'Top right', 'bottom-left': 'Bottom left' }) },
-  'badges.look': { area: 'Appearance', label: 'Badge style', show: words({ dark: 'Dark', light: 'Light', accent: 'Accent' }) },
+  'badges.enabled': { area: 'Appearance', label: 'Badges on Posters', show: onOff },
+  'badges.show': { area: 'Appearance', label: 'Badges to Show', show: badgeNames },
+  'badges.corner': { area: 'Appearance', label: 'Badge Position', show: words({ 'top-left': 'Top Left', 'top-right': 'Top Right', 'bottom-left': 'Bottom Left' }) },
+  'badges.look': { area: 'Appearance', label: 'Badge Style', show: words({ dark: 'Dark', light: 'Light', accent: 'Accent' }) },
 
-  'admin-portal.refreshSeconds': { area: 'Admin portal', label: 'Refresh the lists', show: (v) => (v === 0 ? 'Off' : `Every ${seconds(v)}`) },
-  'admin-portal.showAdvancedSettings': { area: 'Admin portal', label: 'Show advanced settings', show: onOff },
+  'admin-portal.refreshSeconds': { area: 'Admin Portal', label: 'Refresh the Lists', show: (v) => (v === 0 ? 'Off' : `Every ${seconds(v)}`) },
+  'admin-portal.showAdvancedSettings': { area: 'Admin Portal', label: 'Show Advanced Settings', show: onOff },
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -155,7 +155,7 @@ export function preferenceSections(prefs: UserPreferences, libraries: LibraryNam
   const note = titles > 0 ? `${titles.toLocaleString()} ${titles === 1 ? 'title has' : 'titles have'} their own audio or subtitle choice.` : undefined
   return AREAS.flatMap((area): PreferenceSection[] => {
     const own = lines.filter((l) => l.area === area)
-    const sectionNote = area === 'Subtitles and languages' ? note : undefined
+    const sectionNote = area === 'Subtitles and Languages' ? note : undefined
     if (own.length === 0 && !sectionNote) return []
     return [{ area, lines: own, changedAt: changed.get(area) ?? null, ...(sectionNote ? { note: sectionNote } : {}) }]
   })

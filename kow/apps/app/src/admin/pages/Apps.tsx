@@ -26,7 +26,7 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 /** Shown instead of the table when the server cannot sign people in to other apps. */
 function ProviderOff() {
   return (
-    <Panel title="Signing in to other apps is off" className="apps-off">
+    <Panel title="Signing in to Other Apps Is Off" className="apps-off">
       <p>kownip can sign people in to other apps only when the public URL of this server uses https, or is localhost.</p>
       <p>
         Set the public URL on the <Link to={PUBLIC_URL_LINK}>Networking</Link> page. The change applies at once, and this tab
@@ -69,11 +69,11 @@ export function Apps() {
       onSelect: () => tablePrefs.toggle(column.id),
     })),
     'separator',
-    { label: 'Show all columns', onSelect: tablePrefs.showAll },
+    { label: 'Show All Columns', onSelect: tablePrefs.showAll },
   ]
   const hidden = columnChoices.filter((column) => tablePrefs.isHidden(column.id)).length
   const customised = columnChoices.some((column) => tablePrefs.isHidden(column.id) !== DEFAULT_HIDDEN.includes(column.id))
-  const settingsLabel = !customised ? 'Table settings' : `Table settings: ${hidden} of ${columnChoices.length} columns hidden`
+  const settingsLabel = !customised ? 'Table Settings' : `Table Settings: ${hidden} of ${columnChoices.length} columns hidden`
 
   const doRotate = () => {
     setRotateError(undefined)
@@ -94,26 +94,26 @@ export function Apps() {
 
   return (
     <>
-      <SettingsSection title="Sign-in apps" about="Each app here sends people to kownip to sign in, and gets an ID and a secret. kownip signs the tokens it gives the app.">
-        <Toolbar label="App actions" lead={<span className="count">{lead}</span>}>
+      <SettingsSection title="Sign-in Apps" about="Each app here sends people to kownip to sign in, and gets an ID and a secret. kownip signs the tokens it gives the app.">
+        <Toolbar label="App Actions" lead={<span className="count">{lead}</span>}>
           <ToolGroup>
-            <button type="button" className="icon-btn add-btn" aria-label="Add app" disabled={off} onClick={() => setOpen({})}>
+            <button type="button" className="icon-btn add-btn" aria-label="Add App" disabled={off} onClick={() => setOpen({})}>
               <AddIcon />
-              <Tip>Add app</Tip>
+              <Tip>Add App</Tip>
             </button>
           </ToolGroup>
           <ToolDivider />
           <ToolGroup>
-            <button type="button" className="icon-btn" aria-label="Refresh apps" disabled={off} onClick={retry}>
+            <button type="button" className="icon-btn" aria-label="Refresh Apps" disabled={off} onClick={retry}>
               <RefreshIcon />
-              <Tip>Refresh apps</Tip>
+              <Tip>Refresh Apps</Tip>
             </button>
-            <button type="button" className="icon-btn" aria-label="Rotate signing key" disabled={off} onClick={() => { setRotateError(undefined); setRotating(true) }}>
+            <button type="button" className="icon-btn" aria-label="Rotate Signing Key" disabled={off} onClick={() => { setRotateError(undefined); setRotating(true) }}>
               <KeyIcon />
-              <Tip>Rotate signing key</Tip>
+              <Tip>Rotate Signing Key</Tip>
             </button>
             <Menu
-              label="Table settings"
+              label="Table Settings"
               triggerClassName={`icon-btn table-settings-btn${customised ? ' on' : ''}`}
               triggerLabel={settingsLabel}
               triggerTip={settingsLabel}
@@ -137,7 +137,7 @@ export function Apps() {
           </section>
         ) : clients.length === 0 ? (
           <section aria-label="Apps">
-            <EmptyState className="empty" action={<button className="btn" type="button" onClick={() => setOpen({})}>Add an app</button>}>No apps yet. Add one so people can sign in to it with their kownip account.</EmptyState>
+            <EmptyState className="empty" action={<button className="btn" type="button" onClick={() => setOpen({})}>Add an App</button>}>No apps yet. Add one so people can sign in to it with their kownip account.</EmptyState>
           </section>
         ) : rows.length === 0 ? (
           <EmptyState className="live-none" role="status">No app matches this search.</EmptyState>
@@ -166,7 +166,7 @@ export function Apps() {
         <ConfirmDialog
           layer="page"
           title="Rotate the signing key?"
-          confirmLabel="Rotate key"
+          confirmLabel="Rotate Key"
           pendingLabel="Rotating…"
           pending={rotate.isPending}
           onConfirm={doRotate}

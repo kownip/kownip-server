@@ -85,16 +85,16 @@ export function LiveLogPanel({
     <>
       <div className="live-log-bar">
         {scope ? <strong className="live-log-scope" aria-live="polite">{scope.label}</strong> : statusLabel}
-        {scope?.onShowAll && <button type="button" className="btn" onClick={scope.onShowAll}>{scope.showAllLabel ?? 'Show all task logs'}</button>}
+        {scope?.onShowAll && <button type="button" className="btn" onClick={scope.onShowAll}>{scope.showAllLabel ?? 'Show All Task Logs'}</button>}
         <Select
-          name="Lowest level"
+          name="Lowest Level"
           hideName
           value={andUp(level)}
           items={LEVELS.map((l) => ({ label: andUp(l), checked: l === level, onSelect: () => setLevel(l) }))}
         />
         <button type="button" className="btn" onClick={() => setCleared(stream.lines.at(-1)?.n ?? -1)}>Clear</button>
         {onClose && (
-          <button type="button" className="icon-btn" aria-label="Close live log" onClick={onClose}><CloseIcon /></button>
+          <button type="button" className="icon-btn" aria-label="Close Live Log" onClick={onClose}><CloseIcon /></button>
         )}
       </div>
       {stream.dropped > 0 && <p className="drawer-note">{stream.dropped.toLocaleString('en-GB')} older lines were trimmed before this stream began.</p>}
@@ -104,7 +104,7 @@ export function LiveLogPanel({
         <ol
           ref={list}
           className="job-log"
-          aria-label="Live log"
+          aria-label="Live Log"
           onScroll={() => {
             const el = list.current
             if (el) stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24

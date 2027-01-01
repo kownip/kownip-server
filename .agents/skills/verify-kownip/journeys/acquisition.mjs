@@ -45,7 +45,7 @@ export default async function acquisition(t) {
     await expect(section.getByRole('switch')).toBeChecked({ checked: !to })
     await section.getByRole('switch').click()
     await expect(section.getByRole('switch')).toBeChecked({ checked: to })
-    await expect(section.getByText('Restart needed')).toBeVisible()
+    await expect(section.getByText('Restart Needed')).toBeVisible()
     await expect(section.getByText('Saved')).toBeVisible()
     await evidence(desktop, `${id}.saved`)
     const saved = (await (await api()).get('/api/v1/admin/config')).items.find((i) => i.key === SETTING)
@@ -79,7 +79,7 @@ export default async function acquisition(t) {
     await evidence(desktop, `${id}.nav`)
     for (const route of PAGES) {
       await visit(desktop, `/admin/${route}`)
-      const missing = desktop.getByText('Not found', { exact: true }).first()
+      const missing = desktop.getByText('Not Found', { exact: true }).first()
       if (on) {
         await expect(desktop.getByRole('heading', { name: { requests: 'Requests', releases: 'Releases', download: 'Download' }[route.split('/')[0]], level: 1 }), route).toBeVisible()
         await expect(missing, route).toBeHidden()
@@ -99,7 +99,7 @@ export default async function acquisition(t) {
       const dialog = desktop.getByRole('dialog').last()
       await expect(dialog.getByText(/folder/i).first()).toBeVisible()
       await expect(dialog.getByRole('switch', { name: 'Monitored', exact: true })).toHaveCount(on ? 1 : 0)
-      await expect(dialog.getByText('Quality profile', { exact: true })).toHaveCount(on ? 1 : 0)
+      await expect(dialog.getByText('Quality Profile', { exact: true })).toHaveCount(on ? 1 : 0)
       await evidence(desktop, `${id}.${kind}-edit`)
     }
 

@@ -11,7 +11,7 @@ export default async function searchAdmin({ page, open, app, expect, step, evide
     await p.goto(app('/'))
     await p.getByRole('toolbar', { name: 'Main' }).getByRole('button', { name: 'Search' }).click()
     await expect(pane(p)).toBeVisible()
-    return pane(p).getByRole('group', { name: 'Filter results' })
+    return pane(p).getByRole('group', { name: 'Filter Results' })
   }
 
   step('sys-chip: a viewer has no Server Settings filter')

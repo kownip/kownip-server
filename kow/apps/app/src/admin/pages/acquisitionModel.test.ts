@@ -178,7 +178,7 @@ test('the summary names format scores when a profile has any', () => {
 
 test('the card status names the upgrade state and the cutoff quality', () => {
   expect(cardStatus(draft(), nameOf)).toEqual({ active: true, upgrades: 'Upgrades on', cutoff: 'B' })
-  expect(cardStatus(draft({ upgradeAllowed: false }), nameOf)).toEqual({ active: false, upgrades: 'Upgrades off', cutoff: 'B' })
+  expect(cardStatus(draft({ upgradeAllowed: false }), nameOf)).toEqual({ active: false, upgrades: 'Upgrades Off', cutoff: 'B' })
   const blocked = draft({ items: [{ qualities: ['a'], allowed: false }], cutoff: 0 })
   expect(cardStatus(blocked, nameOf).cutoff).toBeUndefined()
 })

@@ -13,7 +13,7 @@ afterEach(() => onClose.mockReset())
 
 function Form({ panel: Panel }: { panel: 'drawer' | 'preview' }) {
   const [name, setName] = useState('Films')
-  const props = { title: 'Edit library', onClose, unsaved: useChanged({ name }), footer: <DrawerCancel /> }
+  const props = { title: 'Edit Library', onClose, unsaved: useChanged({ name }), footer: <DrawerCancel /> }
   const field = <input aria-label="Name" value={name} onChange={(e) => setName(e.target.value)} />
   return Panel === 'drawer' ? <Drawer variant="modal" {...props}>{field}</Drawer> : <Preview {...props}>{field}</Preview>
 }
@@ -40,7 +40,7 @@ for (const panel of ['drawer', 'preview'] as const) {
     type('Movies')
     close()
     expect(onClose).not.toHaveBeenCalled()
-    press('Keep editing')
+    press('Keep Editing')
     expect(question()).toBeNull()
     expect(screen.getByLabelText('Name')).toHaveValue('Movies')
     close()

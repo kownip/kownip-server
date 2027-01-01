@@ -182,7 +182,7 @@ export interface Release {
   available: number
   watched: number
   /** Set when the release holds the first episode of a season. */
-  premiere?: 'Series premiere' | 'Season premiere'
+  premiere?: 'Series Premiere' | 'Season Premiere'
   poster?: string
   backdrop?: string
 }
@@ -210,7 +210,7 @@ export function releasesOf(episodes: readonly CalendarEpisode[], { specials }: {
       episodes: list,
       available: list.filter((e) => e.available).length,
       watched: list.filter((e) => e.watched).length,
-      premiere: first.number !== 1 || first.season_number === 0 ? undefined : first.season_number === 1 ? 'Series premiere' : 'Season premiere',
+      premiere: first.number !== 1 || first.season_number === 0 ? undefined : first.season_number === 1 ? 'Series Premiere' : 'Season Premiere',
       poster: first.poster_url,
       backdrop: first.backdrop_url,
     }
@@ -296,7 +296,7 @@ export function nextText({ next_episode: next, status }: Pick<CalendarSeries, 'n
 export function nextWhen({ next_episode: next, status }: Pick<CalendarSeries, 'next_episode' | 'status'>, today: Day): string {
   const day = next && parseDay(next.air_date)
   if (day) return relativeDay(day, today)
-  return status === 'Ended' || status === 'Canceled' ? status : 'No date yet'
+  return status === 'Ended' || status === 'Canceled' ? status : 'No Date Yet'
 }
 
 /** The heading of a day in a list. */

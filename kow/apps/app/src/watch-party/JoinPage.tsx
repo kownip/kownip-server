@@ -33,21 +33,21 @@ export function JoinPage() {
   useEffect(() => { if (error) leave() }, [error])
 
   return (
-    <Frame title="Join a room">
+    <Frame title="Join a Room">
       <div className="wp-enter" aria-live="polite">
         {preview.isPending && <p className="wp-note" role="status">Looking for the room…</p>}
         {failure && <p className="wp-note" role="alert">{failure}</p>}
         {room && (
           <section className="wp-view" aria-label={room.name}>
             <h2>{room.name}</h2>
-            <p className="wp-title">{room.item?.title ?? 'No title yet'}</p>
+            <p className="wp-title">{room.item?.title ?? 'No Title Yet'}</p>
             <p className="wp-note">{room.host.name} · {room.member_count} {room.member_count === 1 ? 'member' : 'members'}</p>
             {watchParty?.pending
               ? <p className="wp-note" role="status">Waiting for the host to share this title with you.</p>
-              : <button type="button" className="btn primary" disabled={trying && !error} onClick={() => { setKept(null); session.enter({ id: room.id, code }) }}>{trying && !error ? 'Joining…' : 'Join room'}</button>}
+              : <button type="button" className="btn primary" disabled={trying && !error} onClick={() => { setKept(null); session.enter({ id: room.id, code }) }}>{trying && !error ? 'Joining…' : 'Join Room'}</button>}
           </section>
         )}
-        <button type="button" className="btn" onClick={() => { session.exit(); void navigate('/') }}>Back to home</button>
+        <button type="button" className="btn" onClick={() => { session.exit(); void navigate('/') }}>Back to Home</button>
       </div>
     </Frame>
   )

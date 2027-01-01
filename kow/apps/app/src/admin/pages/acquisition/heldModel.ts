@@ -20,7 +20,7 @@ export function heldStatus(h: Pick<HeldRelease, 'reason' | 'due_at' | 'message'>
   const at = heldTime(h.due_at, now)
   const retry = h.reason === 'retry'
   return {
-    word: retry ? `Trying again ${due ? 'now' : `at ${at}`}` : due ? 'Due now' : `Waiting until ${at}`,
+    word: retry ? `Trying again ${due ? 'now' : `at ${at}`}` : due ? 'Due Now' : `Waiting until ${at}`,
     tone: retry ? 'warning' : 'muted',
     detail: (retry && h.message) || WHY[h.reason],
   }

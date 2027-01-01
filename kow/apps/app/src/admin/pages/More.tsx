@@ -10,7 +10,7 @@ import './More.css'
 export function adminMoreGroups(nav: NavItem[][], primary: ReadonlySet<string>, { go, requests, device, preferences, about, signOut, signingOut = false }: { go: (to: string) => void; requests?: () => void; device: () => void; preferences: () => void; about: () => void; signOut: () => void; signingOut?: boolean }): MoreGroupData[] {
   const row = (item: NavItem) => ({ key: item.to, label: item.label, icon: <NavIcon name={item.icon} />, navigates: true, onSelect: () => go(item.to) })
   return [
-    ...nav.map((group, n) => ({ label: NAV_GROUP_LABELS[n] ?? 'More pages', items: group.filter((item) => !primary.has(item.to)).map(row) }))
+    ...nav.map((group, n) => ({ label: NAV_GROUP_LABELS[n] ?? 'More Pages', items: group.filter((item) => !primary.has(item.to)).map(row) }))
       .filter((group) => group.items.length > 0),
     { label: 'Your Things', items: [
       ...(requests ? [{ key: 'requests', label: ACCOUNT_ITEMS.requests.label, icon: ACCOUNT_ITEMS.requests.icon, navigates: true, onSelect: requests }] : []),

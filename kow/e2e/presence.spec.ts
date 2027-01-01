@@ -28,7 +28,7 @@ async function closePlayer(page: Page): Promise<void> {
 async function hostPlays(host: Peer, movie: Movie): Promise<void> {
   await host.page.goto(appUrl(`/title/${movie.id}`))
   await host.page.getByRole('main').getByRole('button', { name: /^Play/ }).first().click()
-  await host.page.getByRole('alertdialog', { name: movie.title }).getByRole('button', { name: 'Play now' }).click()
+  await host.page.getByRole('alertdialog', { name: movie.title }).getByRole('button', { name: 'Play Now' }).click()
   await expect.poll(async () => {
     const res = await host.context.request.get(`${servers().appUrl}/api/v1/watch-party/rooms/current`)
     return ((await res.json()) as { item?: { id: string } }).item?.id

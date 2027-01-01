@@ -13,7 +13,7 @@ export default async function playerSubtitleSize({ page, app, expect, step, evid
   step('sub-size-play: open the series and play its first episode')
   await page.setViewportSize({ width: 1280, height: 720 })
   await page.goto(app(`/search?q=${encodeURIComponent(QUERY)}`))
-  await page.getByRole('region', { name: 'In your library', exact: true }).getByRole('button', { name: SERIES }).first().click()
+  await page.getByRole('region', { name: 'In Your Library', exact: true }).getByRole('button', { name: SERIES }).first().click()
   // A search hit opens its details dialog; the Open link goes to the title page (since 8340a2bc).
   await page.getByRole('dialog').getByRole('link', { name: 'Open', exact: true }).click()
   await expect(page).toHaveURL(/#\/title\/[^/?]+/)
@@ -25,7 +25,7 @@ export default async function playerSubtitleSize({ page, app, expect, step, evid
 
   step('sub-size-track: pick the English ASS track in Playback settings')
   await page.mouse.move(640, 360)
-  await page.getByRole('button', { name: 'Playback settings' }).first().click()
+  await page.getByRole('button', { name: 'Playback Settings' }).first().click()
   await page.getByRole('tab', { name: 'Subtitles' }).click()
   const options = page.getByRole('tabpanel', { name: 'Subtitles' }).getByRole('menuitemradio')
   saveJson('sub-size-track.options', await options.allInnerTexts())

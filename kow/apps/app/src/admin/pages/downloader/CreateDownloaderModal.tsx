@@ -93,7 +93,7 @@ export function CreateDownloaderModal({ kind, mode, clients, onClose }: {
           </div>
         </FormGroup>
         {usenet && (
-          <FormGroup title="Primary account" lead="Your Usenet provider's server and sign-in. You can add fallback accounts later.">
+          <FormGroup title="Primary Account" lead="Your Usenet provider's server and sign-in. You can add fallback accounts later.">
             <AccountFields form={account.value} set={(patch) => { account.set(patch); edit() }} errorOf={errorOf} passwordSaved={false} priority={false} />
           </FormGroup>
         )}

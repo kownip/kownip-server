@@ -65,7 +65,7 @@ export const PROXY_ABOUT = 'If a reverse proxy (for example Traefik, nginx, Cadd
 /** The last address that sent a forwarding header but is not a trusted proxy, under the Proxy heading. */
 export function ProxyNotice({ address }: { address: string }) {
   return (
-    <div className="set-notice" data-material="panel" aria-label="Proxy notice">
+    <div className="set-notice" data-material="panel" aria-label="Proxy Notice">
       <div className="set-notice-body" role="status">
         <span>Requests with a forwarding header came from <code>{address}</code>, which is not a trusted proxy. If this is your proxy, add it.</span>
       </div>
@@ -198,7 +198,7 @@ export function SettingRow({ setting, advanced, showKey, saving, saved, error, o
       <Segmented
         label={`${label} source`}
         options={['provided', 'own']}
-        labels={{ provided: 'Use provided', own: 'Bring your own' }}
+        labels={{ provided: 'Use Provided', own: 'Bring Your Own' }}
         value={own ? 'own' : 'provided'}
         disabled={saving}
         onChange={chooseSource}
@@ -208,14 +208,14 @@ export function SettingRow({ setting, advanced, showKey, saving, saved, error, o
     // The key is never shown again once saved: the row says whether one is set and lets you replace or remove it.
     control = entering ? secretForm : (
       <>
-        <span className={`pill ${state.tone}`} title={state.title}>{state.label}</span>
+        <span className={`pill ${state.tone}`} title={state.hint}>{state.label}</span>
         <button type="button" className="btn" disabled={saving} onClick={() => setEntering(true)}>{setting.set ? 'Replace' : `Add ${noun}`}</button>
       </>
     )
   } else if (setting.type === 'secret') {
-    control = <span className={`pill ${state.tone}`} title={state.title}>{state.label}</span>
+    control = <span className={`pill ${state.tone}`} title={state.hint}>{state.label}</span>
   } else if (!setting.writable) {
-    control = <span className="set-readonly">{(labels?.[draftOf(setting)] ?? draftOf(setting)) || 'Not set'}</span>
+    control = <span className="set-readonly">{(labels?.[draftOf(setting)] ?? draftOf(setting)) || 'Not Set'}</span>
   } else if (SWITCH_KEYS.has(key)) {
     const on = draftOf(setting) === 'true'
     control = <Switch label={on ? 'On' : 'Off'} checked={on} disabled={saving} onChange={(next) => onSave(setting.key, String(next))} />
@@ -319,7 +319,7 @@ export function SettingRow({ setting, advanced, showKey, saving, saved, error, o
       nameId={labelId}
       tag={advanced ? 'Advanced' : undefined}
       tone={advanced ? 'advanced' : undefined}
-      badge={provided && <span className={`pill ${state.tone}`} title={state.title}>{state.label}</span>}
+      badge={provided && <span className={`pill ${state.tone}`} title={state.hint}>{state.label}</span>}
       desc={setting.description}
       details={help && (
         <span className="kow-set-desc">
@@ -331,7 +331,7 @@ export function SettingRow({ setting, advanced, showKey, saving, saved, error, o
           {showKey && <code>{dotKeyOf(setting.key)}</code>}
           {SOURCE_LABEL[setting.source] && <span className="set-source" data-source={setting.source}>{SOURCE_LABEL[setting.source]}</span>}
           {setting.writable && hasDefault && setting.source !== 'default' && <span>Default {labels?.[String(setting.default)] ?? settingText(setting, setting.default)}</span>}
-          {setting.restart_required && <span>Restart needed</span>}
+          {setting.restart_required && <span>Restart Needed</span>}
         </>
       )}
       metaId={hintId}
@@ -340,14 +340,14 @@ export function SettingRow({ setting, advanced, showKey, saving, saved, error, o
       extra={own && (
         <div className="set-extra">
           {entering ? secretForm : (
-            <button type="button" className="btn" disabled={saving} onClick={() => setEntering(true)}>Replace key</button>
+            <button type="button" className="btn" disabled={saving} onClick={() => setEntering(true)}>Replace Key</button>
           )}
         </div>
       )}
     >
       {control}
       {setting.writable && (setting.source === 'file' || setting.source === 'stored') && !fixed && !provided && (
-        <button type="button" className="set-reset" aria-label={`Reset ${label}`} title="Reset to default" disabled={saving} onClick={reset}>
+        <button type="button" className="set-reset" aria-label={`Reset ${label}`} title="Reset to Default" disabled={saving} onClick={reset}>
           <ResetIcon />
         </button>
       )}

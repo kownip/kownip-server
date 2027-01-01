@@ -24,8 +24,8 @@ export function RunningTaskList({ tasks, selectedId, onLog }: {
             </span>
             <span className="rt-actions">
               <Link className="btn" to={`/tasks/${task.id}`} aria-label={`Details: ${title}`}>Details</Link>
-              <button type="button" className="btn" aria-pressed={task.id === selectedId} aria-label={`Task log: ${title}`} onClick={() => onLog(task)}>
-                Task log
+              <button type="button" className="btn" aria-pressed={task.id === selectedId} aria-label={`Task Log: ${title}`} onClick={() => onLog(task)}>
+                Task Log
               </button>
             </span>
           </li>

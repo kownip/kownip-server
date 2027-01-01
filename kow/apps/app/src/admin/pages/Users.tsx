@@ -99,7 +99,7 @@ export function Users() {
     onSelect: () => setFilter(id),
     checked: filter === id,
   }))
-  const filterLabel = filter === 'all' ? 'Filter users' : `Filter: ${FILTER_LABEL[filter]}`
+  const filterLabel = filter === 'all' ? 'Filter Users' : `Filter: ${FILTER_LABEL[filter]}`
   const lead = loading || failed ? '' : filter === 'all' ? leadLine(shown) : `${shown.length} of ${rows.length} · ${FILTER_LABEL[filter]}`
 
   const columnChoices = USER_COLUMNS.filter((column) => column.hideable !== false)
@@ -112,12 +112,12 @@ export function Users() {
       onSelect: () => tablePrefs.toggle(column.id),
     })),
     'separator',
-    { label: 'Show all columns', onSelect: tablePrefs.showAll },
+    { label: 'Show All Columns', onSelect: tablePrefs.showAll },
   ]
   const customised = columnChoices.some((column) => tablePrefs.isHidden(column.id) !== DEFAULT_HIDDEN.includes(column.id))
   const settingsLabel = !customised
-    ? 'Table settings'
-    : `Table settings: ${hiddenColumns} of ${columnChoices.length} columns hidden`
+    ? 'Table Settings'
+    : `Table Settings: ${hiddenColumns} of ${columnChoices.length} columns hidden`
 
   const asked = ask ? userOf(ask.id) : undefined
   const table = (items: UserRow[], skeleton = false) => (
@@ -141,17 +141,17 @@ export function Users() {
         <h1>Users</h1>
       </div>
 
-      <Toolbar label="User actions" lead={<span className="count">{lead}</span>}>
+      <Toolbar label="User Actions" lead={<span className="count">{lead}</span>}>
         <ToolGroup>
-          <button type="button" className="icon-btn add-btn" aria-label="Add user" onClick={() => setOpen({ kind: 'add' })}>
+          <button type="button" className="icon-btn add-btn" aria-label="Add User" onClick={() => setOpen({ kind: 'add' })}>
             <AddIcon />
-            <Tip>Add user</Tip>
+            <Tip>Add User</Tip>
           </button>
         </ToolGroup>
         <ToolDivider />
         <ToolGroup>
           <Menu
-            label="Filter users"
+            label="Filter Users"
             triggerClassName={`icon-btn filter-btn${filter === 'all' ? '' : ' on'}`}
             triggerLabel={filterLabel}
             triggerTip={filterLabel}
@@ -161,7 +161,7 @@ export function Users() {
             <FilterIcon />
           </Menu>
           <Menu
-            label="Table settings"
+            label="Table Settings"
             triggerClassName={`icon-btn table-settings-btn${customised ? ' on' : ''}`}
             triggerLabel={settingsLabel}
             triggerTip={settingsLabel}
@@ -185,7 +185,7 @@ export function Users() {
         </section>
       ) : rows.length === 0 ? (
         <section aria-label="Users">
-          <EmptyState className="empty" action={<button className="btn" type="button" onClick={() => setOpen({ kind: 'add' })}>Add a user</button>}>No users yet. Add one so someone besides you can sign in.</EmptyState>
+          <EmptyState className="empty" action={<button className="btn" type="button" onClick={() => setOpen({ kind: 'add' })}>Add a User</button>}>No users yet. Add one so someone besides you can sign in.</EmptyState>
         </section>
       ) : shown.length === 0 ? (
         <EmptyState className="live-none" role="status">No user matches this view.</EmptyState>
@@ -213,7 +213,7 @@ export function Users() {
           layer="page"
           tone="danger"
           title={ask.kind === 'disable' ? `Disable ${asked.display_name}?` : 'Remove your own admin access?'}
-          confirmLabel={ask.kind === 'disable' ? 'Disable' : 'Remove admin'}
+          confirmLabel={ask.kind === 'disable' ? 'Disable' : 'Remove Admin'}
           pendingLabel={ask.kind === 'disable' ? 'Disabling…' : 'Removing…'}
           pending={update.isPending}
           onConfirm={confirmAsk}

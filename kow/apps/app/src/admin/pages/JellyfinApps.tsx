@@ -46,11 +46,11 @@ export function JellyfinApps() {
 
   return (
     <div className="set-stack">
-      <SettingsSection title="Jellyfin apps" about="Jellyfin apps, such as Infuse and Plezy, connect to kownip as if it were a Jellyfin server. People sign in with their kownip account and see the libraries they may see.">
+      <SettingsSection title="Jellyfin Apps" about="Jellyfin apps, such as Infuse and Plezy, connect to kownip as if it were a Jellyfin server. People sign in with their kownip account and see the libraries they may see.">
         <SettingsGroup>
           <OptionRow
             id={JELLYFIN_KEYS.enabled}
-            name="Jellyfin apps"
+            name="Jellyfin Apps"
             desc="Answer Jellyfin apps on a port of their own. Turning it off disconnects every app at once."
             error={saver.errors[JELLYFIN_KEYS.enabled]}
             saved={saver.savedKey === JELLYFIN_KEYS.enabled}
@@ -60,7 +60,7 @@ export function JellyfinApps() {
           </OptionRow>
           <OptionRow
             id={JELLYFIN_KEYS.port}
-            name="Jellyfin port"
+            name="Jellyfin Port"
             nameId={portId}
             desc="The port the apps connect to. The apps try 8096 first. Empty uses the default."
             error={saver.errors[JELLYFIN_KEYS.port]}
@@ -79,14 +79,14 @@ export function JellyfinApps() {
           </OptionRow>
         </SettingsGroup>
       </SettingsSection>
-      <SettingsSection title="Connect a Jellyfin app" about="In Infuse or Plezy, add a Jellyfin server with this address.">
+      <SettingsSection title="Connect a Jellyfin App" about="In Infuse or Plezy, add a Jellyfin server with this address.">
         <Surface variant="panel" className="oa-connect">
           <dl className="oa-facts">
             <div className="oa-fact">
               <dt>Address</dt>
               <dd className="oa-url">
-                <code className="mono" aria-label="Jellyfin address">{address}</code>
-                <CopyButton value={address} label="Copy address" />
+                <code className="mono" aria-label="Jellyfin Address">{address}</code>
+                <CopyButton value={address} label="Copy Address" />
               </dd>
             </div>
             <div className="oa-fact"><dt>Sign in</dt><dd>A kownip user name and password</dd></div>

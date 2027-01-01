@@ -133,12 +133,12 @@ const CELLS: Record<JobColumnId, (ctx: ColumnContext) => Pick<JobColumn, 'render
             { group: `${selectedIds.size} jobs selected` },
             runningSelected > 0
               ? { label: `Cancel ${runningSelected} running ${runningSelected === 1 ? 'job' : 'jobs'}`, onSelect: bulk.onCancel }
-              : { label: 'None of these are running', onSelect: () => {} },
+              : { label: 'None of These Are Running', onSelect: () => {} },
           ]
         : [
-            { label: 'Open job', onSelect: () => actions.onOpen(job.id) },
-            ...(canRerun(row) ? [{ label: 'Re-run job', onSelect: () => actions.onRerun(job) }] : []),
-            ...(job.state === 'running' ? [{ label: 'Cancel job', onSelect: () => actions.onCancel(job.id) }] : []),
+            { label: 'Open Job', onSelect: () => actions.onOpen(job.id) },
+            ...(canRerun(row) ? [{ label: 'Re-run Job', onSelect: () => actions.onRerun(job) }] : []),
+            ...(job.state === 'running' ? [{ label: 'Cancel Job', onSelect: () => actions.onCancel(job.id) }] : []),
           ]
       return (
         <Menu

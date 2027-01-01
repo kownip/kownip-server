@@ -78,7 +78,7 @@ export function TaskPage() {
           <div className="job-heading-actions">
             {task.state === 'failed' && (
               <button className="btn primary" type="button" disabled={retry.isPending} onClick={() => retry.mutate(task.id)}>
-                {retry.isPending ? 'Retrying…' : 'Retry task'}
+                {retry.isPending ? 'Retrying…' : 'Retry Task'}
               </button>
             )}
             {task.job_id && <JobReportActions jobId={task.job_id} />}
@@ -90,7 +90,7 @@ export function TaskPage() {
       {notFound && (
         <p className="empty">
           <span>Task not found. kownip removes a task once it succeeds.</span>
-          <Link className="btn" to={task?.job_id ? `/jobs/${task.job_id}` : '/jobs'}>Back to jobs</Link>
+          <Link className="btn" to={task?.job_id ? `/jobs/${task.job_id}` : '/jobs'}>Back to Jobs</Link>
         </p>
       )}
       {query.isError && !notFound && <ErrorPanel error={query.error} title="Couldn't load the task" onRetry={() => void query.refetch()} />}
@@ -98,10 +98,10 @@ export function TaskPage() {
         <div className="job-body">
           <div className={`job-overview${error ? '' : ' task-overview-single'}`}>
             {error && (
-              <Surface as="section" variant="data" className="job-summary task-error" aria-label="Last error">
+              <Surface as="section" variant="data" className="job-summary task-error" aria-label="Last Error">
                 <div className="task-error-head">
-                  <h2>Last error</h2>
-                  <CopyButton value={task.last_error ?? ''} label="Copy the error" />
+                  <h2>Last Error</h2>
+                  <CopyButton value={task.last_error ?? ''} label="Copy the Error" />
                 </div>
                 <p className="task-error-summary">
                   {error.summary}
@@ -130,11 +130,11 @@ export function TaskPage() {
                 {task.started_at && <div><dt>Started</dt><dd><Time iso={task.started_at} now={now} /></dd></div>}
                 {task.finished_at && <div><dt>Finished</dt><dd><Time iso={task.finished_at} now={now} /></dd></div>}
                 {task.job_id && (
-                  <div><dt>Job</dt><dd><Link to={`/jobs/${task.job_id}`}>{jobName ?? 'Open the job'}</Link></dd></div>
+                  <div><dt>Job</dt><dd><Link to={`/jobs/${task.job_id}`}>{jobName ?? 'Open the Job'}</Link></dd></div>
                 )}
                 <div>
                   <dt>Key</dt>
-                  <dd className="task-key"><span className="task-mono">{task.key}</span><CopyButton icon value={task.key} label="Copy the key" /></dd>
+                  <dd className="task-key"><span className="task-mono">{task.key}</span><CopyButton icon value={task.key} label="Copy the Key" /></dd>
                 </div>
               </dl>
             </Surface>
@@ -142,7 +142,7 @@ export function TaskPage() {
 
           {live && (
             <div className="job-detail-log" data-material="data">
-              <LiveLogPanel flat key={task.id} title="Live task log" target={{ type: 'task', id: task.id }} />
+              <LiveLogPanel flat key={task.id} title="Live Task Log" target={{ type: 'task', id: task.id }} />
             </div>
           )}
         </div>

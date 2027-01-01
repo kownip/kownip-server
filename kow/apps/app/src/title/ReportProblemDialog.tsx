@@ -11,18 +11,18 @@ export type ReportKind = 'movie' | 'series' | 'episode'
 
 const FILE_PROBLEMS: Choice[] = [
   // No hints: at phone width a hint beside the label squeezes the label to a few letters.
-  { value: 'playback', label: "It doesn't start or it stops" },
-  { value: 'quality', label: 'The picture or sound is bad' },
-  { value: 'audio', label: 'The audio is wrong or missing' },
-  { value: 'subtitles', label: 'The subtitles are wrong or missing' },
-  { value: 'details', label: 'The title, poster or details are wrong' },
-  { value: 'other', label: 'Something else' },
+  { value: 'playback', label: "It Doesn't Start or It Stops" },
+  { value: 'quality', label: 'The Picture or Sound Is Bad' },
+  { value: 'audio', label: 'The Audio Is Wrong or Missing' },
+  { value: 'subtitles', label: 'The Subtitles Are Wrong or Missing' },
+  { value: 'details', label: 'The Title, Poster or Details Are Wrong' },
+  { value: 'other', label: 'Something Else' },
 ]
 
 const SERIES_PROBLEMS: Choice[] = [
-  { value: 'missing', label: 'Episodes are missing' },
-  { value: 'details', label: 'The title, poster or details are wrong' },
-  { value: 'other', label: 'Something else' },
+  { value: 'missing', label: 'Episodes Are Missing' },
+  { value: 'details', label: 'The Title, Poster or Details Are Wrong' },
+  { value: 'other', label: 'Something Else' },
 ]
 
 /** The problems a viewer can pick for a title of `kind`. */
@@ -75,7 +75,7 @@ export function ReportProblemDialog({ kind, id, name, onClose }: { kind: ReportK
 
   return (
     <ConfirmDialog
-      title="Report a problem"
+      title="Report a Problem"
       layer="page"
       confirmLabel={admin ? 'Save' : 'Send'}
       confirmDisabled={!ready}

@@ -17,7 +17,7 @@ export default async function playerRefused({ page, app, expect, step, evidence,
   await page.goto(app(`/watch/${NOWHERE}`))
   await expect(alert).toContainText('This title is not available to you, or it was removed.')
   await expect(alert.getByRole('button', { name: 'Retry' })).toHaveCount(0)
-  await expect(alert.getByRole('button', { name: 'Report problem' })).toHaveCount(0)
+  await expect(alert.getByRole('button', { name: 'Report Problem' })).toHaveCount(0)
   await expect(player.getByText('Playing', { exact: true })).toHaveCount(0)
   await evidence(page, 'ref-unknown')
 
@@ -32,7 +32,7 @@ export default async function playerRefused({ page, app, expect, step, evidence,
   await page.route(start, (r) => r.abort())
   await page.goto(app(`/watch/${film.id}`))
   await expect(alert).toContainText("The server can't be reached.")
-  await expect(alert.getByRole('button', { name: 'Report problem' })).toBeVisible()
+  await expect(alert.getByRole('button', { name: 'Report Problem' })).toBeVisible()
   await evidence(page, 'ref-offline')
   await alert.getByRole('button', { name: 'Retry' }).click()
   await expect(alert).toBeVisible()
@@ -51,7 +51,7 @@ export default async function playerRefused({ page, app, expect, step, evidence,
     await page.goto(app(`/watch/${film.id}`))
     await expect.poll(() => !!end).toBe(true)
     if ((await player.getAttribute('data-up')) === null && !phone) await player.hover()
-    await press(player.getByRole('button', { name: 'Minimise to a small window' }))
+    await press(player.getByRole('button', { name: 'Minimise to a Small Window' }))
     await expect(player).toHaveAttribute('data-mode', 'mini')
     // On a phone the title is a sheet, and the card's controls are over it.
     if (phone && (await page.locator('dialog[open]').count())) await page.keyboard.press('Escape')

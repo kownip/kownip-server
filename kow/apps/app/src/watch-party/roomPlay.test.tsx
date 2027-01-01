@@ -50,19 +50,19 @@ const press = (name: string) => fireEvent.click(screen.getByRole('button', { nam
 test('the host picking another title is asked: play now, play next or add to the queue, and Cancel sends nothing', () => {
   const { send, raw } = mount({ me: 'host' })
   expect(screen.getByText('Arrival')).toBeTruthy()
-  press('Play next')
+  press('Play Next')
   expect(send).toHaveBeenLastCalledWith({ t: 'queue_add', item_id: 'm2', at: 'next' })
   expect(raw).not.toHaveBeenCalled()
 })
 
 test('the host: Play now sets the title, Add to queue appends it, Cancel does nothing', async () => {
   let m = mount({ me: 'host' })
-  press('Play now')
+  press('Play Now')
   await waitFor(() => expect(m.send).toHaveBeenLastCalledWith({ t: 'set_item', item_id: 'm2' }))
-  expect(screen.queryByRole('button', { name: 'Play now' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Play Now' })).toBeNull()
   cleanup()
   m = mount({ me: 'host' })
-  press('Add to queue')
+  press('Add to Queue')
   expect(m.send).toHaveBeenLastCalledWith({ t: 'queue_add', item_id: 'm2', at: 'end' })
   cleanup()
   m = mount({ me: 'host' })
@@ -84,9 +84,9 @@ test('the host in the middle of a title is asked where the room starts, in an id
   expect(screen.queryByRole('dialog')).toBeNull()
   cleanup()
   m = mount({ me: 'host', from: 2_412_000 })
-  press('Play now')
+  press('Play Now')
   expect(m.send).not.toHaveBeenCalled()
-  press('From the beginning')
+  press('From the Beginning')
   expect(m.send.mock.calls).toEqual([[{ t: 'set_item', item_id: 'm2' }]])
   cleanup()
   m = mount({ me: 'host', itemId: null, from: 2_412_000 })
@@ -105,7 +105,7 @@ test('Play on a title that the host partly watched asks with the saved place, st
   expect(loadProgress).toHaveBeenCalledWith('m2', expect.any(Number))
   cleanup()
   m = mount({ me: 'host' })
-  press('Play now')
+  press('Play Now')
   fireEvent.click(await screen.findByRole('button', { name: 'From 4:00' }))
   expect(m.send).toHaveBeenCalledWith(resumed)
 })
@@ -146,20 +146,20 @@ test('a member who is not the host asks for no place', () => {
 
 test('a member under "anyone" adds to the queue', () => {
   const { send } = mount({ me: 'guest', rule: 'anyone' })
-  press('Add to queue')
+  press('Add to Queue')
   expect(send).toHaveBeenLastCalledWith({ t: 'queue_add', item_id: 'm2', at: 'end' })
 })
 
 test('a member under "ask" asks the host', () => {
   const { send } = mount({ me: 'guest', rule: 'ask' })
-  press('Ask the host')
+  press('Ask the Host')
   expect(send).toHaveBeenLastCalledWith({ t: 'queue_request', item_id: 'm2' })
 })
 
 test('a member under "host" gets the rule and only Cancel', () => {
   const { send } = mount({ me: 'guest', rule: 'host' })
   expect(screen.getByText('Only the host can add titles.')).toBeTruthy()
-  expect(screen.queryByRole('button', { name: /Add to queue|Ask the host|Play now/ })).toBeNull()
+  expect(screen.queryByRole('button', { name: /Add to Queue|Ask the host|Play now/ })).toBeNull()
   press('Cancel')
   expect(send).not.toHaveBeenCalled()
 })

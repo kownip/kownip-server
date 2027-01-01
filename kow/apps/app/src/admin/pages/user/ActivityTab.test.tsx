@@ -66,12 +66,12 @@ const ok = {
 test('the history lists the sessions of this user and every read names the user', async () => {
   const moss = stub(ok)
   renderTab()
-  const rows = within(await screen.findByRole('table', { name: 'Playback sessions, newest first' })).getAllByRole('row').slice(1)
+  const rows = within(await screen.findByRole('table', { name: 'Playback Sessions, Newest First' })).getAllByRole('row').slice(1)
   expect(rows).toHaveLength(1)
   expect(rows[0]).toHaveTextContent('Heat (1995)')
   expect(within(rows[0]!).getByText('1 h 30 min')).toBeInTheDocument()
   expect(within(rows[0]!).getByText('in a 2 h session')).toBeInTheDocument()
-  expect(rows[0]).toHaveTextContent('Direct play')
+  expect(rows[0]).toHaveTextContent('Direct Play')
   expect(rows[0]).toHaveTextContent('Finished')
   expect(moss.history()[0]!.searchParams.get('user_id')).toBe('u1')
   expect(moss.history()[0]!.searchParams.get('limit')).toBe('50')
@@ -84,7 +84,7 @@ test('an episode in the watch history links to its show page, and the client sho
     play('a', { title: show, episode: { id: 'e1', season: 1, number: 1, title: 'Maomao' }, client_name: 'kownip Web (Safari)', client_version: '0.0.0' }),
   ])) })
   renderTab()
-  const row = within(await screen.findByRole('table', { name: 'Playback sessions, newest first' })).getAllByRole('row')[1]!
+  const row = within(await screen.findByRole('table', { name: 'Playback Sessions, Newest First' })).getAllByRole('row')[1]!
   expect(within(row).getByRole('link', { name: 'S01E01 · Maomao' })).toHaveAttribute('href', '/title/s1?episode=e1')
   expect(row.querySelector('[data-brand="safari"]')).not.toBeNull()
   expect(within(row).getByText('Safari')).toBeInTheDocument()
@@ -114,8 +114,8 @@ test('a new range goes back to page 1 and changes the start of the range', async
   fireEvent.click(screen.getByRole('button', { name: /Next/ }))
   await screen.findByText('Page 2 of 2')
   const from30 = moss.history()[0]!.searchParams.get('from')
-  fireEvent.click(screen.getByRole('button', { name: 'Range: Last 30 days' }))
-  fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Last 90 days' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Range: Last 30 Days' }))
+  fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Last 90 Days' }))
   await screen.findByText('Page 1 of 2')
   const last = moss.history().at(-1)!
   expect(last.searchParams.get('offset')).toBe('0')
@@ -132,11 +132,11 @@ test('devices and addresses show their lists', async () => {
   expect(devices).toHaveTextContent('6 sessions')
   expect(devices).toHaveTextContent('100% not transcoded')
   expect(devices).toHaveTextContent('0% not transcoded')
-  const ips = await screen.findByRole('list', { name: 'IP addresses' })
+  const ips = await screen.findByRole('list', { name: 'IP Addresses' })
   expect(within(ips).getByText('203.0.113.7')).toHaveClass('mono')
   expect(ips).toHaveTextContent('Remote')
   expect(ips).toHaveTextContent('Local')
-  expect(ips).toHaveTextContent('Unknown client · 1 session')
+  expect(ips).toHaveTextContent('Unknown Client · 1 session')
 })
 
 test('empty lists say so', async () => {

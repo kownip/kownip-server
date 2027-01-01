@@ -29,7 +29,7 @@ export function episodeSwipe(action: SwipeAction, ep: EpisodeListItem, progress:
   const owned = isOwned(ep)
   switch (action) {
     case 'play': return owned ? { label: isPartial(progress) ? 'Resume' : 'Play', icon: <PlayIcon filled />, tone: 'accent', run: () => act.start(resumeAt(progress)) } : undefined
-    case 'restart': return owned ? { label: 'From start', icon: <RefreshIcon />, tone: 'accent', run: () => act.start(0) } : undefined
+    case 'restart': return owned ? { label: 'From Start', icon: <RefreshIcon />, tone: 'accent', run: () => act.start(0) } : undefined
     case 'watched': return owned ? { label: setWatchedLabel(!!progress?.watched), icon: <WatchedIcon on={!!progress?.watched} />, tone: 'positive', run: act.toggleWatched } : undefined
     case 'search': return act.search && { label: 'Search', icon: <SearchIcon />, tone: 'warning', run: act.search }
     case 'none': return undefined
@@ -157,7 +157,7 @@ export function EpisodeSheet({ ep, season, links, progress, eyebrow, play, onClo
           </>
         : <>
             {adminEntries.length > 0 && (
-              <ActionRow label="Episode actions">
+              <ActionRow label="Episode Actions">
                 {adminEntries.flatMap((entry) => (typeof entry === 'object' && 'onSelect' in entry
                   ? [<LabelledAction key={entry.key ?? entry.label} label={entry.disabled ? entry.label : entry.label.replace(/ Search…?$/, '')} name={entry.label.replace('…', '')} icon={entry.icon} busy={entry.disabled} onClick={entry.onSelect} />]
                   : []))}
@@ -198,14 +198,14 @@ function SheetActions({ ep, progress, title, eyebrow, play, onClose, rememberRet
     <>
       <PlayRow>
         <button type="button" className="btn primary td-sheet-play" data-autofocus onClick={() => start(resumeAt(progress))}>
-          {inPlayer ? <OpenPlayerIcon /> : <PlayIcon filled />}{inPlayer ? 'Open player' : partial && progress ? <><span className="td-play-label">Resume</span>{' '}<PlayLeft share={share(progress)} left={left(progress)} /></> : 'Play'}
+          {inPlayer ? <OpenPlayerIcon /> : <PlayIcon filled />}{inPlayer ? 'Open Player' : partial && progress ? <><span className="td-play-label">Resume</span>{' '}<PlayLeft share={share(progress)} left={left(progress)} /></> : 'Play'}
         </button>
       </PlayRow>
-      <ActionRow label="Episode actions">
-        {partial && <LabelledAction label="From start" name={fromStart!.label} icon={<RefreshIcon />} onClick={fromStart!.onSelect} />}
+      <ActionRow label="Episode Actions">
+        {partial && <LabelledAction label="From Start" name={fromStart!.label} icon={<RefreshIcon />} onClick={fromStart!.onSelect} />}
         <LabelledAction label={setWatchedLabel(watched)} name={markWatched!.label} icon={<WatchedIcon on={watched} />} pressed={watched} onClick={markWatched!.onSelect} />
         <LabelledMenu label="Subtitles" selection="single" items={subtitleItems(choices, subtitle, selectSubtitle)} triggerLabel={`Subtitles: ${active?.label ?? 'Off'}`} icon={<SubtitlesIcon />} />
-        <LabelledMenu label="More" menuLabel="More for this episode" items={menuGroups(partial ? [] : [fromStart!], adminEntries, more)} icon={<DotsIcon />} />
+        <LabelledMenu label="More" menuLabel="More for This Episode" items={menuGroups(partial ? [] : [fromStart!], adminEntries, more)} icon={<DotsIcon />} />
       </ActionRow>
       {overview}
       {reporting && <ReportProblemDialog kind="episode" id={ep.id} name={`${eyebrow} · ${title}`} onClose={() => setReporting(false)} />}

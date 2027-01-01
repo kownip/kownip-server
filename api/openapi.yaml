@@ -5693,7 +5693,7 @@ paths:
       description: |
         Any signed-in user sends an error they met to the admin as an issue.
         The server builds the troubleshooting report itself (the same text as
-        `getDiagnosticsReport`, scrubbed, with a "Sent by" section first) and
+        `getDiagnosticsReport`, scrubbed, with a "Sent By" section first) and
         keeps it as a snapshot, so the issue outlives the stored log.
 
         `request_id` is the `X-Request-Id` kownip sent with the failed
@@ -8374,7 +8374,7 @@ paths:
       summary: The caller's Discover page
       description: |
         Rows of titles for the caller. `taste` rows come first: each is one
-        taste of the caller (`Adventure anime`, `Mystery series`), made from
+        taste of the caller (`Adventure Anime`, `Mystery Series`), made from
         what they watched, with films and series like it that they have not
         seen. A taste needs two watched titles, and a title is in one `taste`
         row at most. One kind (anime, cartoons, series, films) has at most half

@@ -6,15 +6,15 @@ import type { TablePrefsController } from './tablePrefs'
 export function TableSettingsMenu<Row, Id extends string>({ columns, prefs }: { columns: DataTableColumn<Row, Id>[]; prefs: TablePrefsController }) {
   const choices = columns.filter((column) => column.hideable !== false)
   const hidden = choices.filter((column) => prefs.isHidden(column.id)).length
-  const label = hidden === 0 ? 'Table settings' : `Table settings: ${hidden} of ${choices.length} columns hidden`
+  const label = hidden === 0 ? 'Table Settings' : `Table Settings: ${hidden} of ${choices.length} columns hidden`
   const items: MenuEntry[] = [
     { group: 'Columns' },
     ...choices.map((column) => ({ label: column.header, checked: !prefs.isHidden(column.id), onSelect: () => prefs.toggle(column.id) })),
     'separator',
-    { label: 'Show all columns', onSelect: prefs.showAll },
+    { label: 'Show All Columns', onSelect: prefs.showAll },
   ]
   return (
-    <Menu label="Table settings" triggerClassName={`icon-btn table-settings-btn${hidden === 0 ? '' : ' on'}`} triggerLabel={label} triggerTip={label}
+    <Menu label="Table Settings" triggerClassName={`icon-btn table-settings-btn${hidden === 0 ? '' : ' on'}`} triggerLabel={label} triggerTip={label}
       triggerTipEnd selection="multiple" items={items} closeOnSelect={false}>
       <GearIcon />
     </Menu>

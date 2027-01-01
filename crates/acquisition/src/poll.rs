@@ -289,7 +289,7 @@ impl Poller {
     ) -> tokio::task::JoinHandle<()> {
         schedules.register(
             REFRESH.job,
-            "Download queue refresh",
+            "Download Queue Refresh",
             &moss_platform::schedule::Schedule::Every(
                 moss_platform::timestamp::Duration::from_std(POLL_EVERY),
             ),

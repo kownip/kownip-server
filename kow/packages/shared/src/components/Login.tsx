@@ -183,10 +183,10 @@ export function Login({ home = '/', setupPath }: LoginProps) {
   }
 
   const providerButtons = providers.length > 0 && (
-    <div className="auth-form auth-providers" role="group" aria-label="Sign in with a different account">
+    <div className="auth-form auth-providers" role="group" aria-label="Sign in With a Different Account">
       {providers.map((provider) => (
         <button key={provider.id} type="button" className="btn" disabled={busy} onClick={() => void signInWithProvider(provider)}>
-          <ExternalIcon />Sign in with {provider.label}
+          <ExternalIcon />Sign in With {provider.label}
         </button>
       ))}
     </div>
@@ -201,7 +201,7 @@ export function Login({ home = '/', setupPath }: LoginProps) {
   const alert = shown && <p className="auth-error" role="alert">{shown}</p>
   const passkeyButton = (
     <button type="button" className="btn primary" disabled={busy} onClick={() => void signInWithKey()}>
-      <KeyIcon />Sign in with a passkey
+      <KeyIcon />Sign in With a Passkey
     </button>
   )
   const askAdmin = 'No passkey? Ask your admin for a sign-in link.'
@@ -212,7 +212,7 @@ export function Login({ home = '/', setupPath }: LoginProps) {
         <div className="auth-form">
           {passkeyButton}
           <button type="button" className="btn" disabled={busy} onClick={() => pick('password')}>
-            <LockIcon />Sign in with a password
+            <LockIcon />Sign in With a Password
           </button>
           {alert}
         </div>
@@ -256,7 +256,7 @@ export function Login({ home = '/', setupPath }: LoginProps) {
     <AuthCard
       title={title}
       lead="Enter your username and password."
-      footer={canPasskey && <button type="button" className="auth-link" onClick={() => pick(null)}>Other ways to sign in</button>}
+      footer={canPasskey && <button type="button" className="auth-link" onClick={() => pick(null)}>Other Ways to Sign in</button>}
     >
       <form className="auth-form" onSubmit={submit}>
         <AuthField
@@ -283,7 +283,7 @@ export function Login({ home = '/', setupPath }: LoginProps) {
         />
         {alert}
         <button type="submit" className="btn primary" disabled={busy}>
-          {busy ? 'Signing in…' : 'Sign in'}
+          {busy ? 'Signing In…' : 'Sign in'}
         </button>
       </form>
       {providerButtons}

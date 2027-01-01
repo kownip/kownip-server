@@ -132,7 +132,7 @@ test('Back asks about changes, and asks again after "Keep editing"', async () =>
   for (let i = 0; i < 2; i++) {
     await move(-1)
     expect(panel()).toHaveValue('Ada')
-    press('Keep editing')
+    press('Keep Editing')
     await rest()
     expect(screen.queryByText('Discard your changes?')).toBeNull()
   }

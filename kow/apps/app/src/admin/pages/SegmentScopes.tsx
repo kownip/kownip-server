@@ -61,13 +61,13 @@ function LibraryScope({ lib, name }: { lib: SegmentLibraryScope; name: string })
         onChange={(mode) => save(mode as SegmentLibraryScope['mode'], lib.budget_bytes)}
       />
       <span className="seg-budget">
-        <span aria-hidden="true">Daily budget</span>
+        <span aria-hidden="true">Daily Budget</span>
         <TextInput
           aria-label={`${name}: daily budget in GB`}
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? errorId : undefined}
           inputMode="decimal"
-          placeholder="No limit"
+          placeholder="No Limit"
           value={budget}
           onChange={(e) => setBudget(e.target.value)}
           onBlur={commitBudget}

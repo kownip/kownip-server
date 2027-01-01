@@ -16,11 +16,11 @@ import { GRABBED_COLUMN } from './HistoryPanels'
 
 /** A grab's state in the words of the queue and the history, for a grab the queue does not list now. */
 const GRAB_STATE_LABEL: Record<Grab['state'], string> = {
-  grabbed: 'Sent to client',
+  grabbed: 'Sent to Client',
   downloading: 'Downloading',
   completed: 'Importing',
   importing: 'Importing',
-  import_failed: 'Import failed',
+  import_failed: 'Import Failed',
   imported: 'Imported',
   failed: 'Failed',
   lost: 'Lost',
@@ -98,7 +98,7 @@ export function GrabsPanel({ request, grab }: { request?: string; grab?: string 
       <p className="acq-focus">
         <span className="acq-focus-chip">
           <span className="acq-focus-text">{heading}</span>
-          <Link className="acq-focus-clear" to={DOWNLOAD_PATH} aria-label="Show the whole queue">×</Link>
+          <Link className="acq-focus-clear" to={DOWNLOAD_PATH} aria-label="Show the Whole Queue">×</Link>
         </span>
       </p>
       {error && items.length === 0 ? (

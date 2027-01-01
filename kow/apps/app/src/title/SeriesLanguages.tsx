@@ -7,7 +7,7 @@ const docKey = (id: string) => `series-playback-${id}`
 const key = (id: string) => ['series-playback', id]
 const names = new Intl.DisplayNames(['en'], { type: 'language', fallback: 'none' })
 const label = (code?: string) => {
-  if (!code) return 'Use account default'
+  if (!code) return 'Use Account Default'
   try { return names.of(code) ?? code } catch { return code }
 }
 const pending = new Map<string, Promise<unknown>>()
@@ -43,12 +43,12 @@ export function SeriesLanguages({ id }: { id: string }) {
     return <Select name={name} className="hero-sel td-series-language" menuClassName="td-series-language-menu" glass
       compactIcon={field === 'audioLanguage' ? <AudioIcon /> : <SubtitlesIcon />}
       value={loading ? 'Loading…' : failed ? 'Unavailable' : `${label(selected)}${missing ? ' (unavailable)' : ''}`} items={loading || failed ? [] : [
-      { label: 'Use account default', checked: !selected, onSelect: () => save(field) },
+      { label: 'Use Account Default', checked: !selected, onSelect: () => save(field) },
       ...(missing ? [{ label: `${label(selected)} (unavailable)`, checked: true, onSelect: () => {} }] : []),
       ...(available.includes('en') ? [{ label: 'English', checked: selected === 'en', onSelect: () => save(field, 'en') }] : []),
       ...(rest.length ? ['separator' as const] : []),
       ...rest.map(({ code, name: language }) => ({ label: language, checked: selected === code, onSelect: () => save(field, code) })),
     ]} />
   }
-  return <div className="td-series-languages">{selector('Default audio language', 'audioLanguage')}{selector('Default subtitle language', 'subtitleLanguage')}</div>
+  return <div className="td-series-languages">{selector('Default Audio Language', 'audioLanguage')}{selector('Default Subtitle Language', 'subtitleLanguage')}</div>
 }

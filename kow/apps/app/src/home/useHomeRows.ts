@@ -11,8 +11,8 @@ import type { ContinueItem } from '../queries/titleCalls'
 
 /** The moss rows Home shows, in order: the row id is the endpoint's, the name is what the shelf says. */
 export const HOME_ROWS = [
-  { id: 'just_added', name: 'Just added' },
-  { id: 'top_rated', name: 'Top rated' },
+  { id: 'just_added', name: 'Just Added' },
+  { id: 'top_rated', name: 'Top Rated' },
 ] as const
 
 const ROW_LIMIT = 20
@@ -127,7 +127,7 @@ export function useDeferredRows(scope: string): { shelves: DeferredRow[]; ready:
 
 /** Every row that Home can show, in the default order: Continue watching, moss's rows, the collections, the libraries. */
 export const allRows = (shelves: readonly DeferredRow[]): DeferredRow[] => [
-  { kind: 'row', id: 'continue', name: 'Continue watching' },
+  { kind: 'row', id: 'continue', name: 'Continue Watching' },
   ...HOME_ROWS.map((row): DeferredRow => ({ kind: 'row', ...row })),
   ...shelves,
 ]
@@ -180,7 +180,7 @@ export function resumeCard(c: ContinueItem): Title {
     // The row is landscape and shows where the user is, so it takes the episode's still (a movie's backdrop) over the poster.
     poster: (episode ? c.still_url ?? c.backdrop_url : c.backdrop_url) ?? c.poster_url,
     playId: c.item_id,
-    resume: { label, pos, at: c.position_ms, left: c.position_ms > 0 ? `${minutes} min left` : 'Next episode' },
+    resume: { label, pos, at: c.position_ms, left: c.position_ms > 0 ? `${minutes} min left` : 'Next Episode' },
     hero: { backdrop_url: c.backdrop_url, logo_url: c.logo_url, tagline: c.tagline, overview: c.overview },
   }
 }

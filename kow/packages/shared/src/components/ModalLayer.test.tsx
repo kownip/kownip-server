@@ -10,7 +10,7 @@ afterEach(() => { cleanup(); vi.restoreAllMocks() })
 function drawerWithMenu(onClose: () => void) {
   return render(
     <Drawer title="Edit" onClose={onClose}>
-      <Menu label="Schedule" triggerClassName="btn" triggerLabel="Schedule" items={[{ label: 'Every hour', onSelect: () => undefined }]}>
+      <Menu label="Schedule" triggerClassName="btn" triggerLabel="Schedule" items={[{ label: 'Every Hour', onSelect: () => undefined }]}>
         Schedule
       </Menu>
     </Drawer>,

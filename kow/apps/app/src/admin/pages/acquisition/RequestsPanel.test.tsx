@@ -18,10 +18,10 @@ test('the season has its own column, so a long title cannot hide it', async () =
     url.startsWith('/api/v1/requests') ? { items: [request], next_cursor: null, total: 1 } : url.startsWith('/api/v1/libraries') ? { items: [] } : {}), { status: 200 })))
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <AuthProvider><ToastProvider><MemoryRouter><RequestsPanel states={['wanted']} label="In progress" /></MemoryRouter></ToastProvider></AuthProvider>
+      <AuthProvider><ToastProvider><MemoryRouter><RequestsPanel states={['wanted']} label="In Progress" /></MemoryRouter></ToastProvider></AuthProvider>
     </QueryClientProvider>,
   )
-  const table = await screen.findByRole('table', { name: 'In progress' })
+  const table = await screen.findByRole('table', { name: 'In Progress' })
   expect(await within(table).findByRole('cell', { name: 'Season 3' })).toBeInTheDocument()
   expect(within(table).getByRole('columnheader', { name: /Asked for/ })).toBeInTheDocument()
   expect(within(table).queryByText(/season 3/)).not.toBeInTheDocument()

@@ -14,19 +14,19 @@ export const RANGE_LABEL: Record<RangeId, string> = {
   '30d': '30 days',
   '90d': '90 days',
   '1y': '1 year',
-  all: 'All time',
+  all: 'All Time',
   custom: 'Custom',
 }
 
 /** The words on the range menu and its button. A Custom range shows its days on the button instead. */
 export const RANGE_MENU_LABEL: Record<RangeId, string> = {
-  '24h': 'Last 24 hours',
-  '7d': 'Last 7 days',
-  '30d': 'Last 30 days',
-  '90d': 'Last 90 days',
-  '1y': 'Last 12 months',
-  all: 'All time',
-  custom: 'Custom range',
+  '24h': 'Last 24 Hours',
+  '7d': 'Last 7 Days',
+  '30d': 'Last 30 Days',
+  '90d': 'Last 90 Days',
+  '1y': 'Last 12 Months',
+  all: 'All Time',
+  custom: 'Custom Range',
 }
 
 const DAY_MS = 86_400_000
@@ -59,7 +59,7 @@ export type TabId = (typeof TABS)[number]['id']
 export const isTab = (id: string | null): id is TabId => TABS.some((t) => t.id === id)
 
 export const SORTS: InsightsSort[] = ['plays', 'watch', 'viewers']
-export const SORT_LABEL: Record<InsightsSort, string> = { plays: 'Plays', watch: 'Watch time', viewers: 'Viewers' }
+export const SORT_LABEL: Record<InsightsSort, string> = { plays: 'Plays', watch: 'Watch Time', viewers: 'Viewers' }
 export const isSort = (s: string | null): s is InsightsSort => SORTS.includes(s as InsightsSort)
 export const isRange = (r: string | null): r is RangeId => RANGES.includes(r as RangeId)
 

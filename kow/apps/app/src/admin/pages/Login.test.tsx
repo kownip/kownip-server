@@ -79,7 +79,7 @@ test('a signed-in viewer can leave the admins-only screen for Home', async () =>
   renderAt('/admin/dashboard')
   expect(await screen.findByText('Only an administrator can open this page.')).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Back to Home' }))
-  await waitFor(() => expect(screen.queryByRole('heading', { name: 'Admins only' })).not.toBeInTheDocument())
+  await waitFor(() => expect(screen.queryByRole('heading', { name: 'Admins Only' })).not.toBeInTheDocument())
 })
 
 test('a signed-in viewer gets the admins-only screen and can sign out', async () => {
@@ -88,7 +88,7 @@ test('a signed-in viewer gets the admins-only screen and can sign out', async ()
     'POST /api/v1/auth/logout': () => new Response(null, { status: 204 }),
   })
   renderAt('/admin/dashboard')
-  expect(await screen.findByRole('heading', { name: 'Admins only' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: 'Admins Only' })).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Sign Out' }))
   fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Sign Out' }))
   expect(await screen.findByRole('heading', { name: /^Sign in to/ })).toBeInTheDocument()
@@ -107,7 +107,7 @@ test('a session that ends mid-use drops back to the login page', async () => {
 
 const setupNeeded = () => json(200, { needs_setup: true })
 const fillSetup = async (over: Partial<Record<string, string>> = {}) => {
-  const v = { Username: 'ada', 'Display name': 'Ada Lovelace', Password: 'correct horse battery', 'Confirm password': 'correct horse battery', ...over }
+  const v = { Username: 'ada', 'Display Name': 'Ada Lovelace', Password: 'correct horse battery', 'Confirm Password': 'correct horse battery', ...over }
   for (const [label, value] of Object.entries(v)) fireEvent.change(await screen.findByLabelText(label), { target: { value } })
 }
 
@@ -128,8 +128,8 @@ test('setupProblem names the first broken rule', () => {
 test('setup checks the rules before sending anything', async () => {
   const fetchMock = moss({ 'GET /api/v1/auth/me': unauthenticated, 'GET /api/v1/auth/setup': setupNeeded })
   renderAt('/admin/setup')
-  await fillSetup({ Password: 'short', 'Confirm password': 'short' })
-  fireEvent.click(screen.getByRole('button', { name: 'Create administrator' }))
+  await fillSetup({ Password: 'short', 'Confirm Password': 'short' })
+  fireEvent.click(screen.getByRole('button', { name: 'Create Administrator' }))
   expect(await screen.findByRole('alert')).toHaveTextContent('at least 12')
   expect(fetchMock.mock.calls.some(([url, init]) => url === '/api/v1/auth/setup' && init?.method === 'POST')).toBe(false)
 })
@@ -142,8 +142,8 @@ test('creating the first administrator signs them in', async () => {
   })
   renderAt('/admin/setup')
   await fillSetup()
-  fireEvent.click(screen.getByRole('button', { name: 'Create administrator' }))
-  expect(await screen.findByRole('button', { name: 'Account menu' })).toHaveTextContent('AL')
+  fireEvent.click(screen.getByRole('button', { name: 'Create Administrator' }))
+  expect(await screen.findByRole('button', { name: 'Account Menu' })).toHaveTextContent('AL')
   const post = fetchMock.mock.calls.find(([url, init]) => url === '/api/v1/auth/setup' && init?.method === 'POST')
   expect(JSON.parse(String(post?.[1]?.body))).toEqual({ username: 'ada', display_name: 'Ada Lovelace', password: 'correct horse battery' })
 })

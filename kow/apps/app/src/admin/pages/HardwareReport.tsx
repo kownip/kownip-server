@@ -21,7 +21,7 @@ function Row({ backend, active }: { backend: TranscodeBackend; active: boolean }
       <div className="hw-main">
         <span className="hw-name">{backend.name === 'gpu' ? 'GPU' : backend.name}</span>
         {backend.device && <span className="hw-facts">{backend.device}</span>}
-        {active && <span className="pill positive">In use</span>}
+        {active && <span className="pill positive">In Use</span>}
         {backend.experimental && <span className="pill warning" title="The project has not verified this backend on real hardware.">Experimental</span>}
       </div>
       {ok ? (
@@ -53,7 +53,7 @@ export function HardwareReport({ watching }: { watching: boolean }) {
   const found = usableBackends(body?.backends)
   const testing = body?.testing ?? []
   return (
-    <Surface variant="panel" className="hw-report" aria-label="Encoders found">
+    <Surface variant="panel" className="hw-report" aria-label="Encoders Found">
       <div className="hw-head">
         <h4>Encoders Found</h4>
       </div>
@@ -66,7 +66,7 @@ export function HardwareReport({ watching }: { watching: boolean }) {
             {' '}{body?.active ? `New streams encode with ${body.active}.` : 'New streams encode in software.'}
           </p>
           {testing.length > 0 && <p className="hw-note" role="status">Still testing {testing.join(', ')}. The test waits while kownip converts a video.</p>}
-          <ul className="hw-rows" aria-label="Encoders tried">
+          <ul className="hw-rows" aria-label="Encoders Tried">
             {body?.backends.map((b) => <Row key={`${b.name} ${b.device ?? ''}`} backend={b} active={b.name === body.active && (b.name === 'software' || found.includes(b))} />)}
           </ul>
         </>

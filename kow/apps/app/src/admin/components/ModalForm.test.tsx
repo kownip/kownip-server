@@ -8,7 +8,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
 test('on a phone the sections are the tabs of a folder, and one with an error is marked', () => {
   const onChange = vi.fn()
-  const { container } = render(<FormSections label="Library settings" value="general" onChange={onChange} sections={[
+  const { container } = render(<FormSections label="Library Settings" value="general" onChange={onChange} sections={[
     { id: 'general', title: 'General', icon: GearIcon, content: <p>Name</p> },
     { id: 'folders', title: 'Folders', icon: GearIcon, invalid: true, content: <p>Root folder</p> },
   ]} />)
@@ -24,7 +24,7 @@ test('a turn of the phone keeps what a section holds', () => {
   let phone = true
   const heard = new Set<() => void>()
   vi.stubGlobal('matchMedia', (query: string) => ({ get matches() { return phone && query.includes('max-width') }, media: query, addEventListener: (_: string, f: () => void) => heard.add(f), removeEventListener: (_: string, f: () => void) => heard.delete(f) }))
-  const { container } = render(<FormSections label="Library settings" value="general" onChange={() => {}} aside={<p>Card</p>} sections={[
+  const { container } = render(<FormSections label="Library Settings" value="general" onChange={() => {}} aside={<p>Card</p>} sections={[
     { id: 'general', title: 'General', icon: GearIcon, content: <input aria-label="Name" /> },
     { id: 'folders', title: 'Folders', icon: GearIcon, content: <p>Root folder</p> },
   ]} />)

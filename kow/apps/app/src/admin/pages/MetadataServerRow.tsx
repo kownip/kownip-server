@@ -84,12 +84,12 @@ export function MetadataServerRow({ setting, saving, saved, error, onSave }: Pro
             style={full ? ({ '--more-h': `${full}px` } as CSSProperties) : undefined}
           >
             <div className="set-more-inner" ref={inner} inert={!open}>
-              <ul className="set-choices" aria-label="How each metadata server works">
+              <ul className="set-choices" aria-label="How Each Metadata Server Works">
                 {CHOICES.map((c) => (
                   <li key={c.id} className="set-choice" data-chosen={c.id === value || undefined}>
                     <span className="kow-set-namerow">
                       <span className="kow-set-name">{c.name}</span>
-                      {c.id === value && <span className="pill positive">In use</span>}
+                      {c.id === value && <span className="pill positive">In Use</span>}
                     </span>
                     <span className="kow-set-desc">{c.summary}</span>
                     <span className="kow-set-desc"><strong>Good at:</strong> {c.good}</span>
@@ -105,7 +105,7 @@ export function MetadataServerRow({ setting, saving, saved, error, onSave }: Pro
             data-material="edge"
             aria-expanded={open}
             aria-controls={moreId}
-            aria-label={open ? 'Hide how each server works' : 'Show how each server works'}
+            aria-label={open ? 'Hide How Each Server Works' : 'Show How Each Server Works'}
             onClick={() => setOpen((o) => !o)}
           >
             <DisclosureChevronIcon />

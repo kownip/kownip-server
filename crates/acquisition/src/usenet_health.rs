@@ -1468,7 +1468,7 @@ pub fn start_timer(
     let cancel = background.token();
     schedules.register(
         SCHEDULE_ID,
-        "Usenet health check",
+        "Usenet Health Check",
         &moss_platform::schedule::Schedule::Every(EVERY),
         true,
     );

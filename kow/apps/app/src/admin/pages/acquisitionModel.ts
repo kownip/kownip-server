@@ -328,7 +328,7 @@ export function formatMegabytes(mb: number): string {
 export function sizeRange(limits: SizeLimits, minutes: number): string {
   const low = limits.min * minutes
   const high = limits.max === null ? null : limits.max * minutes
-  if (high === null) return low > 0 ? `From ${formatMegabytes(low)}` : 'Any size'
+  if (high === null) return low > 0 ? `From ${formatMegabytes(low)}` : 'Any Size'
   return `${formatMegabytes(low)} to ${formatMegabytes(high)}`
 }
 
@@ -410,7 +410,7 @@ export function cardChips(draft: Draft, nameOf: (key: string) => string, expande
 export function cardStatus(draft: Draft, nameOf: (key: string) => string): { active: boolean; upgrades: string; cutoff?: string } {
   const item = draft.items[draft.cutoff]
   const cutoff = item?.allowed ? item.name ?? nameOf(item.qualities[0] ?? '') : undefined
-  return { active: draft.upgradeAllowed, upgrades: draft.upgradeAllowed ? 'Upgrades on' : 'Upgrades off', ...(cutoff ? { cutoff } : {}) }
+  return { active: draft.upgradeAllowed, upgrades: draft.upgradeAllowed ? 'Upgrades on' : 'Upgrades Off', ...(cutoff ? { cutoff } : {}) }
 }
 
 /** A new profile that starts as a copy of `profile`, named "<name> - Copy". */

@@ -138,8 +138,8 @@ function ContinueMore({ itemId, title }: { itemId: string; title: string }) {
   const remove = useRemoveFromContinue()
   return (
     <span className="hm-more-box">
-      <Menu label={`${title} actions`} triggerLabel={`More actions for ${title}`} triggerClassName="hm-more" triggerMaterial="control" items={[
-        { label: 'Remove from Continue watching', icon: <MinusIcon />, onSelect: () => remove({ itemId, title }) },
+      <Menu label={`${title} actions`} triggerLabel={`More Actions for ${title}`} triggerClassName="hm-more" triggerMaterial="control" items={[
+        { label: 'Remove From Continue Watching', icon: <MinusIcon />, onSelect: () => remove({ itemId, title }) },
       ]}>
         <DotsIcon />
       </Menu>
@@ -152,7 +152,7 @@ function BrowseAll({ name, to }: { name: string; to: string }) {
     <Link to={to} className="hm-card hm-card--all" aria-label={`Browse all from ${name}`}>
       <PosterArt className="hm-art">
         <ChevronIcon />
-        <span>Browse all</span>
+        <span>Browse All</span>
       </PosterArt>
     </Link>
   )
@@ -254,8 +254,8 @@ export function DeferredShelf({ row, scope, heroTitle, inView = false }: { row: 
 
 /** `preview` shows the card under the pointer or the focus in the hero. Without a hero there is none. */
 export function ContinueShelf({ items, preview, featured }: { items: Title[]; preview?: Preview; featured?: Title }) {
-  return <section className="hm-shelf"><h2>Continue watching</h2><div className="hm-row" data-hero-row={featured ? true : undefined}>
-    {items.map((t) => <Card key={t.playId ?? t.id} t={t} wide preview={preview} reveal fade shelf="Continue watching" heroCurrent={t.id === featured?.id && t.kind === featured.kind} />)}
+  return <section className="hm-shelf"><h2>Continue Watching</h2><div className="hm-row" data-hero-row={featured ? true : undefined}>
+    {items.map((t) => <Card key={t.playId ?? t.id} t={t} wide preview={preview} reveal fade shelf="Continue Watching" heroCurrent={t.id === featured?.id && t.kind === featured.kind} />)}
   </div></section>
 }
 

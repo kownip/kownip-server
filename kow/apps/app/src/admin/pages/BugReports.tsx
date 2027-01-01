@@ -31,7 +31,7 @@ function Row({ ticket, now }: { ticket: BugSummary; now: Date }) {
 /** The switch that shows or hides the round bug button, for this user in this browser. */
 function ButtonSwitch({ userId }: { userId: string }) {
   const [shown, setShown] = useBugButtonShown(userId)
-  return <Switch label="Show bug button" checked={shown} onChange={setShown} />
+  return <Switch label="Show Bug Button" checked={shown} onChange={setShown} />
 }
 
 export default function BugReports() {
@@ -45,14 +45,14 @@ export default function BugReports() {
   return (
     <div className="list-page bug-reports-page">
       <div className="kow-page-title">
-        <h1>Bug reports</h1>
+        <h1>Bug Reports</h1>
         <div className="kow-page-actions bug-head-tools">
           {state.status === 'signedIn' && <ButtonSwitch userId={state.user.id} />}
-          <button type="button" className="btn primary" onClick={openReport}><AddIcon />New report</button>
+          <button type="button" className="btn primary" onClick={openReport}><AddIcon />New Report</button>
         </div>
       </div>
       <Tabs
-        label="Bug reports"
+        label="Bug Reports"
         tabs={[{ id: 'open', label: 'Open', count: list.data?.open }, { id: 'done', label: 'Done', count: list.data?.done }]}
         value={status}
         onChange={(id) => setParams(id === 'done' ? { status: 'done' } : {}, { replace: true })}
@@ -61,11 +61,11 @@ export default function BugReports() {
         {list.isError && !list.data ? (
           <ErrorPanel error={list.error} title="Couldn't load the bug reports" onRetry={() => void list.refetch()} />
         ) : list.isPending ? (
-          <Surface className="bug-loading" role="status" aria-label="Loading the bug reports"><SkeletonBar width="60%" /><SkeletonBar width="45%" /><SkeletonBar width="52%" /></Surface>
+          <Surface className="bug-loading" role="status" aria-label="Loading the Bug Reports"><SkeletonBar width="60%" /><SkeletonBar width="45%" /><SkeletonBar width="52%" /></Surface>
         ) : items.length === 0 ? (
           <EmptyState className="empty">{status === 'open' ? 'No open bug reports. When you find something wrong, press the bug button on that page.' : 'No report is done yet.'}</EmptyState>
         ) : (
-          <Surface><ul className="bug-list" aria-label="Bug reports">{items.map((ticket) => <Row key={ticket.id} ticket={ticket} now={now} />)}</ul></Surface>
+          <Surface><ul className="bug-list" aria-label="Bug Reports">{items.map((ticket) => <Row key={ticket.id} ticket={ticket} now={now} />)}</ul></Surface>
         )}
       </div>
     </div>

@@ -10,7 +10,7 @@ export {
   type DraftSpan, type SeriesRule, type SpansResult,
 } from '../../segments'
 
-export const MODE_LABEL: Record<SegmentLibraryScope['mode'], string> = { off: 'Off', new: 'New files', all: 'All files' }
+export const MODE_LABEL: Record<SegmentLibraryScope['mode'], string> = { off: 'Off', new: 'New Files', all: 'All Files' }
 
 /** A kind's candidates by source, in the order moss lists the sources' labels. */
 export function candidatesBySource(candidates: readonly SegmentCandidate[], kind: SegmentKind): [SegmentSource, SegmentCandidate[]][] {

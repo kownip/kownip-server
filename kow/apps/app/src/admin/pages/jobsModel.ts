@@ -1,6 +1,6 @@
 import type { Job } from '../api/queries/jobs'
 import type { Library } from '../api/queries/libraries'
-import type { components } from '@kow/shared'
+import { titleCase, type components } from '@kow/shared'
 import { isMetadataResult, isScanResult, timeSpan } from './jobResult'
 
 /** One row of the jobs table: the job and the library it runs on, if that library still exists. */
@@ -14,15 +14,15 @@ export const canRerun = (row: JobRow): boolean =>
   !['queued', 'running', 'paused'].includes(row.job.state) && (row.job.kind === 'reindex' || row.library !== undefined)
 
 export const KIND_WORD: Record<Job['kind'], string> = {
-  scan: 'Scan', metadata: 'Metadata', reindex: 'Search reindex', 'title-search': 'Title search', 'title-move': 'Title move',
-  'request-search': 'Request search', 'wanted-missing': 'Missing search', 'wanted-cutoff': 'Cutoff search', 'rss-sync': 'RSS sync',
-  'usenet-health': 'Usenet health check', 'download-client-redownload': 'Client redownload',
-  export_strm: '.strm export', segments: 'Intro and credits detection', 'segments.now': 'Intro and credits detection (now)',
-  'segments.community': 'Community segments',
-  'tasks.prune': 'Job history cleanup', 'metadata.sweep': 'Title data cleanup', 'logs.purge': 'Log cleanup',
-  'db.backup': 'Database snapshot', 'usenet.layouts': 'Usenet post list check', 'downloads.refresh': 'Download queue refresh',
-  'downloads.held': 'Waiting release check', 'requests.sweep': 'Request search sweep',
-  reread: 'Read files again', discover: 'Discover page',
+  scan: 'Scan', metadata: 'Metadata', reindex: 'Search Reindex', 'title-search': 'Title Search', 'title-move': 'Title Move',
+  'request-search': 'Request Search', 'wanted-missing': 'Missing Search', 'wanted-cutoff': 'Cutoff Search', 'rss-sync': 'RSS Sync',
+  'usenet-health': 'Usenet Health Check', 'download-client-redownload': 'Client Redownload',
+  export_strm: '.strm export', segments: 'Intro and Credits Detection', 'segments.now': 'Intro and Credits Detection (now)',
+  'segments.community': 'Community Segments',
+  'tasks.prune': 'Job History Cleanup', 'metadata.sweep': 'Title Data Cleanup', 'logs.purge': 'Log Cleanup',
+  'db.backup': 'Database Snapshot', 'usenet.layouts': 'Usenet Post List Check', 'downloads.refresh': 'Download Queue Refresh',
+  'downloads.held': 'Waiting Release Check', 'requests.sweep': 'Request Search Sweep',
+  reread: 'Read Files Again', discover: 'Discover Page',
 }
 
 /** Every state a job presents as. */
@@ -47,18 +47,15 @@ const STATE_LABEL: Record<JobStateKey, string> = {
   queued: 'Queued',
   paused: 'Paused',
   succeeded: 'Succeeded',
-  'partly-failed': 'Partly failed',
+  'partly-failed': 'Partly Failed',
   failed: 'Failed',
   canceled: 'Canceled',
 }
 
-const titleCase = (state: string) =>
-  state.replace(/[_-]+/g, ' ').replace(/\b[a-z]/g, (letter) => letter.toUpperCase())
-
 /** A state's readable label; an unknown one is title-cased, so a state is never blank. */
 export function jobStateLabel(state: string): string {
   const key = jobStateKey(state)
-  return STATE_LABEL[key as JobStateKey] ?? (titleCase(key) || 'Unknown')
+  return STATE_LABEL[key as JobStateKey] ?? (titleCase(key.replace(/[_-]+/g, ' ')) || 'Unknown')
 }
 
 /** Issues first when sorting, then the finished states; anything unknown goes last. */
@@ -76,36 +73,36 @@ export const jobStateRank = (state: string): number =>
   STATE_RANK[jobStateKey(state) as JobStateKey] ?? 7
 
 export const FILTER_LABEL: Record<JobFilter, string> = {
-  all: 'All jobs',
+  all: 'All Jobs',
   scan: 'Scans',
   metadata: 'Metadata',
-  reindex: 'Search reindexes',
-  'title-search': 'Title searches',
-  'title-move': 'Title moves',
-  'request-search': 'Request searches',
-  'wanted-missing': 'Missing searches',
-  'wanted-cutoff': 'Cutoff searches',
-  'rss-sync': 'RSS syncs',
-  'usenet-health': 'Usenet health checks',
-  'download-client-redownload': 'Client redownloads',
+  reindex: 'Search Reindexes',
+  'title-search': 'Title Searches',
+  'title-move': 'Title Moves',
+  'request-search': 'Request Searches',
+  'wanted-missing': 'Missing Searches',
+  'wanted-cutoff': 'Cutoff Searches',
+  'rss-sync': 'RSS Syncs',
+  'usenet-health': 'Usenet Health Checks',
+  'download-client-redownload': 'Client Redownloads',
   export_strm: '.strm exports',
-  segments: 'Intro and credits detection',
-  'segments.now': 'Intro and credits detection (now)',
-  'segments.community': 'Community segments',
-  'tasks.prune': 'Job history cleanups',
-  'metadata.sweep': 'Title data cleanups',
-  'logs.purge': 'Log cleanups',
-  'db.backup': 'Database snapshots',
-  'usenet.layouts': 'Usenet post list checks',
-  'downloads.refresh': 'Download queue refreshes',
-  'downloads.held': 'Waiting release checks',
-  'requests.sweep': 'Request search sweeps',
-  reread: 'Files read again',
-  discover: 'Discover pages',
+  segments: 'Intro and Credits Detection',
+  'segments.now': 'Intro and Credits Detection (now)',
+  'segments.community': 'Community Segments',
+  'tasks.prune': 'Job History Cleanups',
+  'metadata.sweep': 'Title Data Cleanups',
+  'logs.purge': 'Log Cleanups',
+  'db.backup': 'Database Snapshots',
+  'usenet.layouts': 'Usenet Post List Checks',
+  'downloads.refresh': 'Download Queue Refreshes',
+  'downloads.held': 'Waiting Release Checks',
+  'requests.sweep': 'Request Search Sweeps',
+  reread: 'Files Read Again',
+  discover: 'Discover Pages',
   running: 'Running',
   queued: 'Queued',
   paused: 'Paused',
-  failed: 'Failed or partly failed',
+  failed: 'Failed or Partly Failed',
   succeeded: 'Succeeded',
   canceled: 'Canceled',
 }
@@ -127,26 +124,26 @@ export const providerOf = (job: Job): string | undefined =>
 
 /** What a job runs on, for a kind whose key is not a library, a title or a request: moss sets no subject for these. */
 const KIND_TARGET: Partial<Record<Job['kind'], string>> = {
-  reindex: 'Search index',
-  'wanted-missing': 'Monitored titles',
-  'wanted-cutoff': 'Monitored titles',
-  'rss-sync': 'Enabled indexers',
-  'usenet-health': 'Usenet streams',
-  'download-client-redownload': 'A removed download client',
-  export_strm: 'Every library',
-  'segments.community': 'Community databases',
-  'tasks.prune': 'Job history',
-  'metadata.sweep': 'Stored title data',
-  'logs.purge': 'Stored logs',
-  'db.backup': 'The database',
-  'usenet.layouts': 'Usenet post lists',
-  'downloads.refresh': 'Download clients',
-  'downloads.held': 'Releases that wait before a download',
-  'requests.sweep': 'Wanted requests',
+  reindex: 'Search Index',
+  'wanted-missing': 'Monitored Titles',
+  'wanted-cutoff': 'Monitored Titles',
+  'rss-sync': 'Enabled Indexers',
+  'usenet-health': 'Usenet Streams',
+  'download-client-redownload': 'A Removed Download Client',
+  export_strm: 'Every Library',
+  'segments.community': 'Community Databases',
+  'tasks.prune': 'Job History',
+  'metadata.sweep': 'Stored Title Data',
+  'logs.purge': 'Stored Logs',
+  'db.backup': 'The Database',
+  'usenet.layouts': 'Usenet Post Lists',
+  'downloads.refresh': 'Download Clients',
+  'downloads.held': 'Releases That Wait Before a Download',
+  'requests.sweep': 'Wanted Requests',
 }
 
 /** A detect-now job from a moss that sends no subject: what its key (`series:<id>`, `file:<id>`, …) names. */
-const NOW_TARGET: Record<string, string> = { series: 'A series', season: 'A season', movie: 'A movie', file: 'A file' }
+const NOW_TARGET: Record<string, string> = { series: 'A Series', season: 'A Season', movie: 'A Movie', file: 'A File' }
 
 /** What a job runs on: the subject moss names (a title or a request), its library, "TMDB changes" for a provider
     job, what a kind without a library works through ("Enabled indexers"), else a removed library. */
@@ -155,11 +152,11 @@ export function jobTarget(job: Job, library: Library | undefined): string {
   if (library) return library.name
   const fixed = KIND_TARGET[job.kind]
   if (fixed) return fixed
-  if (job.kind === 'request-search') return 'A request'
-  if (job.kind === 'title-search' || job.kind === 'title-move') return 'A title'
-  if (job.kind === 'segments.now') return NOW_TARGET[job.key.split(':')[0] ?? ''] ?? 'A title'
+  if (job.kind === 'request-search') return 'A Request'
+  if (job.kind === 'title-search' || job.kind === 'title-move') return 'A Title'
+  if (job.kind === 'segments.now') return NOW_TARGET[job.key.split(':')[0] ?? ''] ?? 'A Title'
   const provider = providerOf(job)
-  return provider ? `${provider.toUpperCase()} changes` : 'Removed library'
+  return provider ? `${provider.toUpperCase()} changes` : 'Removed Library'
 }
 
 export const jobTitle = (row: JobRow) => `${KIND_WORD[row.job.kind]} · ${jobTarget(row.job, row.library)}`
@@ -192,7 +189,7 @@ export const isSearchResult = (r: Job['progress'] | Job['result']): r is SearchR
 /** What one search was for: "Season 1 pack", "S01E04", or "Movie". */
 export function searchLabel(s: SearchRecord): string {
   const pad = (n: number | undefined) => String(n ?? 0).padStart(2, '0')
-  if (s.kind === 'season') return s.season === 0 ? 'Specials pack' : `Season ${s.season ?? 0} pack`
+  if (s.kind === 'season') return s.season === 0 ? 'Specials Pack' : `Season ${s.season ?? 0} pack`
   if (s.kind === 'episode') return `S${pad(s.season)}E${pad(s.episode)}`
   return 'Movie'
 }
@@ -201,10 +198,10 @@ export function searchLabel(s: SearchRecord): string {
 export function searchOutcome(s: SearchRecord): string {
   switch (s.outcome) {
     case 'grabbed': return s.release_title ? `Grabbed: ${s.release_title}` : 'Grabbed'
-    case 'held': return s.release_title ? `Waits before the download: ${s.release_title}` : 'Found, waits before the download'
-    case 'no_results': return 'Not found'
-    case 'nothing_accepted': return 'Nothing accepted'
-    case 'grab_failed': return s.message ? `Grab failed: ${s.message}` : 'Grab failed'
+    case 'held': return s.release_title ? `Waits before the download: ${s.release_title}` : 'Found, Waits Before the Download'
+    case 'no_results': return 'Not Found'
+    case 'nothing_accepted': return 'Nothing Accepted'
+    case 'grab_failed': return s.message ? `Grab Failed: ${s.message}` : 'Grab Failed'
   }
 }
 
@@ -445,5 +442,5 @@ export const PRIORITY_LABEL: Record<Job['priority'], string> = {
   requested: 'Asked for',
   normal: 'Automatic',
   background: 'Automatic',
-  idle: 'When idle',
+  idle: 'When Idle',
 }

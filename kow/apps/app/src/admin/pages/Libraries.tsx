@@ -44,12 +44,12 @@ type LibraryPageSize = (typeof LIBRARY_PAGE_SIZES)[number]
 /** One active filter at a time. Kind and state are separate choices for now; saved filters come later. */
 type FilterId = 'all' | Library['kind'] | StatusKind
 const FILTER_LABEL: Record<FilterId, string> = {
-  all: 'All libraries',
+  all: 'All Libraries',
   movies: 'Movies',
   shows: 'Shows',
   running: 'Running',
-  failed: 'Failed files',
-  new: 'Not scanned',
+  failed: 'Failed Files',
+  new: 'Not Scanned',
   healthy: 'Healthy',
   ok: 'Scanned',
 }
@@ -82,7 +82,7 @@ export function Libraries() {
   const [page, setPage] = useState(0)
   const [pageSize, setPageSize] = useState<LibraryPageSize>(10)
   const sizeItems: MenuEntry[] = LIBRARY_PAGE_SIZES.map((size) => ({
-    label: size === 'all' ? 'Unlimited' : `${size} per page`,
+    label: size === 'all' ? 'Unlimited' : `${size} per Page`,
     checked: size === pageSize,
     onSelect: () => {
       setPageSize(size)
@@ -215,7 +215,7 @@ export function Libraries() {
     filter === 'all'
       ? libraryCount(shown.length)
       : `${shown.length} of ${rows.length} ${rows.length === 1 ? 'library' : 'libraries'}`
-  const filterLabel = filter === 'all' ? 'Filter libraries' : `Filter: ${FILTER_LABEL[filter]}`
+  const filterLabel = filter === 'all' ? 'Filter Libraries' : `Filter: ${FILTER_LABEL[filter]}`
 
   const selectedWord = `${selectedCount} ${selectedCount === 1 ? 'selected library' : 'selected libraries'}`
   const bulkAction = (label: string) => `${label} ${selectedWord}`
@@ -232,8 +232,8 @@ export function Libraries() {
   const removeSingle = removeScope === 'one' && removeCount === 1 ? removeItems[0]?.name : undefined
   const removeTitle = removeSingle ? `Remove ${removeSingle}?` : `Remove ${removeWord}?`
   const removeLabel = deletingFiles
-    ? 'Delete library and files'
-    : removeSingle ? 'Remove library' : `Remove ${removeWord}`
+    ? 'Delete Library and Files'
+    : removeSingle ? 'Remove Library' : `Remove ${removeWord}`
 
   const cards = (items: LibraryRow[], loading = false) => (
     <LibraryCards
@@ -280,7 +280,7 @@ export function Libraries() {
       )}
 
       <Toolbar
-        label="Library actions"
+        label="Library Actions"
         lead={
           <>
             <span className="count">{loading || failed ? '' : resultCount}</span>
@@ -304,12 +304,12 @@ export function Libraries() {
           <button
             type="button"
             className="icon-btn"
-            aria-label={`Refresh metadata for ${selectedWord}`}
+            aria-label={`Refresh Metadata for ${selectedWord}`}
             disabled={bulkPending || selectedCount === 0}
             onClick={refreshSelection}
           >
             <RefreshIcon />
-            <Tip>{`Refresh metadata for ${selectedWord}`}</Tip>
+            <Tip>{`Refresh Metadata for ${selectedWord}`}</Tip>
           </button>
           <button
             type="button"
@@ -327,17 +327,17 @@ export function Libraries() {
           <button
             type="button"
             className="icon-btn add-btn"
-            aria-label="Add library"
+            aria-label="Add Library"
             onClick={() => setAdding(true)}
           >
             <AddIcon />
-            <Tip>Add library</Tip>
+            <Tip>Add Library</Tip>
           </button>
         </ToolGroup>
         <ToolDivider />
         <ToolGroup>
           <Menu
-            label="Filter libraries"
+            label="Filter Libraries"
             triggerClassName={`icon-btn filter-btn${filter === 'all' ? '' : ' on'}`}
             triggerLabel={filterLabel}
             triggerTip={filterLabel}
@@ -354,7 +354,7 @@ export function Libraries() {
             triggerTipEnd
             phoneAlign="start"
             items={[
-              { label: 'Scan all libraries', onSelect: () => scanAll.mutate(libs.map((l) => l.id)) },
+              { label: 'Scan All Libraries', onSelect: () => scanAll.mutate(libs.map((l) => l.id)) },
             ]}
           >
             <DotsIcon />
@@ -370,7 +370,7 @@ export function Libraries() {
         </section>
       ) : rows.length === 0 ? (
         <section aria-label="Libraries">
-          <EmptyState className="empty" action={<button className="btn" type="button" onClick={() => setAdding(true)}> Add your first library </button>}>No libraries yet. Add one to start scanning your media.</EmptyState>
+          <EmptyState className="empty" action={<button className="btn" type="button" onClick={() => setAdding(true)}> Add Your First Library </button>}>No libraries yet. Add one to start scanning your media.</EmptyState>
         </section>
       ) : shown.length === 0 ? (
         <EmptyState className="live-none" role="status">No library matches this view.</EmptyState>
@@ -379,10 +379,10 @@ export function Libraries() {
           {cards(pageRows)}
           <div className="pager-row">
             {pageSize !== 'all' && (
-              <Pagination label="Libraries pages" page={here + 1} pages={pages} onPage={(next) => setPage(next - 1)} />
+              <Pagination label="Libraries Pages" page={here + 1} pages={pages} onPage={(next) => setPage(next - 1)} />
             )}
-            <Menu label="Libraries per page" triggerClassName="pager-size" triggerTitle="Libraries per page" selection="single" items={sizeItems}>
-              {pageSize === 'all' ? 'Unlimited' : `${pageSize} per page`}
+            <Menu label="Libraries per Page" triggerClassName="pager-size" triggerTitle="Libraries per Page" selection="single" items={sizeItems}>
+              {pageSize === 'all' ? 'Unlimited' : `${pageSize} per Page`}
             </Menu>
           </div>
         </>
@@ -425,7 +425,7 @@ export function Libraries() {
               checked={deletingFiles}
               disabled={!canDeleteFiles || removeSelected.isPending}
               onChange={(e) => setDeleteFiles(e.target.checked)}
-              label="Also delete the files from disk"
+              label="Also Delete the Files From Disk"
             />
             {!canDeleteFiles && (
               <span className="field-hint">

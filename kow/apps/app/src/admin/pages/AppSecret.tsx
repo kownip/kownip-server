@@ -6,7 +6,7 @@ export function AppSecret({ clientId, secret, layer, onClose }: { clientId: stri
   return (
     <ConfirmDialog
       layer={layer}
-      title="Copy the secret"
+      title="Copy the Secret"
       confirmLabel="Close"
       hideConfirm
       cancelLabel="Close"
@@ -18,12 +18,12 @@ export function AppSecret({ clientId, secret, layer, onClose }: { clientId: stri
         <div className="app-secret-row">
           <span className="app-secret-k">Client ID</span>
           <code className="mono app-secret-v" aria-label="Client ID">{clientId}</code>
-          <CopyButton value={clientId} label="Copy client ID" />
+          <CopyButton value={clientId} label="Copy Client ID" />
         </div>
         <div className="app-secret-row">
           <span className="app-secret-k">Secret</span>
           <code className="mono app-secret-v" aria-label="Secret">{secret}</code>
-          <CopyButton value={secret} label="Copy secret" />
+          <CopyButton value={secret} label="Copy Secret" />
         </div>
       </div>
     </ConfirmDialog>

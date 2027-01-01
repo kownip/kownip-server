@@ -18,7 +18,7 @@ function openStream() {
   }
 }
 
-const panel = (target: LogTarget, key: string) => <LiveLogPanel key={key} bare title="Live log" target={target} />
+const panel = (target: LogTarget, key: string) => <LiveLogPanel key={key} bare title="Live Log" target={target} />
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
@@ -58,8 +58,8 @@ test('the level filter hides the lines below it', async () => {
   render(panel({ type: 'all' }, 'all'))
   all.send('hello')
   expect(await screen.findByText('hello')).toBeInTheDocument()
-  fireEvent.click(screen.getByRole('button', { name: 'Lowest level: Info and up' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Lowest Level: Info and up' }))
   fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Warn and up' }))
   expect(screen.queryByText('hello')).toBeNull()
-  expect(screen.getByRole('button', { name: 'Lowest level: Warn and up' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Lowest Level: Warn and up' })).toBeInTheDocument()
 })

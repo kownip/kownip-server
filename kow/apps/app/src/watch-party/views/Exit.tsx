@@ -22,7 +22,7 @@ export function LeaveRoom({ form, done }: { form: 'row' | 'button'; done: () => 
 }
 
 /** Asks before leaving. The host chooses: leave (the next host is named), or end the room for everyone. Moss lets only the host
-    end it, so everyone else, the acting host too, gets Leave and Cancel. Enter means Leave, never End room. */
+    end it, so everyone else, the acting host too, gets Leave and Cancel. Enter means Leave, never End Room. */
 function LeaveDialog({ onCancel, done }: { onCancel: () => void; done: () => void }) {
   const watchParty = useWatchParty()!
   const session = useWatchPartySession()
@@ -31,11 +31,11 @@ function LeaveDialog({ onCancel, done }: { onCancel: () => void; done: () => voi
   const end = () => { onCancel(); watchParty.send({ t: 'end' }); done() }
   return (
     <ConfirmDialog layer="page" title={imHost ? 'Leave or end the room?' : 'Leave the room?'} confirmLabel="Leave" onCancel={onCancel} onConfirm={leave}
-      actions={imHost && <button type="button" className="btn danger" onClick={end}>End room</button>}>
+      actions={imHost && <button type="button" className="btn danger" onClick={end}>End Room</button>}>
       {imHost ? (
         <div className="wp-leave-how">
           <p><b>Leave:</b> {heir ? `${heir.name} becomes the host.` : 'nobody else here can be the host, so the room closes.'}</p>
-          <p><b>End room:</b> the room closes for everyone.</p>
+          <p><b>End Room:</b> the room closes for everyone.</p>
         </div>
       ) : 'The room goes on without you.'}
     </ConfirmDialog>

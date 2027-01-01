@@ -28,7 +28,7 @@ export function QualityPanel() {
   if (qualitiesQ.isError && !qualitiesQ.data) return <ErrorPanel error={qualitiesQ.error} title="Couldn't load the qualities" onRetry={() => void qualitiesQ.refetch()} />
   return (
     <>
-      <Toolbar label="Quality actions" lead={<span className="count">{qualitiesQ.isPending ? '' : `${qualities.length} qualities${customized.length ? ` · ${customized.length} changed` : ''}`}</span>}>
+      <Toolbar label="Quality Actions" lead={<span className="count">{qualitiesQ.isPending ? '' : `${qualities.length} qualities${customized.length ? ` · ${customized.length} changed` : ''}`}</span>}>
         <ToolGroup>
           <button type="button" className="icon-btn" aria-label="Import" onClick={() => setTransfer('import')}>
             <UploadIcon />
@@ -41,22 +41,22 @@ export function QualityPanel() {
         </ToolGroup>
         <ToolDivider />
         <ToolGroup>
-          <button type="button" className="icon-btn" aria-label="Reset all" disabled={customized.length === 0} onClick={() => setResettingAll(true)}>
+          <button type="button" className="icon-btn" aria-label="Reset All" disabled={customized.length === 0} onClick={() => setResettingAll(true)}>
             <ResetIcon />
-            <Tip end>{customized.length === 0 ? 'Every size is the default' : 'Reset all sizes'}</Tip>
+            <Tip end>{customized.length === 0 ? 'Every Size Is the Default' : 'Reset All Sizes'}</Tip>
           </button>
         </ToolGroup>
       </Toolbar>
       <Surface variant="panel" className="acq-sizes-panel">
         <div className="size-head" aria-hidden="true">
-          <span>Quality and title</span>
-          <span>Size per minute of runtime</span>
+          <span>Quality and Title</span>
+          <span>Size per Minute of Runtime</span>
           <span>Minimum</span>
           <span>Preferred</span>
           <span>Maximum</span>
           <span />
         </div>
-        <ul className="acq-sizes" aria-label={qualitiesQ.isPending ? 'Loading' : 'File size limits'}>
+        <ul className="acq-sizes" aria-label={qualitiesQ.isPending ? 'Loading' : 'File Size Limits'}>
           {qualitiesQ.isPending
             ? [0, 1, 2, 3].map((row) => <li key={row} className="size-row"><SkeletonBar width="60%" /></li>)
             : qualities.toReversed().map((quality) => <SizeRow key={quality.key} quality={quality} onSaved={toast} />)}
@@ -72,7 +72,7 @@ export function QualityPanel() {
           tone="danger"
           layer="page"
           title="Reset every size?"
-          confirmLabel="Reset all"
+          confirmLabel="Reset All"
           pendingLabel="Resetting…"
           pending={reset.isPending}
           onConfirm={() => void resetAll()}

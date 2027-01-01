@@ -7,10 +7,10 @@ export type SegmentKind = components['schemas']['SegmentKind']
 
 /** The button text per kind. `post_credits` is a scene of the story, so it has no button. */
 export const SKIP_LABELS: Partial<Record<SegmentKind, string>> = {
-  intro: 'Skip intro',
-  recap: 'Skip recap',
-  credits: 'Skip credits',
-  preview: 'Skip preview',
+  intro: 'Skip Intro',
+  recap: 'Skip Recap',
+  credits: 'Skip Credits',
+  preview: 'Skip Preview',
 }
 
 /** Where a segment ends: `end_ms`, or the end of the file when it is null. Infinity while the duration is not known. */

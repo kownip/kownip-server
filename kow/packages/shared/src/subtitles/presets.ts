@@ -51,7 +51,7 @@ export const SUBTITLE_PRESETS: readonly SubtitlePreset[] = [
   },
   {
     id: 'soft-box',
-    label: 'Soft box',
+    label: 'Soft Box',
     note: 'Rounded letters on a calm dark panel. Easy to read over any picture.',
     style: {
       ...DEFAULT_SUBTITLE_STYLE,
@@ -66,7 +66,7 @@ export const SUBTITLE_PRESETS: readonly SubtitlePreset[] = [
   },
   {
     id: 'high-contrast',
-    label: 'High contrast',
+    label: 'High Contrast',
     note: 'Large yellow letters in an easy-to-read face with a heavy outline.',
     style: {
       ...DEFAULT_SUBTITLE_STYLE,

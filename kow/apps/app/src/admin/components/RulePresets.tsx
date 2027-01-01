@@ -81,7 +81,7 @@ export function PresetsDialog({ onClose, onSaved }: { onClose: () => void; onSav
       variant={phone ? 'bottom' : 'modal'}
       className="rule-transfer rule-presets"
       bodyRef={body}
-      back={open ? { label: 'Back to the presets', onBack: back, asks: true } : undefined}
+      back={open ? { label: 'Back to the Presets', onBack: back, asks: true } : undefined}
       footer={
         <>
           {error && <FormNotice tone="negative">{error}</FormNotice>}
@@ -89,7 +89,7 @@ export function PresetsDialog({ onClose, onSaved }: { onClose: () => void; onSav
           <DrawerCancel />
           {open
             ? <button className="btn primary" type="button" disabled={!request || save.isPending || waits || !request.profiles[0]?.name} onClick={store}>
-                {save.isPending ? 'Saving…' : request ? presetSaveLabel(request) : 'Add profile'}
+                {save.isPending ? 'Saving…' : request ? presetSaveLabel(request) : 'Add Profile'}
               </button>
             : <button className="btn primary" type="button" disabled={!chosen} onClick={() => setOpen(chosen)}>Continue</button>}
         </>
@@ -136,7 +136,7 @@ function Picker({ source, groups, kind, chosen, onKind, onPick }: {
       <Segmented label="Presets for" options={KINDS.map((k) => k.value)} labels={Object.fromEntries(KINDS.map((k) => [k.value, k.label]))} value={kind}
         onChange={(next) => onKind(next as RulePresetKind)} />
       <FormSections
-        label="Groups of presets"
+        label="Groups of Presets"
         value={section(Math.max(0, groups.findIndex((group) => group.items.some((item) => item.id === chosen?.id))))}
         // The first preset of the group is picked with it, so Continue is always about a preset that shows.
         onChange={(next) => { const group = groups.find((_, index) => section(index) === next); if (group) onPick(group.items[0]!.id) }}
@@ -172,12 +172,12 @@ function Review({ draft, intro, sizes, onChange }: { draft: Draft; intro: string
       <p className="drawer-note" role="status">{intro}</p>
       {reading.notes.length > 0 && <Notes notes={reading.notes} />}
 
-      <section aria-label="Quality profile">
+      <section aria-label="Quality Profile">
         <h3>Profile</h3>
         <ul className="rule-items">
           <li className="rule-item">
             <div className="rule-item-head">
-              <TextInput aria-label="Name of the profile" value={name} maxLength={100} autoComplete="off" data-autofocus="" aria-invalid={name.trim() ? undefined : true}
+              <TextInput aria-label="Name of the Profile" value={name} maxLength={100} autoComplete="off" data-autofocus="" aria-invalid={name.trim() ? undefined : true}
                 onChange={(e) => onChange({ choices: { ...choices, profiles: [{ add: true, name: e.target.value }] } })} />
             </div>
             {profile && profile.notes.length > 0 && <Notes notes={profile.notes} />}
@@ -186,8 +186,8 @@ function Review({ draft, intro, sizes, onChange }: { draft: Draft; intro: string
       </section>
 
       {groups.length > 0 && (
-        <section aria-label="Format groups">
-          <h3>Format groups</h3>
+        <section aria-label="Format Groups">
+          <h3>Format Groups</h3>
           <ul className="rule-items">
             {(allGroups ? groups : groups.slice(0, FIRST_GROUPS)).map((group) => (
               <GroupItem key={group.name} group={group} picks={picks} names={names} scores={scores}
@@ -199,8 +199,8 @@ function Review({ draft, intro, sizes, onChange }: { draft: Draft; intro: string
         </section>
       )}
 
-      <section aria-label="Custom formats">
-        <h3>Custom formats and scores</h3>
+      <section aria-label="Custom Formats">
+        <h3>Custom Formats and Scores</h3>
         <ul className="rule-items">
           {(allFormats ? taken : taken.slice(0, FIRST_FORMATS)).map((format) => (
             <FormatItem key={format.ref} format={format} score={scores.get(format.ref) ?? 0} state={stateText(format, choices.formats[format.ref], false)}
@@ -213,10 +213,10 @@ function Review({ draft, intro, sizes, onChange }: { draft: Draft; intro: string
 
       {sizes.length > 0 && (
         <section aria-label="Sizes">
-          <h3>Sizes in this profile</h3>
+          <h3>Sizes in This Profile</h3>
           <ul className="rule-items">
             <li className="rule-item">
-              <div className="rule-item-head"><Checkbox label="Use the guide's sizes in this profile" checked={draft.sizes} onChange={(e) => onChange({ sizes: e.target.checked })} /></div>
+              <div className="rule-item-head"><Checkbox label="Use the Guide's Sizes in This Profile" checked={draft.sizes} onChange={(e) => onChange({ sizes: e.target.checked })} /></div>
               <p className="guide-note">The Quality page does not change. Sizes are in MB per minute.</p>
               <div className="guide-sizes" data-off={draft.sizes ? undefined : ''}>
                 {sizes.map((size) => (

@@ -43,7 +43,7 @@ function BadgesPreview() {
 function BadgesReset() {
   const { settings, known, change } = useBadgeSettings()
   const same = JSON.stringify(settings) === JSON.stringify(DEFAULT_BADGES)
-  return <button type="button" className="btn" disabled={!known || same} onClick={() => change(DEFAULT_BADGES)}>Reset badges</button>
+  return <button type="button" className="btn" disabled={!known || same} onClick={() => change(DEFAULT_BADGES)}>Reset Badges</button>
 }
 
 /** The badges in the order of the list: the ones that are on first, in their order, then the others. */
@@ -92,7 +92,7 @@ function BadgeList() {
 
   return (
     <>
-      <ul ref={list} className="bdg-list" aria-label="Badges to show" onClickCapture={run.again}>
+      <ul ref={list} className="bdg-list" aria-label="Badges to Show" onClickCapture={run.again}>
         {rows.map(({ id, name, about }) => {
           const at = show.indexOf(id)
           return (
@@ -114,16 +114,16 @@ function BadgeList() {
   )
 }
 
-const CORNER_NAMES: Record<BadgeCorner, string> = { 'top-left': 'Top left', 'top-right': 'Top right', 'bottom-left': 'Bottom left' }
+const CORNER_NAMES: Record<BadgeCorner, string> = { 'top-left': 'Top Left', 'top-right': 'Top Right', 'bottom-left': 'Bottom Left' }
 function BadgePlace() {
   const { settings, known, change } = useBadgeSettings()
-  return <Segmented label="Badge position" options={Object.keys(CORNER_NAMES)} labels={CORNER_NAMES} value={settings.corner} disabled={!known || !settings.enabled} onChange={(corner) => change({ corner: corner as BadgeCorner })} />
+  return <Segmented label="Badge Position" options={Object.keys(CORNER_NAMES)} labels={CORNER_NAMES} value={settings.corner} disabled={!known || !settings.enabled} onChange={(corner) => change({ corner: corner as BadgeCorner })} />
 }
 
 const LOOK_NAMES: Record<BadgeLook, string> = { dark: 'Dark', light: 'Light', accent: 'Accent' }
 function BadgeStyle() {
   const { settings, known, change } = useBadgeSettings()
-  return <Segmented label="Badge style" options={Object.keys(LOOK_NAMES)} labels={LOOK_NAMES} value={settings.look} disabled={!known || !settings.enabled} onChange={(look) => change({ look: look as BadgeLook })} />
+  return <Segmented label="Badge Style" options={Object.keys(LOOK_NAMES)} labels={LOOK_NAMES} value={settings.look} disabled={!known || !settings.enabled} onChange={(look) => change({ look: look as BadgeLook })} />
 }
 
 /** All about the badges in one place: the two posters stay in view beside the choices, or above them on a narrow page, so a

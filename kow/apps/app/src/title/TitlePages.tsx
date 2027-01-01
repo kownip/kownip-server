@@ -20,7 +20,7 @@ export function TitlePage() {
   if (res.data) return <TitleDetail key={`${id}/${episode}`} title={res.data} startCollapsed={startCollapsed && res.data.kind === 'series'} />
   if (!res.isError) return <TitleLoading id={id} collapsed={startCollapsed} />
   const missing = res.error instanceof ApiError && res.error.status === 404
-  const heading = missing ? 'Title not found' : 'Title'
+  const heading = missing ? 'Title Not Found' : 'Title'
   const problem = missing ? <p className="tp-error" role="alert">It is not on this server, or your account cannot open its library.</p>
     : <ErrorPanel error={res.error} title="Couldn't load this title" onRetry={() => void res.refetch()} />
   // The sheet has its own frame and close button, over the page it was opened from.

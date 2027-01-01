@@ -10,7 +10,7 @@ export function HardwareAdvice({ advice, onClose }: { advice: Advice; onClose: (
         <strong>{advice.title}</strong>
         <span>{advice.text}</span>
       </div>
-      <button type="button" className="set-notice-close" aria-label="Dismiss suggestion" onClick={onClose}>
+      <button type="button" className="set-notice-close" aria-label="Dismiss Suggestion" onClick={onClose}>
         <CloseIcon />
       </button>
     </div>

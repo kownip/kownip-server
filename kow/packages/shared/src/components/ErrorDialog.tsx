@@ -17,7 +17,7 @@ export function WhatIsSent({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false)
   return (
     <div className="error-sent">
-      <FoldToggle open={open} label="What is sent" onToggle={() => setOpen(!open)}>What is sent</FoldToggle>
+      <FoldToggle open={open} label="What Is Sent" onToggle={() => setOpen(!open)}>What Is Sent</FoldToggle>
       <Collapse open={open}><ul>{children}</ul></Collapse>
     </div>
   )
@@ -38,7 +38,7 @@ export function ErrorDialog({ error, onClose, onDone }: ErrorDialogProps) {
   const { state } = useAuth()
   const admin = state.status === 'signedIn' && state.user.is_admin
   const [view, setView] = useState<View>('details')
-  const sendLabel = admin ? 'Save as issue' : 'Send to admin'
+  const sendLabel = admin ? 'Save As Issue' : 'Send to Admin'
   const sendable = !!error.requestId || !!error.context?.length
 
   if (view === 'report') return <ReportView error={error} admin={admin} onBack={() => setView('details')} />
@@ -67,7 +67,7 @@ export function ErrorDialog({ error, onClose, onDone }: ErrorDialogProps) {
       cancelLabel="Close"
       actions={
         <button type="button" className="btn" onClick={() => setView('report')}>
-          View report
+          View Report
         </button>
       }
     >
@@ -87,7 +87,7 @@ export function ErrorDialog({ error, onClose, onDone }: ErrorDialogProps) {
         )}
         {error.requestId && (
           <>
-            <dt>Request id</dt>
+            <dt>Request ID</dt>
             <dd><CopyId id={error.requestId} /></dd>
           </>
         )}
@@ -151,7 +151,7 @@ function ReportView({ error, admin, onBack }: { error: ErrorDescription; admin: 
 
   return (
     <ConfirmDialog
-      title="Error report"
+      title="Error Report"
       layer="page"
       wide
       hideConfirm
@@ -270,7 +270,7 @@ function SendView({
             </>
           ) : (
             <>
-              <li>The error and what kownip knows about it (View report shows it)</li>
+              <li>The error and what kownip knows about it (View Report shows it)</li>
               <li>The end of the server's log, with passwords and keys removed</li>
             </>
           )}

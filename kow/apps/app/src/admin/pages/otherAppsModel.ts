@@ -1,5 +1,5 @@
-/* Pure logic of the pages that let other apps in: Access keys, .strm export, WebDAV, the local mount, Jellyfin apps and
-   SABnzbd apps. */
+/* Pure logic of the pages that let other apps in: Access keys, .strm export, WebDAV, the local mount, Jellyfin Apps and
+   SABnzbd Apps. */
 import { ApiError, describeError } from '@kow/shared'
 import type { AccessKey } from '../api/queries/otherApps'
 import { settingLabel } from './settingsModel'
@@ -43,9 +43,9 @@ const NAMES: Record<string, string> = {
   [MOUNT_KEYS.port]: 'the NFS port',
   [MOUNT_KEYS.key]: 'the access key',
   [MOUNT_KEYS.path]: 'the folder',
-  [JELLYFIN_KEYS.enabled]: 'the Jellyfin apps switch',
-  [JELLYFIN_KEYS.port]: 'the Jellyfin port',
-  [SABNZBD_KEYS.enabled]: 'the SABnzbd apps switch',
+  [JELLYFIN_KEYS.enabled]: 'the Jellyfin Apps switch',
+  [JELLYFIN_KEYS.port]: 'the Jellyfin Port',
+  [SABNZBD_KEYS.enabled]: 'the SABnzbd Apps switch',
   [SABNZBD_KEYS.categories]: 'the categories',
 }
 
@@ -81,7 +81,7 @@ export function serverAddress(publicUrl: string | undefined, origin: string): st
   return base.replace(/\/+$/, '')
 }
 
-/** The address to add in a Jellyfin app: the host of the public URL (or of this page) with the port for Jellyfin apps.
+/** The address to add in a Jellyfin app: the host of the public URL (or of this page) with the port for Jellyfin Apps.
     The port is plain HTTP. */
 export function jellyfinAddress(publicUrl: string | undefined, origin: string, port: number): string {
   try {
@@ -92,7 +92,7 @@ export function jellyfinAddress(publicUrl: string | undefined, origin: string, p
 }
 
 /** Whether the listen address `addr` (KOWNIP_SERVER_HTTP_ADDR, such as 127.0.0.1:8080) is reachable only from the computer
-    that runs kownip. The port for Jellyfin apps listens on the same host. */
+    that runs kownip. The port for Jellyfin Apps listens on the same host. */
 export function onlyThisComputer(addr: string): boolean {
   const host = addr.trim().replace(/:\d+$/, '').replace(/^\[|\]$/g, '').toLowerCase()
   return host === 'localhost' || host === '::1' || host.startsWith('127.')

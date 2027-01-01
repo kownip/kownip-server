@@ -58,15 +58,15 @@ export default async function partyLeave({ open, app, expect, step, evidence, ap
         await p.getByRole('button', { name: 'Leave Room' }).click()
         await p.getByRole('alertdialog').getByRole('button', { name: /^(Leave|End room)$/ }).last().click()
       }
-      await expect(p.getByRole('button', { name: 'Create room' })).toBeVisible()
+      await expect(p.getByRole('button', { name: 'Create Room' })).toBeVisible()
       // The film of the room stays in the corner, as it must: a reload outside a room closes it.
       await p.reload()
-      await expect(p.getByRole('button', { name: 'Create room' })).toBeVisible()
+      await expect(p.getByRole('button', { name: 'Create Room' })).toBeVisible()
       await expect(p.locator('video')).toHaveCount(0)
     }
   }
   const create = async () => {
-    const button = host.getByRole('button', { name: 'Create room' })
+    const button = host.getByRole('button', { name: 'Create Room' })
     await button.click()
     await button.click()
     await expect(host.locator('.dk-plist li')).toHaveCount(1)
@@ -129,7 +129,7 @@ export default async function partyLeave({ open, app, expect, step, evidence, ap
   await access('Hidden', 'Open')
   await expect(tiles).toHaveCount(1, { timeout: 5000 })
   await expect(tiles).toContainText('Test Movie')
-  await leave(host, 'End room')
+  await leave(host, 'End Room')
   await expect(tiles, 'a room that ends goes').toHaveCount(0, { timeout: 5000 })
 
   for (const playing of [false, true]) {
@@ -152,7 +152,7 @@ export default async function partyLeave({ open, app, expect, step, evidence, ap
     step(`pl-end: the host ends the room, ${how}`)
     await together(playing)
     was = await look(guest)
-    await leave(host, 'End room')
+    await leave(host, 'End Room')
     await Promise.all([stays(host, playing, was, `room ended, host, ${how}`), stays(guest, playing, was, `room ended, guest, ${how}`)])
 
     step(`pl-kick: the host removes the member, ${how}`)
@@ -160,21 +160,21 @@ export default async function partyLeave({ open, app, expect, step, evidence, ap
     await page(host)
     was = await look(guest)
     await host.locator('.dk-plist li').nth(1).getByRole('button').click()
-    await host.getByRole('menuitem', { name: 'Remove from room' }).click()
-    await host.getByRole('alertdialog').getByRole('button', { name: 'Remove from room' }).click()
+    await host.getByRole('menuitem', { name: 'Remove From Room' }).click()
+    await host.getByRole('alertdialog').getByRole('button', { name: 'Remove From Room' }).click()
     await stays(guest, playing, was, `removed, ${how}`)
 
     step(`pl-lost: the member loses the connection and the room ends meanwhile, ${how}`)
     await together(playing)
     await page(guest)
-    await expect(guest.locator('.dk-plist li').filter({ hasText: '(you)' })).toContainText('In sync')
+    await expect(guest.locator('.dk-plist li').filter({ hasText: '(you)' })).toContainText('In Sync')
     was = await look(guest)
     net.up = false
     for (const ws of net.sockets) void ws.close()
     await expect(guest.locator('.dk-plist li').filter({ hasText: '(you)' }), 'the own row').toContainText('Reconnecting…')
     await expect(guest.locator('.dk-head-row')).toContainText('Reconnecting…')
     await evidence(guest, `pl-lost-${how}`)
-    await leave(host, 'End room')
+    await leave(host, 'End Room')
     net.up = true
     await expect(guest.locator('.dk-plist'), 'the guest hears that the room ended').toHaveCount(0, { timeout: 30_000 })
     await stays(guest, playing, was, `connection lost, ${how}`)
@@ -182,7 +182,7 @@ export default async function partyLeave({ open, app, expect, step, evidence, ap
 
   step('pl-keys: a member hears why Space, K and the seek keys do nothing')
   await together(false)
-  await guest.locator('.pl').getByRole('button', { name: 'Open player' }).click() // the stage of the page takes no shortcuts
+  await guest.locator('.pl').getByRole('button', { name: 'Open Player' }).click() // the stage of the page takes no shortcuts
   await ready(guest)
   await page(host)
   await host.locator('.dk-room').getByRole('button', { name: 'Settings', exact: true }).first().click()
@@ -227,7 +227,7 @@ export default async function partyLeave({ open, app, expect, step, evidence, ap
   await create()
   await host.goto(app(`/title/${other.id}`))
   await host.getByRole('button', { name: /^(Play|Resume).*left/ }).first().click() // a movie's button: Play, with the time left
-  await host.getByRole('button', { name: 'From 0:09' }).click()
+  await host.getByRole('button', { name: 'from 0:09' }).click()
   await ready(host)
   await expect.poll(async () => (await look(host)).t, { timeout: 10_000 }).toBeGreaterThan(8.9)
   await press(host, 'Pause')
@@ -235,7 +235,7 @@ export default async function partyLeave({ open, app, expect, step, evidence, ap
   const left = (await look(host)).t
   await evidence(host, 'pl-resume')
   await page(host)
-  await leave(host, 'End room')
+  await leave(host, 'End Room')
   await host.waitForTimeout(1500)
   const saved = await admin.get(`/api/v1/items/${other.id}/progress`)
   step(`saved ${JSON.stringify(saved)}`)
@@ -248,7 +248,7 @@ export default async function partyLeave({ open, app, expect, step, evidence, ap
   await create()
   await host.goto(app(`/title/${film.id}`))
   await host.getByRole('button', { name: /^(Play|Resume).*left/ }).first().click()
-  await host.getByRole('button', { name: 'From 0:14' }).click()
+  await host.getByRole('button', { name: 'from 0:14' }).click()
   await ready(host)
   await expect.poll(async () => (await look(host)).t, { timeout: 10_000 }).toBeGreaterThan(13.9)
   await press(host, 'Pause')
@@ -273,7 +273,7 @@ export default async function partyLeave({ open, app, expect, step, evidence, ap
     for (const l of libraries) await admin.put(path(l), { user_ids: [] })
     await guest.goto(app('/watch-party'))
     await guest.reload()
-    const make = guest.getByRole('button', { name: 'Create room' })
+    const make = guest.getByRole('button', { name: 'Create Room' })
     await make.click()
     await make.click()
     await expect(guest.getByText('You have no library. Ask an administrator for access.')).toBeVisible()
@@ -286,7 +286,7 @@ export default async function partyLeave({ open, app, expect, step, evidence, ap
     await admin.put(`/api/v1/items/${film.id}/progress`, { position_ms: 0, duration_ms: 20000 }) // no question about the place
     await host.goto(app(`/title/${film.id}`))
     await host.getByRole('button', { name: /^(Play|Resume)/ }).first().click()
-    await host.getByRole('button', { name: 'Continue without them' }).click()
+    await host.getByRole('button', { name: 'Continue Without Them' }).click()
     await expect(guest.getByText(/a title that you have no access to/).first()).toBeVisible()
     await guest.waitForTimeout(1500)
     await expect(guest.locator('main').getByText(/a title that you have no access to/), 'the reason stays').toBeVisible()
@@ -301,7 +301,7 @@ export default async function partyLeave({ open, app, expect, step, evidence, ap
   const phone = await open('admin', { phone: true })
   const drawer = phone.locator('.wp-drawer')
   const dialog = phone.getByRole('alertdialog')
-  const make = phone.getByRole('button', { name: 'Create room' })
+  const make = phone.getByRole('button', { name: 'Create Room' })
   /** Goes back, and says which layers are left and which page is on the screen. */
   const back = async (what, layers, where) => {
     await phone.goBack()
@@ -339,7 +339,7 @@ export default async function partyLeave({ open, app, expect, step, evidence, ap
   await evidence(phone, 'pl-phone-leave')
   await back('the Leave dialog', [1, 0], '#/watch/')
   await drawer.getByRole('button', { name: 'Leave Room' }).click()
-  await dialog.getByRole('button', { name: 'End room', exact: true }).click()
+  await dialog.getByRole('button', { name: 'End Room', exact: true }).click()
   await expect.poll(() => current(phone)).toBe(false)
   await expect(drawer).toHaveCount(0)
   await phone.waitForTimeout(700)
@@ -352,7 +352,7 @@ export default async function partyLeave({ open, app, expect, step, evidence, ap
   await phone.goto(app('/'))
   await phone.reload()
   await guest.goto(app('/watch-party'))
-  const guestMakes = guest.getByRole('button', { name: 'Create room' })
+  const guestMakes = guest.getByRole('button', { name: 'Create Room' })
   await guestMakes.click()
   await guestMakes.click()
   const theirs = await guest.locator('.dk-room-name').innerText()

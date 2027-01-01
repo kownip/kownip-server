@@ -104,7 +104,7 @@ export function Jobs() {
       })
     }
   })
-  const filterLabel = filter === 'all' ? 'Filter jobs' : `Filter: ${FILTER_LABEL[filter]}`
+  const filterLabel = filter === 'all' ? 'Filter Jobs' : `Filter: ${FILTER_LABEL[filter]}`
 
   const columnChoices = JOB_COLUMNS.filter((column) => column.hideable !== false)
   const hiddenColumns = columnChoices.filter((column) => tablePrefs.isHidden(column.id)).length
@@ -116,11 +116,11 @@ export function Jobs() {
       onSelect: () => tablePrefs.toggle(column.id),
     })),
     'separator',
-    { label: 'Show all columns', onSelect: tablePrefs.showAll },
+    { label: 'Show All Columns', onSelect: tablePrefs.showAll },
   ]
   const settingsLabel = hiddenColumns === 0
-    ? 'Table settings'
-    : `Table settings: ${hiddenColumns} of ${columnChoices.length} columns hidden`
+    ? 'Table Settings'
+    : `Table Settings: ${hiddenColumns} of ${columnChoices.length} columns hidden`
 
   const cancelLabel = `Cancel ${jobWord(runningSelected.length)} running`
   const resultCount = [
@@ -155,7 +155,7 @@ export function Jobs() {
     <div className="list-page page-head">
       <div className="kow-page-title">
         <h1>Jobs</h1>
-        <SettingsToggle open={false} page={JOBS_PATH} settings={JOBS_SETTINGS} title="Jobs settings" />
+        <SettingsToggle open={false} page={JOBS_PATH} settings={JOBS_SETTINGS} title="Jobs Settings" />
         <SectionGear page={JOBS_PATH} />
       </div>
       <SectionNav page={JOBS_PATH} />
@@ -176,7 +176,7 @@ export function Jobs() {
       )}
 
       <Toolbar
-        label="Job actions"
+        label="Job Actions"
         lead={
           <>
             <span className="count">{loading || failed ? '' : resultCount}</span>
@@ -194,13 +194,13 @@ export function Jobs() {
             onClick={cancelSelection}
           >
             <StopIcon />
-            <Tip>{runningSelected.length === 0 ? 'None of the selected jobs are running' : cancelLabel}</Tip>
+            <Tip>{runningSelected.length === 0 ? 'None of the Selected Jobs Are Running' : cancelLabel}</Tip>
           </button>
         </SelectTools>
         <ToolDivider />
         <ToolGroup>
           <Menu
-            label="Filter jobs"
+            label="Filter Jobs"
             triggerClassName={`icon-btn filter-btn${filter === 'all' ? '' : ' on'}`}
             triggerLabel={filterLabel}
             triggerTip={filterLabel}
@@ -210,7 +210,7 @@ export function Jobs() {
             <FilterIcon />
           </Menu>
           <Menu
-            label="Table settings"
+            label="Table Settings"
             triggerClassName={`icon-btn table-settings-btn${hiddenColumns === 0 ? '' : ' on'}`}
             triggerLabel={settingsLabel}
             triggerTip={settingsLabel}

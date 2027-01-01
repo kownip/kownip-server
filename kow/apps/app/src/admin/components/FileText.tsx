@@ -39,7 +39,7 @@ export function ExportText({ title, note, text, name, fileName, waiting, onClose
       <div className="rule-text-box">
         <p className="drawer-note">{note}</p>
         {text
-          ? <textarea className="kow-input rule-json" aria-label="File as JSON" readOnly value={text} rows={16} spellCheck={false} onFocus={(e) => e.currentTarget.select()} />
+          ? <textarea className="kow-input rule-json" aria-label="File As JSON" readOnly value={text} rows={16} spellCheck={false} onFocus={(e) => e.currentTarget.select()} />
           : waiting}
       </div>
     </Drawer>
@@ -84,7 +84,7 @@ export function ImportText({ title, note, example, text, maxBytes, tooLarge, err
       className="rule-transfer"
       footer={
         <>
-          <button className="btn drawer-foot-start" type="button" onClick={() => picker.current?.click()}><UploadIcon /> Choose a file</button>
+          <button className="btn drawer-foot-start" type="button" onClick={() => picker.current?.click()}><UploadIcon /> Choose a File</button>
           <DrawerCancel />
           <button className="btn primary" type="button" disabled={!text.trim() || reading || blocked} onClick={() => onRead(text)}>{reading ? 'Reading…' : 'Continue'}</button>
         </>
@@ -92,9 +92,9 @@ export function ImportText({ title, note, example, text, maxBytes, tooLarge, err
     >
       <div className="rule-text-box">
         <p className="drawer-note">{note}</p>
-        <input ref={picker} type="file" accept=".json,application/json" hidden aria-label="File to import"
+        <input ref={picker} type="file" accept=".json,application/json" hidden aria-label="File to Import"
           onChange={(e) => { void choose(e.target.files?.[0]); e.target.value = '' }} />
-        <label className="sr" htmlFor={textId}>File as JSON</label>
+        <label className="sr" htmlFor={textId}>File As JSON</label>
         <textarea id={textId} className="kow-input rule-json" value={text} rows={16} spellCheck={false} placeholder={example} aria-invalid={error ? true : undefined}
           onChange={(e) => onText(e.target.value)} />
         {children}

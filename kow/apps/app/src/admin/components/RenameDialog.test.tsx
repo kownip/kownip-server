@@ -59,7 +59,7 @@ test('the folders choice makes the preview again with folders', async () => {
   const calls = stub(() => json(200, {}))
   renderDialog()
   await screen.findByText('1 file to rename, 1 kept (1 name taken)')
-  fireEvent.click(screen.getByLabelText('Also move each file into the folders the naming settings make'))
+  fireEvent.click(screen.getByLabelText('Also Move Each File Into the Folders the Naming Settings Make'))
   await waitFor(() => expect(calls.at(-1)).toEqual({ path: '/api/v1/admin/libraries/lib-1/rename-preview', body: { folders: true } }))
 })
 

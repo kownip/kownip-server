@@ -64,8 +64,8 @@ export function DeleteProfileDialog({ profile, onDeleted, onCancel }: {
           <p>{profile.name} is used by {uses.join(', ')}. Pick the profile that takes its place. This cannot be undone.</p>
           <Select
             field
-            name="Replacement profile"
-            value={chosen?.name ?? 'Pick a profile'}
+            name="Replacement Profile"
+            value={chosen?.name ?? 'Pick a Profile'}
             items={others.map((p) => ({ label: p.name, checked: p.id === replacement, onSelect: () => setReplacement(p.id) }))}
           />
         </>

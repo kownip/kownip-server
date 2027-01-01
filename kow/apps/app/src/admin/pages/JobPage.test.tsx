@@ -77,7 +77,7 @@ test('shows the job details with the library link and job id', async () => {
   renderJob('/jobs/j-run')
 
   expect(await screen.findByRole('heading', { name: 'Scan · Films', level: 1 })).toBeInTheDocument()
-  const details = screen.getByRole('heading', { name: 'Job details', level: 2 }).closest('section')!
+  const details = screen.getByRole('heading', { name: 'Job Details', level: 2 }).closest('section')!
   expect(screen.getByText('Running')).toBeInTheDocument()
   expect(within(details).getByText('Scan')).toBeInTheDocument()
   expect(within(details).getByRole('link', { name: 'Films' })).toHaveAttribute('href', '/library/a')
@@ -96,11 +96,11 @@ test('an active job shows a failed attempt waiting for backoff separately from f
   })
   renderJob('/jobs/j-run')
 
-  const retrying = await screen.findByRole('region', { name: 'Retrying tasks' })
+  const retrying = await screen.findByRole('region', { name: 'Retrying Tasks' })
   expect(within(retrying).getByText('/media/retrying.mkv')).toBeInTheDocument()
-  expect(within(retrying).getByText('Last error: temporary disk error')).toBeInTheDocument()
+  expect(within(retrying).getByText('Last Error: temporary disk error')).toBeInTheDocument()
   expect(within(retrying).getByText(/next attempt/)).toBeInTheDocument()
-  expect(screen.queryByRole('region', { name: 'Failed tasks' })).toBeNull()
+  expect(screen.queryByRole('region', { name: 'Failed Tasks' })).toBeNull()
   await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => String(url).includes('/tasks?state=pending&limit=100'))).toBe(true))
 })
 
@@ -116,19 +116,19 @@ test('a running job lists only its own running tasks and points the live log at 
   const fetchMock = serve('j-run', runningJob, undefined, { 'GET /api/v1/admin/queue': () => json(queue) })
   renderJob('/jobs/j-run')
 
-  const panel = await screen.findByRole('region', { name: 'Running now' })
+  const panel = await screen.findByRole('region', { name: 'Running Now' })
   expect(await within(panel).findByText('Reading Film A')).toBeInTheDocument()
   expect(within(panel).queryByText(/Film B/)).toBeNull()
   expect(panel).not.toHaveTextContent(/probe|f-1@9/)
   expect(within(panel).getByRole('link', { name: 'Details: Reading Film A' })).toHaveAttribute('href', '/admin/tasks/t-mine')
   await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => String(url) === '/api/v1/admin/queue/logs/stream?job=j-run')).toBe(true))
 
-  fireEvent.click(within(panel).getByRole('button', { name: 'Task log: Reading Film A' }))
+  fireEvent.click(within(panel).getByRole('button', { name: 'Task Log: Reading Film A' }))
   await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => String(url) === '/api/v1/admin/queue/logs/stream?task=t-mine')).toBe(true))
-  const log = screen.getByRole('region', { name: 'Live task log' })
+  const log = screen.getByRole('region', { name: 'Live Task Log' })
   expect(log).toHaveTextContent('Reading Film A')
-  fireEvent.click(within(log).getByRole('button', { name: 'Show job task logs' }))
-  expect(screen.getByRole('region', { name: 'Live task log' })).toHaveTextContent('All tasks in this job')
+  fireEvent.click(within(log).getByRole('button', { name: 'Show Job Task Logs' }))
+  expect(screen.getByRole('region', { name: 'Live Task Log' })).toHaveTextContent('All Tasks in This Job')
 })
 
 test('a metadata refresh shows its figures, provider errors and the job error', async () => {
@@ -166,10 +166,10 @@ test.each([true, false])('a search job lists each search; a grabbed one links to
   serve('j-srch', searchJob, undefined, { 'GET /api/v1/server': () => json({ name: '', acquisition }) })
   renderJob('/jobs/j-srch')
 
-  expect(await screen.findByRole('heading', { name: 'Request search · Show · Season 1', level: 1 })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: 'Request Search · Show · Season 1', level: 1 })).toBeInTheDocument()
   const list = screen.getByRole('heading', { name: 'Searches', level: 2 }).closest('section')!
   const items = within(list).getAllByRole('listitem')
-  expect(items.map((li) => li.textContent)).toEqual(['Season 1 packGrabbed: Show.S01.1080p', 'S01E03Not found'])
+  expect(items.map((li) => li.textContent)).toEqual(['Season 1 packGrabbed: Show.S01.1080p', 'S01E03Not Found'])
   if (acquisition) expect(await within(items[0]!).findByRole('link')).toHaveAttribute('href', '/admin/download?grab=g7')
   else expect(within(items[0]!).queryByRole('link')).not.toBeInTheDocument()
   expect(within(items[1]!).queryByRole('link')).not.toBeInTheDocument()

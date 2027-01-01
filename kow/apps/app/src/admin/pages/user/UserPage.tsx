@@ -31,7 +31,7 @@ function Account({ id }: { id: string }) {
   if (query.error instanceof ApiError && query.error.code === 'not_found') {
     return (
       <div className="page-head ins-page user-page">
-        <EmptyState title="No such user" action={<Link className="btn" to="/users">All users</Link>}>This account does not exist.</EmptyState>
+        <EmptyState title="No such user" action={<Link className="btn" to="/users">All Users</Link>}>This account does not exist.</EmptyState>
       </div>
     )
   }

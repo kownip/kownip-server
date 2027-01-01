@@ -8,7 +8,7 @@ import '../watch-party/PlayerWatchParty.css' // the prompt sheet (`pl-prompt`) a
 export const UP_NEXT_SECS = 10
 
 /** Bottom-right countdown-fill pill shared by solo playback and Watch Party rooms. Hovering reveals the target episode card. */
-export function UpNextPill({ secs, totalSecs = UP_NEXT_SECS, target, title, label = 'Next episode', note, disabled, onPlay, onCancel }: {
+export function UpNextPill({ secs, totalSecs = UP_NEXT_SECS, target, title, label = 'Next Episode', note, disabled, onPlay, onCancel }: {
   /** Seconds left before the next episode starts by itself; undefined when it waits for the viewer. */
   secs: number | undefined
   totalSecs?: number
@@ -28,7 +28,7 @@ export function UpNextPill({ secs, totalSecs = UP_NEXT_SECS, target, title, labe
     if (e.pointerType !== 'touch' && hoverTitle) setHover(true)
   }
   return (
-    <div className="pl-upnext" role="alertdialog" aria-label="Up next">
+    <div className="pl-upnext" role="alertdialog" aria-label="Up Next">
       {note && <p className="kow-glass kow-glass--toast pl-upnext-note" data-material="toast">{note}</p>}
       <div className="pl-upnext-row">
         <button type="button" className="kow-glass kow-glass--control pl-btn pl-upnext-cancel" data-material="control"
@@ -37,7 +37,7 @@ export function UpNextPill({ secs, totalSecs = UP_NEXT_SECS, target, title, labe
         </button>
         <span className="pl-ep-wrap" onPointerEnter={onEnter} onPointerLeave={() => setHover(false)}>
           <button type="button" className="kow-glass kow-glass--control pl-btn pl-text pl-upnext-pill" data-material="control"
-            aria-label="Play now" title={disabled || (hover ? undefined : hoverTitle) || undefined} disabled={!!disabled}
+            aria-label="Play Now" title={disabled || (hover ? undefined : hoverTitle) || undefined} disabled={!!disabled}
             onClick={() => { setHover(false); onPlay() }}>
             <span className="pl-upnext-fill" aria-hidden="true" style={{ transform: `scaleX(${fill})` }} />
             <span className="pl-upnext-content">
@@ -47,7 +47,7 @@ export function UpNextPill({ secs, totalSecs = UP_NEXT_SECS, target, title, labe
             </span>
           </button>
           {hover && hoverTitle && (
-            <EpisodeHoverCard placeLong={target?.placeLong ?? 'Up next'} title={hoverTitle} thumbUrl={target?.thumbUrl} />
+            <EpisodeHoverCard placeLong={target?.placeLong ?? 'Up Next'} title={hoverTitle} thumbUrl={target?.thumbUrl} />
           )}
         </span>
       </div>
@@ -71,7 +71,7 @@ export function UpNextPrompt({ next, target, auto = true, onPlay, onCancel }: { 
 /** Shown when an episode ends, no later one has a file, and the library lists one that has none. There is nothing to start, so no countdown. */
 export function MissingNextPrompt({ episode, onClose }: { episode: SkippedEpisode; onClose: () => void }) {
   return (
-    <div className="kow-glass kow-glass--sheet pl-prompt" data-material="sheet" role="alertdialog" aria-label="Next episode">
+    <div className="kow-glass kow-glass--sheet pl-prompt" data-material="sheet" role="alertdialog" aria-label="Next Episode">
       <p>The next episode, {episodeLabel(episode)}, is not in your library.</p>
       <div className="pl-prompt-row">
         <button type="button" className="btn" onClick={onClose}>Close</button>

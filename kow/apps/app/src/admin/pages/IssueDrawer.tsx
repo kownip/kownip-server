@@ -47,22 +47,22 @@ export function IssueDrawer({ id, onClose, onDelete }: { id: string; onClose: ()
           <section className="drawer-section">
             <dl className="facts">
               <div><dt>Status</dt><dd><IssueStatusPill status={issue.status} /></dd></div>
-              <div><dt>Sent by</dt><dd>{issue.reporter_name}{issue.reporter_id === null && ' (user deleted)'}</dd></div>
+              <div><dt>Sent By</dt><dd>{issue.reporter_name}{issue.reporter_id === null && ' (user deleted)'}</dd></div>
               <div><dt>Sent</dt><dd>{momentSeconds(issue.created_at)}</dd></div>
               {issue.updated_at !== issue.created_at && (
                 <div><dt>Changed</dt><dd>{momentSeconds(issue.updated_at)}</dd></div>
               )}
               <div><dt>Code</dt><dd className="mono">{issue.code}</dd></div>
-              {issue.request_id && <div><dt>Request id</dt><dd className="mono">{issue.request_id}</dd></div>}
+              {issue.request_id && <div><dt>Request ID</dt><dd className="mono">{issue.request_id}</dd></div>}
               {issue.resolved_at && <div><dt>Resolved</dt><dd>{momentSeconds(issue.resolved_at)}</dd></div>}
             </dl>
             <div className="issue-links">
               {issue.request_id && (
                 <Link className="btn" to={`/logs?request_id=${encodeURIComponent(issue.request_id)}`}>View in Logs</Link>
               )}
-              {issue.job_id && <Link className="btn" to={`/jobs/${encodeURIComponent(issue.job_id)}`}>Open job</Link>}
+              {issue.job_id && <Link className="btn" to={`/jobs/${encodeURIComponent(issue.job_id)}`}>Open Job</Link>}
               {/* A path outside the portal: react-router's own link. */}
-              {titlePath && <AppLink className="btn" to={titlePath}>Open title</AppLink>}
+              {titlePath && <AppLink className="btn" to={titlePath}>Open Title</AppLink>}
             </div>
           </section>
           {issue.note && (

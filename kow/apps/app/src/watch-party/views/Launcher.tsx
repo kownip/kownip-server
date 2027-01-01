@@ -21,7 +21,7 @@ const SHOWN = 3
 /** One open room, to read: its title's still, its name, what plays and how many are in it. */
 function Row({ e }: { e: WatchPartyListEntry }) {
   const art = useRoomItem(e.item?.id ?? null, e.item?.kind, null).data
-  const title = e.item ? shortTitle(titleParts(e.item.title)) : 'No title yet'
+  const title = e.item ? shortTitle(titleParts(e.item.title)) : 'No Title Yet'
   return (
     <li className="wp-launch-row">
       <Still srcs={art?.stills} className="wp-launch-thumb" />
@@ -44,9 +44,9 @@ function Away({ onClose }: { onClose: () => void }) {
     <section className="wp-view wp-launch" aria-label="Watch Party">
       <Head title="Watch Party" />
       <Farewell />
-      <h3 className="wp-launch-label">{rooms.length ? `Open now · ${rooms.length}` : 'Open now'}</h3>
+      <h3 className="wp-launch-label">{rooms.length ? `Open Now · ${rooms.length}` : 'Open Now'}</h3>
       {rooms.length > 0 && (
-        <ul className="wp-launch-list" aria-label="Open rooms">
+        <ul className="wp-launch-list" aria-label="Open Rooms">
           {rooms.slice(0, SHOWN).map((e) => <Row key={e.id} e={e} />)}
           {rooms.length > SHOWN && <li className="wp-launch-rest">and {rooms.length - SHOWN} more</li>}
         </ul>
@@ -93,7 +93,7 @@ function InRoom({ onClose }: { onClose: () => void }) {
         <Still srcs={title.info?.stills} className="wp-launch-still" />
         <div className="wp-launch-cap">
           <span className="wp-launch-what">
-            <b>{empty ? 'No title yet' : title.parts ? shortTitle(title.parts) : room.name}</b>
+            <b>{empty ? 'No Title Yet' : title.parts ? shortTitle(title.parts) : room.name}</b>
             <span>{empty ? noLibrary ?? 'Play any title to watch it in the room.' : `${playing ? 'Playing' : 'Paused'} · ${stamp(at)}${length ? ` / ${stamp(length)}` : ''}`}</span>
           </span>
         </div>
@@ -107,7 +107,7 @@ function InRoom({ onClose }: { onClose: () => void }) {
         )}
       </div>
       {who && <p className="wp-launch-warn" data-tone={mark === 'joining' ? undefined : 'warn'}>{who}</p>}
-      <OpenPage label="Open room" onClose={onClose} />
+      <OpenPage label="Open Room" onClose={onClose} />
     </section>
   )
 }

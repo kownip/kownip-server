@@ -14,7 +14,7 @@ export function useCalendarToggle() {
   // A refused change has its own toast (`useSetInCalendar`).
   const ignore = () => undefined
   const add = (series: CalendarSubject) =>
-    void mutateAsync({ series, on: true }).then(() => toast(`${series.title} is in your calendar.`, { action: { label: 'View calendar', onClick: () => void navigate('/calendar') } }), ignore)
+    void mutateAsync({ series, on: true }).then(() => toast(`${series.title} is in your calendar.`, { action: { label: 'View Calendar', onClick: () => void navigate('/calendar') } }), ignore)
   const remove = (series: CalendarSubject) =>
     void mutateAsync({ series, on: false }).then(() => toast(`${series.title} is not in your calendar now.`, { action: { label: 'Undo', onClick: () => void mutateAsync({ series, on: true }).catch(ignore) } }), ignore)
   return { add, remove }

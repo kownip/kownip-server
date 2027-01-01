@@ -36,8 +36,8 @@ export async function press(page: Page, name: string): Promise<void> {
 export async function createRoom(host: Peer): Promise<{ id: string; code: string }> {
   const { page } = host
   await page.goto(appUrl('/watch-party'))
-  await page.getByRole('button', { name: 'Create room' }).click()
-  await page.getByRole('button', { name: 'Create room' }).click()
+  await page.getByRole('button', { name: 'Create Room' }).click()
+  await page.getByRole('button', { name: 'Create Room' }).click()
   await expect(page.getByRole('button', { name: /^Watch Party, / }).first()).toBeVisible()
   const res = await host.context.request.get(`${servers().appUrl}/api/v1/watch-party/rooms/current`)
   expect(res.ok()).toBeTruthy()
@@ -70,7 +70,7 @@ export const CLOCK_SETTLE_MS = 9000
 /** The guest opens the room's link and presses "Join room". The player opens on its own. */
 export async function joinByCode(guest: Peer, code: string): Promise<void> {
   await guest.page.goto(appUrl(`/watch-party/${code}`))
-  await guest.page.getByRole('button', { name: 'Join room' }).click()
+  await guest.page.getByRole('button', { name: 'Join Room' }).click()
   await waitForPlayer(guest.page)
 }
 
@@ -101,7 +101,7 @@ export async function strip(page: Page): Promise<string[]> {
   const rows = await list.locator('.wp-member').evaluateAll((els) => els.map((e) => {
     const name = e.querySelector('.wp-name')?.textContent ?? ''
     const mark = e.querySelector('.wp-state-text')?.textContent ?? ''
-    return mark && mark !== 'In sync' ? `${name}, ${mark}` : name
+    return mark && mark !== 'In Sync' ? `${name}, ${mark}` : name
   }))
   if (!wasOpen) await closeRoom(page)
   return rows
@@ -127,7 +127,7 @@ export async function closeRoom(page: Page): Promise<void> {
 }
 
 /** The host sets "Who Controls Playback" in the room settings: a value row that opens a menu of the choices. */
-export async function setControl(page: Page, who: 'Everyone' | 'Host only'): Promise<void> {
+export async function setControl(page: Page, who: 'Everyone' | 'Host Only'): Promise<void> {
   await openRoomSettings(page)
   await page.getByRole('button', { name: 'Playback', exact: true }).click()
   const settings = page.getByRole('region', { name: 'Playback' })

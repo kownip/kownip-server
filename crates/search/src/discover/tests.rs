@@ -303,16 +303,16 @@ async fn each_taste_of_a_user_gets_a_row() {
     let ann = page(&router, "ann").await;
     assert_eq!(ann["status"], "ready");
     let tastes = row_titles(&ann, "taste");
-    assert_eq!(tastes[0], "Adventure anime");
-    assert!(tastes.contains(&"Mystery series".to_string()), "{tastes:?}");
+    assert_eq!(tastes[0], "Adventure Anime");
+    assert!(tastes.contains(&"Mystery Series".to_string()), "{tastes:?}");
 
-    let anime = items(&ann, "Adventure anime");
+    let anime = items(&ann, "Adventure Anime");
     assert_eq!(anime.len(), 20);
     assert!(anime.iter().all(|title| title.starts_with("Anime ")));
     for seen in 1..=6 {
         assert!(!anime.contains(&format!("Anime {seen}")), "{anime:?}");
     }
-    assert!(items(&ann, "Mystery series")
+    assert!(items(&ann, "Mystery Series")
         .iter()
         .all(|title| title.starts_with("Space ")));
     let because = ann["rows"][0]["because"].as_array().expect("because");
@@ -375,7 +375,7 @@ async fn only_what_the_user_watched_counts() {
     assert!(row_titles(&page(&router, "ann").await, "taste").is_empty());
     assert_eq!(
         row_titles(&page(&router, "bob").await, "taste"),
-        ["Adventure anime"]
+        ["Adventure Anime"]
     );
 }
 
@@ -401,7 +401,7 @@ async fn a_page_keeps_to_the_libraries_when_nothing_can_be_requested() {
     };
     let router = s.router(Lets::LibrariesOnly, &[&s.shows]).await;
     let ann = page(&router, "ann").await;
-    assert_eq!(items(&ann, "Adventure anime").len(), 9);
+    assert_eq!(items(&ann, "Adventure Anime").len(), 9);
     assert!(all_held(&ann));
 
     // The same server with acquisition on: the stored page is made again.
@@ -422,7 +422,7 @@ async fn a_page_follows_the_access_of_the_user() {
         }
     }
     let sees = s.router(Lets::LibrariesOnly, &[&s.shows]).await;
-    assert_eq!(items(&page(&sees, "ann").await, "Adventure anime").len(), 9);
+    assert_eq!(items(&page(&sees, "ann").await, "Adventure Anime").len(), 9);
     let blind = s.router(Lets::LibrariesOnly, &[&s.films]).await;
     assert_eq!(get(&blind, "ann").await["rows"], serde_json::json!([]));
 
@@ -434,7 +434,7 @@ async fn a_page_follows_the_access_of_the_user() {
         .contains("because\":[\"Anime"));
     let blind = s.router(Lets::Requests, &[&s.films]).await;
     let stored = get(&blind, "ann").await;
-    assert!(!items(&stored, "Adventure anime").is_empty());
+    assert!(!items(&stored, "Adventure Anime").is_empty());
     assert!(!stored.to_string().contains("because\":[\"Anime"));
 }
 
@@ -517,7 +517,7 @@ async fn a_title_marked_watched_counts_and_is_left_out() {
             .expect("progress");
     }
     let router = s.router(Lets::Requests, &[&s.shows]).await;
-    let anime = items(&page(&router, "ann").await, "Adventure anime");
+    let anime = items(&page(&router, "ann").await, "Adventure Anime");
     assert!(!anime.iter().any(|t| t == "Anime 1" || t == "Anime 2"));
 }
 
@@ -537,7 +537,7 @@ async fn a_server_without_tmdb_suggests_from_its_libraries() {
     Arc::new(handler).routes(&mut mux);
     let router = moss_catalog::testing::with_users(mux.router());
     let ann = page(&router, "ann").await;
-    assert_eq!(items(&ann, "Adventure anime").len(), 9);
+    assert_eq!(items(&ann, "Adventure Anime").len(), 9);
     assert!(row_titles(&ann, "service").is_empty());
     assert_eq!(s.stub.calls("/*"), 0);
 }

@@ -61,7 +61,7 @@ export function RequestSettingsPanel() {
           <SettingsGroup>
             <SettingsRow
               id={approval.key}
-              name="Requests need approval"
+              name="Requests Need Approval"
               desc="When this is off, kownip searches for a request as soon as it is made. A request from an administrator never waits."
               error={approvalSaver.errors[approval.key]}
               saved={approvalSaver.savedKey === approval.key}
@@ -81,10 +81,10 @@ export function RequestSettingsPanel() {
 
       <SettingsSection title="Defaults" about="What a request uses when it names nothing. With no default library, a request uses the only library of its kind that the user can see, or the user must choose one.">
         <SettingsGroup>
-          <SettingsRow name="Quality profile" desc="The profile of a request when its library has no profile of its own." error={rows.errors.profile} saved={rows.saved === 'profile'}>
+          <SettingsRow name="Quality Profile" desc="The profile of a request when its library has no profile of its own." error={rows.errors.profile} saved={rows.saved === 'profile'}>
             <Select
               field
-              name="Default profile"
+              name="Default Profile"
               value={serverProfile?.name ?? (serverQ.isPending ? 'Loading…' : 'No profile yet')}
               items={profiles.map((p) => ({ label: p.name, checked: p.id === server?.profile_id, onSelect: () => { if (p.id !== server?.profile_id) saveServer('profile', { profile_id: p.id }) } }))}
               disabled={!server || profiles.length === 0 || rows.saving !== undefined}
@@ -96,15 +96,15 @@ export function RequestSettingsPanel() {
         </SettingsGroup>
       </SettingsSection>
 
-      <SettingsSection title="Library profiles" about="The quality profile that requests for each library use. A library with no profile of its own uses the default profile.">
+      <SettingsSection title="Library Profiles" about="The quality profile that requests for each library use. A library with no profile of its own uses the default profile.">
         {libraries.length === 0 ? (
           <SettingsEmpty>{librariesQ.isPending ? 'Loading…' : 'Add a library first.'}</SettingsEmpty>
         ) : (
-          <SettingsGroup label="Library profiles">
+          <SettingsGroup label="Library Profiles">
             {libraries.map((library) => {
               const row = `library-profile-${library.id}`
               const current = profiles.find((p) => p.id === defaultOf(library.id))
-              const fallback = serverProfile ? `The default (${serverProfile.name})` : 'The default profile'
+              const fallback = serverProfile ? `The default (${serverProfile.name})` : 'The Default Profile'
               const items: MenuEntry[] = [
                 { label: fallback, checked: !current, onSelect: () => { if (current) rows.save(row, () => setDefault.mutateAsync({ library: library.id, profile: null })) } },
                 ...profiles.map((p) => ({

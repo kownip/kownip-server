@@ -47,13 +47,13 @@ describe('clientBrand', () => {
 
 describe('clientLines', () => {
   test('the browser of a kownip Web client comes first, then the app and the version', () => {
-    expect(clientLines('kownip Web (Safari)', '0.0.0', 'Unknown client')).toEqual({ main: 'Safari', sub: 'kownip Web · 0.0.0' })
-    expect(clientLines('kownip Web (Samsung Internet)', '', 'Unknown client')).toEqual({ main: 'Samsung Internet', sub: 'kownip Web' })
+    expect(clientLines('kownip Web (Safari)', '0.0.0', 'Unknown Client')).toEqual({ main: 'Safari', sub: 'kownip Web · 0.0.0' })
+    expect(clientLines('kownip Web (Samsung Internet)', '', 'Unknown Client')).toEqual({ main: 'Samsung Internet', sub: 'kownip Web' })
   })
 
   test('another name comes first whole, with its version under it, and an empty name is the placeholder', () => {
-    expect(clientLines('Infuse-Direct', '7.8', 'Unknown client')).toEqual({ main: 'Infuse-Direct', sub: 'Version 7.8' })
-    expect(clientLines('kownip Web', '', 'Unknown client')).toEqual({ main: 'kownip Web', sub: null })
+    expect(clientLines('Infuse-Direct', '7.8', 'Unknown Client')).toEqual({ main: 'Infuse-Direct', sub: 'Version 7.8' })
+    expect(clientLines('kownip Web', '', 'Unknown Client')).toEqual({ main: 'kownip Web', sub: null })
     expect(clientLines('  ', '1.0', 'Not named')).toEqual({ main: 'Not named', sub: 'Version 1.0' })
   })
 })

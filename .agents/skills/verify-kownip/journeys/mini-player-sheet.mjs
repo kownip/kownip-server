@@ -12,7 +12,7 @@ export default async function miniPlayerSheet({ page, app, expect, step, evidenc
 
   const player = page.locator('.pl[aria-label="Player"]')
   const video = player.locator('video')
-  const card = page.getByRole('group', { name: 'Mini player' })
+  const card = page.getByRole('group', { name: 'Mini Player' })
   const press = (l) => (phone ? l.tap() : l.click())
   const time = () => video.evaluate((v) => v.currentTime)
   /** The film is short: each check starts near its beginning. */
@@ -38,7 +38,7 @@ export default async function miniPlayerSheet({ page, app, expect, step, evidenc
   const boxes = async () => ({ picture: await player.boundingBox(), controls: await card.boundingBox() })
 
   const openInfo = async () => {
-    await press(page.getByRole('button', { name: 'More actions' }).first())
+    await press(page.getByRole('button', { name: 'More Actions' }).first())
     await press(page.getByRole('menuitem', { name: 'Get Info' }))
   }
   /** The card over the open dialog: the film plays, the picture lies under the controls, and they cover no button. */
@@ -52,7 +52,7 @@ export default async function miniPlayerSheet({ page, app, expect, step, evidenc
     saveJson(`${label}.boxes`, { ...at, covered: over })
     expect(at.picture).toEqual(at.controls)
     expect(over).toEqual([])
-    for (const name of ['Pause', 'Close', 'Open player']) expect(await reachable(card.getByRole('button', { name, exact: true })), name).toBe(true)
+    for (const name of ['Pause', 'Close', 'Open Player']) expect(await reachable(card.getByRole('button', { name, exact: true })), name).toBe(true)
     await evidence(page, label)
   }
   /** The card on the page, after the dialog closed. */
@@ -91,7 +91,7 @@ export default async function miniPlayerSheet({ page, app, expect, step, evidenc
   await cardWorks('mpd-back')
   if (phone) {
     const sheet = page.getByRole('dialog', { name: FILM })
-    await expect(sheet.getByRole('button', { name: 'Open player' }).first()).toBeVisible()
+    await expect(sheet.getByRole('button', { name: 'Open Player' }).first()).toBeVisible()
     await expect(sheet.getByRole('button', { name: /^Resume/ })).toHaveCount(0)
   }
 
@@ -141,11 +141,11 @@ export default async function miniPlayerSheet({ page, app, expect, step, evidenc
 
   step('mpd-minimise: Minimise from the full player: the card is over the dialog in the same way')
   if (phone) await page.goto(app(`/title/${film.id}`))
-  await press((phone ? page.getByRole('dialog', { name: FILM }) : page.getByRole('main')).getByRole('button', { name: 'Open player' }).first())
+  await press((phone ? page.getByRole('dialog', { name: FILM }) : page.getByRole('main')).getByRole('button', { name: 'Open Player' }).first())
   await expect(player).toHaveAttribute('data-mode', 'full')
   await expect(player).not.toHaveAttribute('data-opening', /.*/, { timeout: 30_000 })
   if ((await player.getAttribute('data-up')) === null) await (phone ? video.tap() : player.hover())
-  await press(player.getByRole('button', { name: 'Minimise to a small window' }))
+  await press(player.getByRole('button', { name: 'Minimise to a Small Window' }))
   await expect(page).toHaveURL(/#\/title\//)
   if (!phone) await openInfo()
   await cardWorks('mpd-minimise')

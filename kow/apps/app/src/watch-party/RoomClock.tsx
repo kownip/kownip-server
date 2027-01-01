@@ -50,7 +50,7 @@ export function SyncMeter({ deltaMs, rate }: { deltaMs: number; rate: number }) 
   const zone = syncZone(deltaMs, rate)
   const rState = rateState(rate)
   const dir = rState === 'fast' ? 'speeding up' : rState === 'slow' ? 'slowing down' : '1.00×'
-  const where = Math.abs(deltaMs) < 15 ? 'In sync' : deltaMs < 0 ? `Behind ${deltaText(Math.abs(deltaMs)).slice(1)}` : `Ahead ${deltaText(deltaMs).slice(1)}`
+  const where = Math.abs(deltaMs) < 15 ? 'In Sync' : deltaMs < 0 ? `Behind ${deltaText(Math.abs(deltaMs)).slice(1)}` : `Ahead ${deltaText(deltaMs).slice(1)}`
   const tip = `${where} · ${dir}${rState !== 'normal' ? ` (${rate.toFixed(2)}×)` : ''}`
   return (
     <span className="wp-sync" data-zone={zone} title={tip}>

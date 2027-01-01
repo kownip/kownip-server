@@ -55,7 +55,7 @@ export function DownloaderSettingsModal({ client, live, section, account, onSect
 
   return (
     <Drawer
-      title={`${client.name} settings`}
+      title={`${client.name} Settings`}
       description={kindBesideName(client)}
       variant={phone ? 'bottom' : 'modal'}
       className="acq-form-modal dlr-settings"

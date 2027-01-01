@@ -29,7 +29,7 @@ export default async function episodeDrawerSwipe({ open, api, app, expect, step,
       await send('touchEnd')
     }
     await page.goto(app('/'))
-    const shelf = page.locator('.hm-shelf').filter({ has: page.getByRole('heading', { name: 'Continue watching' }) })
+    const shelf = page.locator('.hm-shelf').filter({ has: page.getByRole('heading', { name: 'Continue Watching' }) })
     await expect(shelf).toBeVisible()
     await page.waitForTimeout(1000)
     const episode = page.locator('.td-sheet')

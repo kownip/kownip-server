@@ -14,9 +14,9 @@ export const levelLabel = (level: LogRow['level']) => LEVEL_LABEL[level]
 
 /** The facts of the status panel, as name and value. */
 export function statusLines(status: LogStatus): [string, string][] {
-  if (!status.stored) return [['Stored log', 'Off. The server could not open logs.db.']]
+  if (!status.stored) return [['Stored Log', 'Off. The server could not open logs.db.']]
   const lines: [string, string][] = [
-    ['Disk use', `${formatBytes(status.used_bytes)} of ${formatBytes(status.max_bytes)}`],
+    ['Disk Use', `${formatBytes(status.used_bytes)} of ${formatBytes(status.max_bytes)}`],
     [
       'Kept for',
       `debug ${age(status.max_age_seconds.low)}, info ${age(status.max_age_seconds.normal)}, warnings and errors ${age(status.max_age_seconds.high)}`,
@@ -24,9 +24,9 @@ export function statusLines(status: LogStatus): [string, string][] {
   ]
   if (status.last_purge) {
     const removed = status.last_purge.by_age + status.last_purge.by_size
-    lines.push(['Last clean-up', `${momentSeconds(status.last_purge.at)}, ${removed} rows removed`])
+    lines.push(['Last Clean-up', `${momentSeconds(status.last_purge.at)}, ${removed} rows removed`])
   }
   if (status.dropped > 0) lines.push(['Not stored', `${status.dropped} rows since the server started, because too many came at once`])
-  if (!status.file) lines.push(['Log file', 'Off. The server could not write its log folder.'])
+  if (!status.file) lines.push(['Log File', 'Off. The server could not write its log folder.'])
   return lines
 }

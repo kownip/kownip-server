@@ -71,11 +71,11 @@ test('one series has no legend, and a chart with nothing in it says so instead o
 test('a heatmap reads cell by cell, the up and down arrows moving a row, and has a table of every cell', () => {
   const values = [1, 0, 0, 4]
   render(
-    <Heatmap label="Plays by hour" rows={['Mon', 'Tue']} columns={['00', '01']} marks={[0]} values={values}
+    <Heatmap label="Plays By Hour" rows={['Mon', 'Tue']} columns={['00', '01']} marks={[0]} values={values}
       cellName={(r, c) => `${['Monday', 'Tuesday'][r]} ${c}:00`} format={String} valueName="Plays" empty="None." />,
   )
-  const figure = screen.getByRole('figure', { name: 'Plays by hour' })
-  const plot = within(figure).getByRole('group', { name: 'Plays by hour. The arrow keys read each hour.' })
+  const figure = screen.getByRole('figure', { name: 'Plays By Hour' })
+  const plot = within(figure).getByRole('group', { name: 'Plays By Hour. The arrow keys read each hour.' })
   fireEvent.keyDown(plot, { key: 'ArrowRight' })
   expect(live(plot)).toHaveTextContent('Monday 0:00: Plays 1')
   fireEvent.keyDown(plot, { key: 'ArrowDown' })
@@ -85,7 +85,7 @@ test('a heatmap reads cell by cell, the up and down arrows moving a row, and has
   // the brightest step is the largest value; an empty cell has none
   const cells = plot.querySelectorAll('.chart-heat-grid .chart-heat-cell')
   expect([...cells].map((c) => c.getAttribute('data-level'))).toEqual(['2', '0', '0', '5'])
-  const table = within(figure).getByRole('table', { name: 'Plays by hour' })
+  const table = within(figure).getByRole('table', { name: 'Plays By Hour' })
   expect(within(table).getAllByRole('row')).toHaveLength(3)
 })
 
@@ -201,7 +201,7 @@ test('a compact chart keeps its legend and its table for screen readers, with no
   render(<ColumnChart compact label="Plays per day" category="Day" series={two} columns={columns} format={String} empty="Nothing." />)
   const figure = screen.getByRole('figure', { name: 'Plays per day' })
   expect(figure).toHaveAttribute('data-compact')
-  expect(within(figure).queryByText('Show the numbers')).toBeNull()
+  expect(within(figure).queryByText('Show the Numbers')).toBeNull()
   expect(within(figure).getByRole('list', { name: 'Legend' })).toHaveClass('chart-sr')
   expect(within(figure).getByRole('table', { name: 'Plays per day' }).parentElement).toHaveClass('chart-sr')
   cleanup()
@@ -211,8 +211,8 @@ test('a compact chart keeps its legend and its table for screen readers, with no
 })
 
 test('a meter says its value in words', () => {
-  render(<Meter label="Tasks at once" value={3} max={4} text="3 of 4" />)
-  const meter = screen.getByRole('meter', { name: 'Tasks at once' })
+  render(<Meter label="Tasks at Once" value={3} max={4} text="3 of 4" />)
+  const meter = screen.getByRole('meter', { name: 'Tasks at Once' })
   expect(meter).toHaveAttribute('aria-valuenow', '3')
   expect(meter).toHaveAttribute('aria-valuetext', '3 of 4')
   expect(meter.querySelector<HTMLElement>('.chart-bar-fill')!.style.inlineSize).toBe('75%')

@@ -81,7 +81,7 @@ export function QueueTable({ usenet: u, client, job, label = 'Downloads', empty 
       sortValue: (j) => j.articles.missing,
     },
     {
-      id: 'left', header: 'Time left', numeric: true, defaultWidth: 108, minWidth: 92, cellClassName: 'dlr-num dlr-left', label: 'Time left',
+      id: 'left', header: 'Time Left', numeric: true, defaultWidth: 108, minWidth: 92, cellClassName: 'dlr-num dlr-left', label: 'Time Left',
       render: (j) => (jobEta(j) != null ? duration(jobEta(j)) : <Dash />),
       sortValue: (j) => jobEta(j) ?? Number.MAX_SAFE_INTEGER,
     },
@@ -111,7 +111,7 @@ export function QueueTable({ usenet: u, client, job, label = 'Downloads', empty 
   )
 }
 
-const Dash = () => <span className="dlr-dash" aria-label="No value">–</span>
+const Dash = () => <span className="dlr-dash" aria-label="No Value">–</span>
 
 /** The bar and the percent of a job's bytes; a dash while its size is not known. */
 function Progress({ job }: { job: UsenetJob }) {

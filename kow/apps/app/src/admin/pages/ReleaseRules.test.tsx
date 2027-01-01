@@ -186,18 +186,18 @@ function renderPage(area?: string) {
 
 test('adding a profile starts from every quality and saves it worst first', async () => {
   renderPage()
-  await screen.findByRole('list', { name: 'Quality profiles' })
-  fireEvent.click(screen.getByRole('button', { name: /Add profile/ }))
-  const form = await screen.findByRole('form', { name: 'Add quality profile' })
+  await screen.findByRole('list', { name: 'Quality Profiles' })
+  fireEvent.click(screen.getByRole('button', { name: /Add Profile/ }))
+  const form = await screen.findByRole('form', { name: 'Add Quality Profile' })
 
   // An empty name is caught here, before any request.
-  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Add profile' }))
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Add Profile' }))
   expect((await within(form).findByRole('alert')).textContent).toBe('Give the profile a name.')
   expect(server.profiles()).toHaveLength(1)
 
   fireEvent.change(within(form).getByLabelText('Name'), { target: { value: 'Anything' } })
   fireEvent.click(within(form).getByRole('checkbox', { name: 'Allow SDTV' }))
-  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Add profile' }))
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Add Profile' }))
   await waitFor(() => expect(server.profiles()).toHaveLength(2))
 
   const made = server.profiles()[1]!
@@ -205,44 +205,44 @@ test('adding a profile starts from every quality and saves it worst first', asyn
   expect((made.items as { qualities: string[] }[])[0]!.qualities).toEqual(['sdtv'])
   expect(made.items).toHaveLength(4)
   expect(made.items[0]).toMatchObject({ allowed: true })
-  expect(within(await screen.findByRole('list', { name: 'Quality profiles' })).getByText('Anything')).toBeTruthy()
+  expect(within(await screen.findByRole('list', { name: 'Quality Profiles' })).getByText('Anything')).toBeTruthy()
 })
 
 test('Edit groups swaps the ticks for group tools, and Done editing groups brings them back', async () => {
   renderPage()
-  await screen.findByRole('list', { name: 'Quality profiles' })
+  await screen.findByRole('list', { name: 'Quality Profiles' })
   fireEvent.click(screen.getByRole('button', { name: 'Edit HD' }))
   const form = await screen.findByRole('form', { name: 'Edit HD' })
   expect(within(form).queryByRole('button', { name: /^Make .* a group$/ })).toBeNull()
   expect(within(form).getByRole('checkbox', { name: 'Allow Remux-2160p' })).toBeTruthy()
-  fireEvent.click(within(form).getByRole('button', { name: 'Edit groups' }))
+  fireEvent.click(within(form).getByRole('button', { name: 'Edit Groups' }))
   expect(within(form).queryByRole('checkbox', { name: 'Allow Remux-2160p' })).toBeNull()
   fireEvent.click(within(form).getByRole('button', { name: 'Make Remux-2160p a group' }))
   expect((within(form).getByLabelText('Group name for Remux-2160p') as HTMLInputElement).value).toBe('Remux-2160p')
   expect(within(form).getByRole('list', { name: 'Qualities in Remux-2160p' })).toBeTruthy()
   fireEvent.click(within(form).getByRole('button', { name: 'Ungroup Remux-2160p' }))
   expect(within(form).queryByRole('list', { name: 'Qualities in Remux-2160p' })).toBeNull()
-  fireEvent.click(within(form).getByRole('button', { name: 'Done editing groups' }))
+  fireEvent.click(within(form).getByRole('button', { name: 'Done Editing Groups' }))
   expect(within(form).getByRole('checkbox', { name: 'Allow Remux-2160p' })).toBeTruthy()
 })
 
 test('a name another profile has shows beside the Name field', async () => {
   renderPage()
-  await screen.findByRole('list', { name: 'Quality profiles' })
-  fireEvent.click(screen.getByRole('button', { name: /Add profile/ }))
-  const form = await screen.findByRole('form', { name: 'Add quality profile' })
+  await screen.findByRole('list', { name: 'Quality Profiles' })
+  fireEvent.click(screen.getByRole('button', { name: /Add Profile/ }))
+  const form = await screen.findByRole('form', { name: 'Add Quality Profile' })
   fireEvent.change(within(form).getByLabelText('Name'), { target: { value: 'hd' } })
-  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Add profile' }))
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Add Profile' }))
   expect(await within(form).findByText('Another profile has that name.')).toBeTruthy()
   expect(server.profiles()).toHaveLength(1)
 })
 
 test('editing keeps the order moss stores: refusing the cutoff moves it, moving an item moves it', async () => {
   renderPage()
-  await screen.findByRole('list', { name: 'Quality profiles' })
+  await screen.findByRole('list', { name: 'Quality Profiles' })
   fireEvent.click(screen.getByRole('button', { name: 'Edit HD' }))
   const form = await screen.findByRole('form', { name: 'Edit HD' })
-  expect(within(form).getByRole('button', { name: 'Upgrade until: WEBDL-1080p' })).toBeTruthy()
+  expect(within(form).getByRole('button', { name: 'Upgrade Until: WEBDL-1080p' })).toBeTruthy()
 
   fireEvent.keyDown(within(form).getByRole('button', { name: 'Move WEBDL-1080p' }), { key: 'ArrowUp' })
   fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Save' }))
@@ -253,7 +253,7 @@ test('editing keeps the order moss stores: refusing the cutoff moves it, moving 
 
 test('deleting a profile asks first and names it', async () => {
   renderPage()
-  await screen.findByRole('list', { name: 'Quality profiles' })
+  await screen.findByRole('list', { name: 'Quality Profiles' })
   fireEvent.click(screen.getByRole('button', { name: 'Edit HD' }))
   const form = await screen.findByRole('form', { name: 'Edit HD' })
   fireEvent.click(screen.getByRole('button', { name: 'Delete HD' }))
@@ -266,7 +266,7 @@ test('deleting a profile asks first and names it', async () => {
 
 test('a quality title saves when focus leaves it, and an empty one goes back to the name', async () => {
   renderPage('quality')
-  const list = await screen.findByRole('list', { name: 'File size limits' })
+  const list = await screen.findByRole('list', { name: 'File Size Limits' })
   const row = within(list).getByText('WEBDL-1080p').closest('li')!
   const field = within(row).getByLabelText('Title for WEBDL-1080p') as HTMLInputElement
   expect(field.value).toBe('WEBDL-1080p')
@@ -284,24 +284,24 @@ test('a quality title saves when focus leaves it, and an empty one goes back to 
 
 test('the Quality page no longer says that file naming is not built', async () => {
   renderPage('quality')
-  await screen.findByRole('list', { name: 'File size limits' })
+  await screen.findByRole('list', { name: 'File Size Limits' })
   expect(screen.queryByText('Not built yet')).not.toBeInTheDocument()
 })
 
 test('Reset all asks first, then puts every changed size back', async () => {
   renderPage('quality')
-  const list = await screen.findByRole('list', { name: 'File size limits' })
-  expect(screen.getByRole('button', { name: 'Reset all' })).toHaveProperty('disabled', true)
+  const list = await screen.findByRole('list', { name: 'File Size Limits' })
+  expect(screen.getByRole('button', { name: 'Reset All' })).toHaveProperty('disabled', true)
   for (const name of ['SDTV', 'WEBDL-720p']) {
     const max = within(within(list).getByText(name).closest('li')!).getByLabelText('Maximum')
     fireEvent.change(max, { target: { value: '25' } })
     fireEvent.blur(max)
   }
   await waitFor(() => expect(server.qualities().filter((q) => q.customized)).toHaveLength(2))
-  fireEvent.click(await screen.findByRole('button', { name: 'Reset all' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Reset All' }))
   const dialog = await screen.findByRole('alertdialog', { name: 'Reset every size?' })
   expect(server.qualities().filter((q) => q.customized)).toHaveLength(2)
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Reset all' }))
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Reset All' }))
   await waitFor(() => expect(server.qualities().filter((q) => q.customized)).toHaveLength(0))
 })
 
@@ -314,12 +314,12 @@ const conditionDialog = () => {
 
 test('adding a format sends its conditions and a name another format has is refused beside the field', async () => {
   renderPage('formats')
-  await screen.findByRole('list', { name: 'Custom formats' })
-  fireEvent.click(screen.getByRole('button', { name: /Add format/ }))
-  const form = await screen.findByRole('form', { name: 'Add custom format' })
+  await screen.findByRole('list', { name: 'Custom Formats' })
+  fireEvent.click(screen.getByRole('button', { name: /Add Format/ }))
+  const form = await screen.findByRole('form', { name: 'Add Custom Format' })
 
   // The name is checked before any request.
-  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Add format' }))
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Add Format' }))
   expect((await within(form).findByRole('alert')).textContent).toMatch(/name/i)
   expect(server.formats()).toHaveLength(1)
 
@@ -332,17 +332,17 @@ test('adding a format sends its conditions and a name another format has is refu
   expect(within(form).getByText('Required')).toBeTruthy()
 
   fireEvent.change(within(form).getByLabelText('Name'), { target: { value: 'hdr' } })
-  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Add format' }))
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Add Format' }))
   expect(await within(form).findByText('Another format has that name.')).toBeTruthy()
 
   fireEvent.change(within(form).getByLabelText('Name'), { target: { value: 'Dolby Vision' } })
-  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Add format' }))
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Add Format' }))
   await waitFor(() => expect(server.formats()).toHaveLength(2))
   expect(server.formats()[1]).toMatchObject({ name: 'Dolby Vision', conditions: [{ type: 'title', pattern: 'DV', required: true, negate: false }] })
-  expect(within(await screen.findByRole('list', { name: 'Custom formats' })).getByText('Dolby Vision')).toBeTruthy()
+  expect(within(await screen.findByRole('list', { name: 'Custom Formats' })).getByText('Dolby Vision')).toBeTruthy()
 })
 
-const box = () => screen.findByRole('textbox', { name: 'File as JSON' }) as Promise<HTMLTextAreaElement>
+const box = () => screen.findByRole('textbox', { name: 'File As JSON' }) as Promise<HTMLTextAreaElement>
 /** Pastes a file in the open import dialog and goes on. */
 const paste = async (file: unknown) => {
   fireEvent.change(await box(), { target: { value: typeof file === 'string' ? file : JSON.stringify(file) } })
@@ -351,7 +351,7 @@ const paste = async (file: unknown) => {
 
 test('Export shows a format as a file, and Import on the page opens it in the editor with nothing saved', async () => {
   renderPage('formats')
-  await screen.findByRole('list', { name: 'Custom formats' })
+  await screen.findByRole('list', { name: 'Custom Formats' })
   fireEvent.click(screen.getByRole('button', { name: 'Export HDR' }))
   const file = JSON.parse((await box()).value)
   expect(file).toMatchObject({ kownip: 'custom-formats', version: 1, formats: [{ name: 'HDR', conditions: [{ type: 'title', pattern: 'HDR10' }] }] })
@@ -362,19 +362,19 @@ test('Export shows a format as a file, and Import on the page opens it in the ed
   expect((await conditionDialog().findByRole('alert')).textContent).toBe('This is not valid JSON.')
   file.formats[0].name = 'DV'
   await paste(file)
-  const form = await screen.findByRole('form', { name: 'Add custom format' })
+  const form = await screen.findByRole('form', { name: 'Add Custom Format' })
   expect((within(form).getByLabelText('Name') as HTMLInputElement).value).toBe('DV')
   expect(within(form).getByText('HDR10')).toBeTruthy()
   expect(server.formats()).toHaveLength(1)
-  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Add format' }))
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Add Format' }))
   await waitFor(() => expect(server.formats().map((f) => f.name)).toEqual(['HDR', 'DV']))
 })
 
 test('Import in the editor replaces the format in it', async () => {
   renderPage('formats')
-  await screen.findByRole('list', { name: 'Custom formats' })
-  fireEvent.click(screen.getByRole('button', { name: /Add format/ }))
-  const form = await screen.findByRole('form', { name: 'Add custom format' })
+  await screen.findByRole('list', { name: 'Custom Formats' })
+  fireEvent.click(screen.getByRole('button', { name: /Add Format/ }))
+  const form = await screen.findByRole('form', { name: 'Add Custom Format' })
   fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Import' }))
   await paste({ kownip: 'custom-formats', version: 1, formats: [{ name: 'DV', conditions: [{ type: 'title', pattern: 'dovi' }] }] })
   await waitFor(() => expect((within(form).getByLabelText('Name') as HTMLInputElement).value).toBe('DV'))
@@ -383,12 +383,12 @@ test('Import in the editor replaces the format in it', async () => {
 
 test('the selected formats export together, from the cards and from the table', async () => {
   renderPage('formats')
-  await screen.findByRole('list', { name: 'Custom formats' })
+  await screen.findByRole('list', { name: 'Custom Formats' })
   for (const view of ['Cards', 'Table']) {
     fireEvent.click(screen.getByRole('radio', { name: view }))
-    fireEvent.click(screen.getByRole('button', { name: 'Select mode' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Select Mode' }))
     expect(screen.getByRole('button', { name: 'Export' })).toBeDisabled()
-    fireEvent.click(screen.getByRole('button', { name: /^Select all/ }))
+    fireEvent.click(screen.getByRole('button', { name: /^Select All/ }))
     fireEvent.click(screen.getByRole('button', { name: 'Export' }))
     expect(JSON.parse((await box()).value).formats).toHaveLength(1)
     expect(server.fetcher.mock.calls.some(([url]) => String(url).includes('/rule-files/custom-formats?ids=f-hdr'))).toBe(true)
@@ -398,7 +398,7 @@ test('the selected formats export together, from the cards and from the table', 
 
 test('a profile exports with its formats, and an import adds both in one request', async () => {
   renderPage('profiles')
-  await screen.findByRole('list', { name: 'Quality profiles' })
+  await screen.findByRole('list', { name: 'Quality Profiles' })
   fireEvent.click(screen.getByRole('button', { name: 'Export HD' }))
   const file = JSON.parse((await box()).value)
   expect(file).toMatchObject({ kownip: 'quality-profiles', profiles: [{ name: 'HD' }] })
@@ -420,7 +420,7 @@ test('a profile exports with its formats, and an import adds both in one request
 
 test('an import of quality definitions shows the old and the new values, and Save sets them', async () => {
   renderPage('quality')
-  await screen.findByRole('list', { name: 'File size limits' })
+  await screen.findByRole('list', { name: 'File Size Limits' })
   fireEvent.click(screen.getByRole('button', { name: 'Export' }))
   const file = JSON.parse((await box()).value)
   expect(file.qualities).toHaveLength(4)
@@ -439,7 +439,7 @@ test('an import of quality definitions shows the old and the new values, and Sav
 
 test('deleting a format asks first and says its scores go', async () => {
   renderPage('formats')
-  await screen.findByRole('list', { name: 'Custom formats' })
+  await screen.findByRole('list', { name: 'Custom Formats' })
   fireEvent.click(screen.getByRole('button', { name: 'Edit HDR' }))
   await screen.findByRole('form', { name: 'Edit HDR' })
   fireEvent.click(screen.getByRole('button', { name: 'Delete HDR' }))
@@ -451,31 +451,31 @@ test('deleting a format asks first and says its scores go', async () => {
 
 test('Profiles and Formats show cards first, and each page keeps its own choice of the table', async () => {
   const page = renderPage()
-  await screen.findByRole('list', { name: 'Quality profiles' })
+  await screen.findByRole('list', { name: 'Quality Profiles' })
   fireEvent.click(screen.getByRole('radio', { name: 'Table' }))
-  expect(await screen.findByRole('table', { name: 'Quality profiles' })).toBeInTheDocument()
+  expect(await screen.findByRole('table', { name: 'Quality Profiles' })).toBeInTheDocument()
   page.unmount()
   const formats = renderPage('formats')
-  expect(await screen.findByRole('list', { name: 'Custom formats' })).toBeInTheDocument()
+  expect(await screen.findByRole('list', { name: 'Custom Formats' })).toBeInTheDocument()
   formats.unmount()
   renderPage()
-  expect(await screen.findByRole('table', { name: 'Quality profiles' })).toBeInTheDocument()
+  expect(await screen.findByRole('table', { name: 'Quality Profiles' })).toBeInTheDocument()
 })
 
 test('the profiles table has the facts and the actions of the cards', async () => {
   renderPage()
-  await screen.findByRole('list', { name: 'Quality profiles' })
+  await screen.findByRole('list', { name: 'Quality Profiles' })
   fireEvent.click(screen.getByRole('radio', { name: 'Table' }))
-  const table = await screen.findByRole('table', { name: 'Quality profiles' })
+  const table = await screen.findByRole('table', { name: 'Quality Profiles' })
   const row = (await within(table).findByText('HD')).closest('tr')!
   const cell = (label: string) => row.querySelector(`td[data-label="${label}"]`)
   expect(cell('Qualities')).toHaveTextContent('Remux-2160p, WEBDL-1080p')
-  expect(cell('Upgrade until')).toHaveTextContent('WEBDL-1080p')
+  expect(cell('Upgrade Until')).toHaveTextContent('WEBDL-1080p')
   expect(cell('Upgrades')).toHaveTextContent('On')
-  expect(cell('Until score')).toHaveTextContent('None')
+  expect(cell('Until Score')).toHaveTextContent('None')
   fireEvent.click(within(row).getByRole('button', { name: 'Actions for HD' }))
   fireEvent.click(await screen.findByRole('menuitem', { name: 'Clone' }))
-  await screen.findByRole('form', { name: 'Add quality profile' })
+  await screen.findByRole('form', { name: 'Add Quality Profile' })
   cleanup()
   renderPage()
   fireEvent.click((await screen.findByText('HD')).closest('tr')!)
@@ -484,12 +484,12 @@ test('the profiles table has the facts and the actions of the cards', async () =
 
 test('the formats table shows the conditions and the score in each profile', async () => {
   renderPage('formats')
-  await screen.findByRole('list', { name: 'Custom formats' })
+  await screen.findByRole('list', { name: 'Custom Formats' })
   fireEvent.click(screen.getByRole('radio', { name: 'Table' }))
-  const table = await screen.findByRole('table', { name: 'Custom formats' })
+  const table = await screen.findByRole('table', { name: 'Custom Formats' })
   const row = (await within(table).findByText('HDR')).closest('tr')!
   expect(row.querySelector('td[data-label="Conditions"]')).toHaveTextContent('1 · HDR10')
-  expect(row.querySelector('td[data-label="In file name"]')).toHaveTextContent('No')
+  expect(row.querySelector('td[data-label="In File Name"]')).toHaveTextContent('No')
   expect(row.querySelector('td[data-label="Scores"]')).toHaveTextContent('—')
   fireEvent.click(row)
   await screen.findByRole('form', { name: 'Edit HDR' })
@@ -507,15 +507,15 @@ test('a format from a guide says so on its card and in the table', async () => {
 test('a language condition is a pick, and a release can be tried with the original language of its title', async () => {
   renderPage('formats')
   fireEvent.click(await screen.findByRole('button', { name: 'Edit HDR' }))
-  expect(screen.queryByRole('button', { name: /Original language of the title/ })).not.toBeInTheDocument()
-  fireEvent.click(screen.getByRole('button', { name: 'Add condition' }))
+  expect(screen.queryByRole('button', { name: /Original Language of the Title/ })).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Add Condition' }))
   fireEvent.click(screen.getByRole('button', { name: 'Language' }))
   expect(screen.getByRole('button', { name: 'Language: Original' })).toBeInTheDocument()
   expect(screen.getByText(/A release that names no language counts as one in that language/)).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Add' }))
-  fireEvent.click(screen.getByRole('button', { name: 'Original language of the title: Not known' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Original Language of the Title: Not Known' }))
   fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Japanese' }))
-  fireEvent.change(screen.getByLabelText('Release name'), { target: { value: 'The.Movie.2020-GRP' } })
+  fireEvent.change(screen.getByLabelText('Release Name'), { target: { value: 'The.Movie.2020-GRP' } })
   fireEvent.click(screen.getByRole('button', { name: 'Test' }))
   const tried = () => server.fetcher.mock.calls.filter(([url]) => url === '/api/v1/admin/custom-format-tests')
   await waitFor(() => expect(tried()).toHaveLength(1))
@@ -524,11 +524,11 @@ test('a language condition is a pick, and a release can be tried with the origin
 
 test('a wrong size in the profile editor stays in the field and is not saved', async () => {
   renderPage()
-  await screen.findByRole('list', { name: 'Quality profiles' })
+  await screen.findByRole('list', { name: 'Quality Profiles' })
   fireEvent.click(screen.getByRole('button', { name: 'Edit HD' }))
   const form = await screen.findByRole('form', { name: 'Edit HD' })
-  fireEvent.click(within(form).getByRole('button', { name: 'Edit sizes' }))
-  const row = within(within(form).getByRole('list', { name: 'Size limits of this profile' })).getByText('SDTV').closest('li')!
+  fireEvent.click(within(form).getByRole('button', { name: 'Edit Sizes' }))
+  const row = within(within(form).getByRole('list', { name: 'Size Limits of This Profile' })).getByText('SDTV').closest('li')!
   const min = within(row).getByLabelText('Minimum')
   fireEvent.change(min, { target: { value: '99' } })
   fireEvent.blur(min)

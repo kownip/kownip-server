@@ -14,12 +14,12 @@ export const SIZES = ['small', 'medium', 'tall', 'large', 'extra-large', 'wide']
 export type WidgetSize = (typeof SIZES)[number]
 export const isSize = (size: string): size is WidgetSize => (SIZES as readonly string[]).includes(size)
 /** A size as a person reads it: what it measures. */
-export const SIZE_LABEL: Record<WidgetSize, string> = { small: '1 × 1', medium: '2 × 1', tall: '1 × 2', large: '2 × 2', 'extra-large': '3 × 2', wide: 'Full row' }
+export const SIZE_LABEL: Record<WidgetSize, string> = { small: '1 × 1', medium: '2 × 1', tall: '1 × 2', large: '2 × 2', 'extra-large': '3 × 2', wide: 'Full Row' }
 
 export const GROUPS = ['server', 'playback', 'library', 'acquisition', 'insights'] as const
 export type WidgetGroup = (typeof GROUPS)[number]
 export const GROUP_LABEL: Record<WidgetGroup, string> = {
-  server: 'Server', playback: 'Playback', library: 'Libraries and people', acquisition: 'Requests and downloads', insights: 'Insights',
+  server: 'Server', playback: 'Playback', library: 'Libraries and People', acquisition: 'Requests and Downloads', insights: 'Insights',
 }
 
 /** A choice that belongs to one widget on the page, such as its range. Only a widget with a choice can be added twice. */
@@ -66,17 +66,17 @@ const figure = (group: WidgetGroup, name: string, icon: ComponentType<IconProps>
   ({ name, text, group, icon, sketch: 'figure', sizes: ['small'], start: 'small' }) as const satisfies WidgetDef
 
 const FIGURE_DEFS = {
-  streams: figure('playback', 'Active streams', PlayIcon, 'How many streams are open now, and how many of them transcode.'),
-  'egress-now': figure('playback', 'Egress now', GlobeIcon, 'The speed at which kownip sends media now.'),
+  streams: figure('playback', 'Active Streams', PlayIcon, 'How many streams are open now, and how many of them transcode.'),
+  'egress-now': figure('playback', 'Egress Now', GlobeIcon, 'The speed at which kownip sends media now.'),
   people: figure('playback', 'People', UserIcon, 'How many people watched something in the last 24 hours.'),
   problems: figure('server', 'Problems', WarningIcon, 'How many things need a person.'),
-  movies: figure('library', 'Total movies', MovieIcon, 'How many movies the libraries hold.'),
-  shows: figure('library', 'Total shows', SeriesIcon, 'How many shows the libraries hold.'),
+  movies: figure('library', 'Total Movies', MovieIcon, 'How many movies the libraries hold.'),
+  shows: figure('library', 'Total Shows', SeriesIcon, 'How many shows the libraries hold.'),
   storage: figure('library', 'Storage', LayersIcon, 'How much space the media takes.'),
-  disk: figure('server', 'Data disk free', DriveIcon, 'The free space on the disk that holds the data of kownip.'),
+  disk: figure('server', 'Data Disk Free', DriveIcon, 'The free space on the disk that holds the data of kownip.'),
   uptime: figure('server', 'Uptime', ClockIcon, 'How long kownip has run since its last start.'),
   database: figure('server', 'Database', TableIcon, 'Whether the database answers.'),
-  providers: figure('server', 'Metadata providers', MetadataIcon, 'How many metadata providers are configured.'),
+  providers: figure('server', 'Metadata Providers', MetadataIcon, 'How many metadata providers are configured.'),
   version: figure('server', 'Version', InfoIcon, 'The version of kownip and of its API.'),
 } as const
 export type FigureId = keyof typeof FIGURE_DEFS
@@ -88,7 +88,7 @@ export const WIDGETS = {
     group: 'server', icon: JobsIcon, sketch: 'columns', sizes: ['small', 'medium', 'large'], start: 'large',
   },
   recent: {
-    name: 'Recent activity', text: 'What people watched last, and the last jobs.',
+    name: 'Recent Activity', text: 'What people watched last, and the last jobs.',
     group: 'server', icon: HistoryIcon, sketch: 'rows', sizes: ['large', 'extra-large', 'wide'], start: 'wide', wideRows: 2,
   },
   scheduled: {
@@ -96,19 +96,19 @@ export const WIDGETS = {
     group: 'server', icon: CalendarIcon, sketch: 'rows', sizes: ['small', 'medium', 'large'], start: 'medium',
   },
   logs: {
-    name: 'Errors in the log', text: 'The errors of the last 24 hours, newest first.',
+    name: 'Errors in the Log', text: 'The errors of the last 24 hours, newest first.',
     group: 'server', icon: LogsIcon, sketch: 'rows', sizes: ['small', 'medium', 'large'], start: 'medium',
   },
   issues: {
-    name: 'Open issues', text: 'The problems people reported that are still open.',
+    name: 'Open Issues', text: 'The problems people reported that are still open.',
     group: 'server', icon: IssuesIcon, sketch: 'rows', sizes: ['small', 'medium', 'tall', 'large'], start: 'small',
   },
   'now-playing': {
-    name: 'Now playing', text: 'Every open stream, with who watches and how it is sent.',
+    name: 'Now Playing', text: 'Every open stream, with who watches and how it is sent.',
     group: 'playback', icon: PlayIcon, sketch: 'cards', sizes: ['medium', 'large', 'wide'], start: 'wide', wideRows: 1, narrowRows: 1,
   },
   playback: {
-    name: 'Playback activity', text: 'Streams or plays over time, transcoded or not.',
+    name: 'Playback Activity', text: 'Streams or plays over time, transcoded or not.',
     group: 'playback', icon: InsightsIcon, sketch: 'columns', sizes: ['medium', 'large', 'extra-large', 'wide'], start: 'large', wideRows: 2, choice: LIVE_CHOICE,
   },
   egress: {
@@ -116,11 +116,11 @@ export const WIDGETS = {
     group: 'playback', icon: GlobeIcon, sketch: 'line', sizes: ['medium', 'large', 'extra-large', 'wide'], start: 'large', wideRows: 2, choice: LIVE_CHOICE,
   },
   'top-titles': {
-    name: 'Top titles', text: 'The movies and shows with the most plays.',
+    name: 'Top Titles', text: 'The movies and shows with the most plays.',
     group: 'playback', icon: RosetteIcon, sketch: 'bars', sizes: ['medium', 'tall', 'large'], start: 'large', choice: RANK_CHOICE,
   },
   'top-people': {
-    name: 'Most active people', text: 'Who watched the most.',
+    name: 'Most Active People', text: 'Who watched the most.',
     group: 'playback', icon: UserIcon, sketch: 'bars', sizes: ['medium', 'tall', 'large'], start: 'large', choice: RANK_CHOICE,
   },
   libraries: {
@@ -132,7 +132,7 @@ export const WIDGETS = {
     group: 'library', icon: UsersIcon, sketch: 'rows', sizes: ['small', 'large'], start: 'large',
   },
   requests: {
-    name: 'Requests waiting', text: 'The requests that wait for approval, oldest first.',
+    name: 'Requests Waiting', text: 'The requests that wait for approval, oldest first.',
     group: 'acquisition', icon: RequestsIcon, sketch: 'rows', sizes: ['small', 'medium', 'large'], start: 'small', acquisition: true,
   },
   downloads: {
@@ -140,23 +140,23 @@ export const WIDGETS = {
     group: 'acquisition', icon: DownloadIcon, sketch: 'rows', sizes: ['small', 'medium', 'large'], start: 'medium', acquisition: true,
   },
   'viewing-time': {
-    name: 'Viewing time', text: 'Plays by the hour of the day and by the day of the week, over the last 30 days.',
+    name: 'Viewing Time', text: 'Plays by the hour of the day and by the day of the week, over the last 30 days.',
     group: 'insights', icon: ClockIcon, sketch: 'columns', sizes: ['large', 'extra-large', 'wide'], start: 'large', wideRows: 2,
   },
   'first-play': {
-    name: 'Time to first play', text: 'How soon after it was added a title was first played, over the last 30 days.',
+    name: 'Time to First Play', text: 'How soon after it was added a title was first played, over the last 30 days.',
     group: 'insights', icon: PlayIcon, sketch: 'bars', sizes: ['large'], start: 'large',
   },
   ratings: {
-    name: 'Plays by content rating', text: 'Plays in the last 30 days for each content rating, most first.',
+    name: 'Plays By Content Rating', text: 'Plays in the last 30 days for each content rating, most first.',
     group: 'insights', icon: PolicyIcon, sketch: 'bars', sizes: ['medium', 'tall', 'large'], start: 'large',
   },
   decades: {
-    name: 'Plays by release decade', text: 'Plays in the last 30 days for each release decade, oldest first.',
+    name: 'Plays By Release Decade', text: 'Plays in the last 30 days for each release decade, oldest first.',
     group: 'insights', icon: CalendarIcon, sketch: 'bars', sizes: ['large'], start: 'large',
   },
   genres: {
-    name: 'Plays by genre', text: 'Plays in the last 30 days for each genre, most first.',
+    name: 'Plays By Genre', text: 'Plays in the last 30 days for each genre, most first.',
     group: 'insights', icon: CategoriesIcon, sketch: 'bars', sizes: ['medium', 'tall', 'large'], start: 'large',
   },
   coverage: {
