@@ -20,7 +20,7 @@ import { Toolbar, ToolGroup } from '../components/Toolbar'
 import { REQUESTS_PATH, REQUESTS_SETTINGS } from '../components/navItems'
 import { SettingsToggle } from '../components/SettingsToggle'
 import { SectionGear, SectionNav } from '../components/SectionNav'
-import { IssueDrawer } from './IssueDrawer'
+import { IssueModal } from './IssueModal'
 import { IssueStatusPill } from './IssueStatusPill'
 import { momentSeconds, when } from '../dates'
 import '../components/ListPage.css'
@@ -198,7 +198,7 @@ export function Issues() {
         />
       )}
 
-      {open && <IssueDrawer id={open} onClose={() => setOpen(undefined)} onDelete={(issue) => setDeleting(issue)} />}
+      {open && <IssueModal id={open} onClose={() => setOpen(undefined)} onDelete={(issue) => setDeleting(issue)} />}
 
       {deleting && (
         <ConfirmDialog

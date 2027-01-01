@@ -3,7 +3,7 @@
 A viewer tells the server admin about a problem: with a film, a series or an episode (Report a problem in its menu),
 or with a playback error (Report problem on the player's "Can't play this" screen). moss keeps each one as an issue with a
 report (the sender, the title and its files, what kow knew, the end of moss.log, the system). The admin reads it on
-`#/admin/issues`, and Open title in the issue goes to the title.
+`#/admin/issues`, and Open Title in the issue goes to the title.
 
 ## Sub-features
 
@@ -15,8 +15,8 @@ report (the sender, the title and its files, what kow knew, the end of moss.log,
   (opens the browser's message in a panel) and Report problem. The error dialog's View report has
   `## What kow knows` (the item, the stream mode, the stream path, the element state), and Send to admin sends it with
   `item_id` and `client.details`.
-- `iss-admin` the admin's Issues list has every report, titled `<title>: <problem>` with code `client_error`. The drawer's
-  report has `## Title` with the file path and tracks, and the note. Open title goes to `#/title/<id>`.
+- `iss-admin` the admin's Issues list has every report, titled `<title>: <problem>` with code `client_error`. The modal's
+  report has a tab Title with the file path and tracks, and the note. Open Title goes to `#/title/<id>`.
 - Not in the journey: "Something else" needs a note, and the server's checks (a viewer may report only a title in a library
   they can see; a request id must be the viewer's). Unit tests cover them: `ReportProblemDialog.test.tsx` and
   `crates/admin/src/issues/tests.rs`.
@@ -47,7 +47,7 @@ node --no-warnings $V drive issues --phone
 - The journey puts the movie file back (same bytes and time) and deletes the issues it made, so it can run again in the
   same run, within the rate limit (Gotchas). After a failed drive, `stop` and `launch --fresh`: the file may still be noise.
 - **Proof:** `PASS` in `steps.log`; `iss-*.sent.json` has each request and moss's 201 answer; `iss-admin.issue.json` has
-  the stored report with `## Title` and the file; `iss-player.report.png` shows what kow knew; `iss-admin.drawer.png` and
+  the stored report with `## Title` and the file; `iss-player.report.png` shows what kow knew; `iss-admin.modal.png` and
   `iss-admin.title.png` show the admin's side.
 
 ## Gotchas
