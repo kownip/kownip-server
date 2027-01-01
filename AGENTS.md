@@ -20,7 +20,7 @@ vars, UI strings, the website) says kownip.
 
 | Folder (in the workspace) | What it is | Stack |
 |---|---|---|
-| `kownip-server/` | **The server repo** (GitHub `kownip/kownip-server`). moss is its root: libraries, scan, metadata (TMDB), watch state, users, search, HTTP API. Spec `api/openapi.yaml`. Inside it: `kow/`, `crates/vod/` and `infinidysk/` (our fork, until the in-house engine replaces it). | Rust, SQLite/Postgres |
+| `kownip-server/` | **The server repo** (GitHub `kownip/kownip-server`). moss is its root: libraries, scan, metadata (TMDB), watch state, users, search, HTTP API. Spec `api/openapi.yaml`. Inside it: `kow/` and `crates/vod/`. | Rust, SQLite/Postgres |
 | `kownip-server/kow/` | Web UI for moss at `/app/`: viewing client and admin portal (`/app/#/admin/`). npm workspace: `apps/app` (the portal is in `apps/app/src/admin`), `packages/shared`. | React, TS, Vite |
 | `kownip-server/crates/vod/` | VOD engine: remux (no re-encode) MP4/MKV/WebM to HLS/DASH, opt-in transcode. Goldens are the gate. | Rust |
 | `kownip-site/` | Public website for kownip.com (landing, downloads, news, later user docs). Static, deployed on its own; not served by moss. | Astro 7, Starlight |

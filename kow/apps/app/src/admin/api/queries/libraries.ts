@@ -1,7 +1,7 @@
 /* The libraries as the portal manages them: add, import, change, scan and remove. */
 import { queryOptions, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef } from 'react'
-import { api, jobsKeys, librariesQuery, libraryKeys, on404, scanKeys, useToast, type components } from '@kow/shared'
+import { api, jobsKeys, librariesQuery, libraryKeys, on404, scanKeys, useErrorToast, useToast, type components } from '@kow/shared'
 import { jobsChanged, librariesChanged } from '../../../changed'
 import { refreshLibraryMetadata, scanLibrary, type Library } from '../../../queries/libraries'
 import { segmentKeys, setLibraryScope } from '../../../queries/segments'
@@ -26,6 +26,31 @@ export const updateLibrary = (id: string, body: LibraryPatch) => api.patch('/api
 /** Removes the library; with `deleteFiles` moss also deletes the media it tracks and answers with the counts. */
 export const deleteLibrary = (id: string, deleteFiles = false) =>
   api.delete('/api/v1/libraries/{id}', { path: { id }, query: { delete_files: deleteFiles || undefined } })
+
+export type DisabledTitle = components['schemas']['DisabledTitle']
+const disabledKey = (libraryId: string) => [...libraryKeys.all, libraryId, 'disabled-titles'] as const
+
+/** The titles that were disabled in a library, the newest first. */
+export function useDisabledTitles(libraryId: string) {
+  return useQuery({
+    queryKey: disabledKey(libraryId),
+    queryFn: () => api.get('/api/v1/admin/libraries/{id}/disabled-titles', { path: { id: libraryId } }).then((r) => r.items),
+  })
+}
+
+/** Lets the next scan add a disabled title again. */
+export function useEnableTitle(libraryId: string) {
+  const queryClient = useQueryClient()
+  const toast = useToast()
+  const showError = useErrorToast()
+  return useMutation({
+    mutationFn: (title: DisabledTitle) =>
+      api.post('/api/v1/admin/libraries/{id}/disabled-titles/enable', { path: { id: libraryId }, body: { paths: title.paths } }),
+    onSuccess: (_, title) => toast(`Enabled "${title.title}". The next scan adds it again.`),
+    onError: (error, title) => showError(error, `Couldn't enable "${title.title}".`),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: disabledKey(libraryId) }),
+  })
+}
 
 /** The latest scan job for a library, or null when none has run (moss answers 404 not_found). */
 export const getLatestScan = (id: string) => api.get('/api/v1/libraries/{id}/scan', { path: { id } }).catch(on404(null))

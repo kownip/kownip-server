@@ -312,6 +312,31 @@ test('in select mode the whole row selects: no zones and no link', async () => {
   expect(screen.getByTestId('where')).toHaveTextContent(/\/library$/)
 })
 
+test('the details list the disabled titles, and Enable sends all paths of one', async () => {
+  let titles = [
+    { title: 'Loose', paths: ['loose-1.mkv', 'loose-2.mkv'], disabled_at: hoursAgo(1) },
+    { title: 'Heat', paths: ['Heat (1995)'], disabled_at: hoursAgo(2) },
+  ]
+  stub({
+    '/api/v1/libraries': () => json({ items: [lib('a', 'Films')] }),
+    '/api/v1/jobs': () => json({ items: [] }),
+    '/api/v1/admin/dashboard': () => json(dashboard()),
+    '/api/v1/admin/libraries/a/disabled-titles': () => json({ items: titles }),
+  }, {
+    'POST /api/v1/admin/libraries/a/disabled-titles/enable': () => { titles = titles.slice(1); return new Response(null, { status: 204 }) },
+  })
+  renderLibraries()
+  await screen.findByText('Films')
+  fireEvent.click(rowOf('Films'))
+  const list = within(await screen.findByRole('region', { name: 'Disabled titles' }))
+  fireEvent.click(list.getByRole('button', { name: 'Enable Loose' }))
+  await waitFor(() => expect(list.queryByText('Loose')).toBeNull())
+  expect(list.getByText('Heat')).toBeInTheDocument()
+  expect(await screen.findByText('Enabled "Loose". The next scan adds it again.')).toBeInTheDocument()
+  const post = vi.mocked(fetch).mock.calls.find(([, init]) => init?.method === 'POST')
+  expect(JSON.parse(String(post?.[1]?.body))).toEqual({ paths: ['loose-1.mkv', 'loose-2.mkv'] })
+})
+
 test('on a phone a tap on the row opens the details sheet', async () => {
   vi.stubGlobal('matchMedia', vi.fn((query: string) => ({ matches: query.includes('max-width'), media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() })))
   standard()

@@ -1595,7 +1595,7 @@ At 760px and below, and on a touch tablet held either way, every client page has
   (`titleAdmin.ts`, `tagProblem`); a new path asks to move the files first. Delete has no
   switches and is off until the files are known. Its button Delete always takes the files, or the links of what streams on
   demand. Its button Disable, only for a title with files on the disk, keeps them and leaves the folder out of scans, so
-  the title does not come back; nothing enables it again yet.
+  the title does not come back; the library's details list the disabled titles, each with Enable, and the next scan adds the title again.
   Mark failed, file delete and the path move ask first (`ConfirmDialog`). In Manage files a Usenet stream file has a
   health line: a `Pill` with its state in words (`HEALTH_LABEL`), the last check time and Check now. Check now stays
   busy until moss answers (it can take minutes).

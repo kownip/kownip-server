@@ -362,12 +362,12 @@ test.each([
   expect(screen.queryAllByRole('button', { name: 'Disable' })).toHaveLength(disable ? 1 : 0)
 })
 
-test('delete: Disable keeps the files, leaves the folder out of scans and says that it cannot be enabled again', async () => {
+test('delete: Disable keeps the files, leaves the folder out of scans and says where to enable it again', async () => {
   const moss = server()
   const onDone = vi.fn()
   mount(<DeleteTitleDialog title={MOVIE} onClose={vi.fn()} onDone={onDone} />)
   fireEvent.click(await screen.findByRole('button', { name: 'Disable' }))
-  expect(screen.getByRole('dialog', { name: 'Delete Movie' })).toHaveTextContent('Disable keeps the files. Scans skip the folder from now on, also for a new download. You cannot enable it again in kownip yet.')
+  expect(screen.getByRole('dialog', { name: 'Delete Movie' })).toHaveTextContent('Disable keeps the files. Scans skip the folder from now on, also for a new download. You can enable it again in the library\'s details.')
   expect(onDone).toHaveBeenCalled()
   await waitFor(() => expect(moss.writes()).toEqual([{ method: 'DELETE', path: '/api/v1/admin/movies/m1', query: 'delete_files=false&exclude=true', body: undefined }]))
 })

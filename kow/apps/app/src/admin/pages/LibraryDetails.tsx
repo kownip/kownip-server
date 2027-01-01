@@ -4,6 +4,7 @@ import type { Library } from '../api/queries/libraries'
 import { useLibraryNextScan } from '../api/queries/jobs'
 import { ChevronIcon, Drawer, isActiveState, LibraryIcon, PencilIcon, RefreshIcon, ScanIcon, StateRingIcon, StateTriangleIcon, Chips, tabPanelId } from '@kow/shared'
 import { Dash, ProgressNote, StatusPill } from './LibraryStatus'
+import { DisabledTitles } from './DisabledTitles'
 import { KIND_WORD } from './jobsModel'
 import { isScanResult } from './jobResult'
 import { KIND_LABEL, libraryProgress, progressPercent, scheduleOf, type LibraryRow } from './librariesModel'
@@ -155,6 +156,7 @@ export function LibraryDetails({ row, counts, jobs, now, onOpen, onScan, onRefre
         <div><dt>Last scan</dt><dd>{facts.lastScan}</dd></div>
         <div><dt>Metadata lookup</dt><dd>{facts.lookup}</dd></div>
       </dl>
+      <DisabledTitles libraryId={lib.id} now={now} />
       <div className="lib-actions">
         <div className="lib-actions-group">
           <button type="button" className="btn primary" onClick={() => onScan(lib.id)}><ScanIcon />Scan library</button>
@@ -234,14 +236,15 @@ export function LibrarySheet({ onClose, ...props }: LibraryDetailsProps & { onCl
               <div><dt>Last scan</dt><dd>{lastScan}</dd></div>
             </dl>
           </>}
-          {tab === 'details' && (
+          {tab === 'details' && <>
             <dl className="lib-group" data-material="well">
               <div><dt>Storage</dt><dd>{lib.storage_type}</dd></div>
               <div><dt>Added</dt><dd>{when(lib.created_at, now)}</dd></div>
               <div><dt>Last scan</dt><dd>{lastScan}</dd></div>
               <div className="stack"><dt>Folder</dt><dd className="mono">{breakable(lib.root_path)}</dd></div>
             </dl>
-          )}
+            <DisabledTitles libraryId={lib.id} now={now} />
+          </>}
         </div>
       </div>
     </Drawer>

@@ -120,6 +120,16 @@ impl Handler {
                 "DELETE /api/v1/admin/movies/{id}",
                 Level::Admin,
                 delete_movie,
+            )
+            .add(
+                "GET /api/v1/admin/libraries/{id}/disabled-titles",
+                Level::Admin,
+                disabled_titles,
+            )
+            .add(
+                "POST /api/v1/admin/libraries/{id}/disabled-titles/enable",
+                Level::Admin,
+                enable_title,
             );
     }
 
@@ -470,6 +480,60 @@ async fn patch(
 }
 
 /// DELETE `/api/v1/libraries/{id}`.
+/// Answers 404 when there is no library `id`.
+async fn known_library(h: &Handler, id: &str) -> R<()> {
+    match h.store.get_library(id).await {
+        Ok(_) => Ok(()),
+        Err(Error::NotFound) => Err(api::not_found("library", id, "library not found").into()),
+        Err(e) => Err(Failure::internal(e)),
+    }
+}
+
+async fn disabled_titles(
+    State(h): State<Arc<Handler>>,
+    extract::Path(id): extract::Path<String>,
+) -> R<Response> {
+    known_library(&h, &id).await?;
+    let items = h
+        .store
+        .disabled_titles(&id)
+        .await
+        .map_err(Failure::internal)?;
+    Ok(api::write_json(
+        StatusCode::OK,
+        &serde_json::json!({ "items": items }),
+    ))
+}
+
+#[derive(Deserialize)]
+struct EnableBody {
+    #[serde(default)]
+    paths: Vec<String>,
+}
+
+async fn enable_title(
+    State(h): State<Arc<Handler>>,
+    extract::Path(id): extract::Path<String>,
+    request: Request,
+) -> R<Response> {
+    let body: EnableBody = api::decode_json(request).await?;
+    if body.paths.is_empty() {
+        return Err(
+            api::Invalid::new("paths", api::Expected::List, api::Got::Missing)
+                .error(crate::codes::INVALID_PATH, "paths must name what to enable")
+                .into(),
+        );
+    }
+    known_library(&h, &id).await?;
+    h.store
+        .remove_exclusions(&id, &body.paths)
+        .await
+        .map_err(Failure::internal)?;
+    let mut response = Response::new(Body::empty());
+    *response.status_mut() = StatusCode::NO_CONTENT;
+    Ok(response)
+}
+
 async fn delete(
     State(h): State<Arc<Handler>>,
     CurrentUser(user): CurrentUser,

@@ -1068,6 +1068,21 @@ async fn rescan_skips_a_series_deleted_with_exclusion() {
         .await
         .expect("other show");
 
+    // Enabled again, the series comes back with all its files.
+    let disabled = f.store.disabled_titles(&f.lib.id).await.expect("disabled");
+    assert_eq!(disabled.len(), 1);
+    assert_eq!(disabled[0].title, "The Wire");
+    f.store
+        .remove_exclusions(&f.lib.id, &disabled[0].paths)
+        .await
+        .expect("enable");
+    let (result, _) = f.scan().await;
+    assert_eq!((result.found, result.added), (3, 2), "{result:?}");
+    f.store
+        .find_series(&f.lib.id, "The Wire", 2002)
+        .await
+        .expect("the wire back");
+
     // Without exclusion a series comes back.
     let other = f
         .store

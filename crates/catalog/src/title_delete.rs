@@ -16,6 +16,19 @@ pub struct DeletedTitle {
     pub image_paths: Vec<String>,
 }
 
+/// A title that an administrator disabled: it left the library and its files
+/// stayed, so the scan skips them.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct DisabledTitle {
+    /// Its name when it was disabled.
+    pub title: String,
+    /// What the scan skips: its folder, or each file when it has no folder of
+    /// its own. Relative to the library root, sorted.
+    pub paths: Vec<String>,
+    /// When it was disabled.
+    pub disabled_at: Timestamp,
+}
+
 impl Store {
     /// Deletes series `id` with its seasons, episodes, credits, external ids,
     /// images, watch progress, file rows (live or removed), tags, history and
@@ -303,6 +316,52 @@ impl Store {
             }
         }
         Ok(out)
+    }
+
+    /// The disabled titles of `library_id`, the newest first. The paths of one
+    /// delete have the same name and time, and are one title.
+    pub async fn disabled_titles(&self, library_id: &str) -> Result<Vec<DisabledTitle>> {
+        let rows = self
+            .db
+            .query(
+                "SELECT title, rel_path, created_at FROM scan_exclusions WHERE library_id = ? \
+                 ORDER BY created_at DESC, title, rel_path",
+            )
+            .bind(library_id.to_string())
+            .fetch_all(&self.db)
+            .await?;
+        let mut out: Vec<DisabledTitle> = Vec::new();
+        for row in &rows {
+            let title: String = row.get("title")?;
+            let path: String = row.get("rel_path")?;
+            let disabled_at = Timestamp(row.get("created_at")?);
+            match out.last_mut() {
+                Some(last) if last.title == title && last.disabled_at == disabled_at => {
+                    last.paths.push(path);
+                }
+                _ => out.push(DisabledTitle {
+                    title,
+                    paths: vec![path],
+                    disabled_at,
+                }),
+            }
+        }
+        Ok(out)
+    }
+
+    /// Lets the scan of `library_id` see `paths` again. A path that is not
+    /// excluded changes nothing.
+    pub async fn remove_exclusions(&self, library_id: &str, paths: &[String]) -> Result<()> {
+        let mut tx = self.db.begin().await?;
+        for path in paths {
+            tx.query("DELETE FROM scan_exclusions WHERE library_id = ? AND rel_path = ?")
+                .bind(library_id.to_string())
+                .bind(path.clone())
+                .execute_tx(&mut tx)
+                .await?;
+        }
+        tx.commit().await?;
+        Ok(())
     }
 
     /// The library, name and live files of a series (`series` true) or movie.
