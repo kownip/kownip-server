@@ -54,6 +54,8 @@ const SUBTITLE_MODES: &[&str] = &["off", "foreign_only", "always"];
 const SWIPE_ACTIONS: &[&str] = &["none", "play", "restart", "watched", "search"];
 const DISCOVER_TYPES: &[&str] = &["anime", "series", "films", "cartoons"];
 const DISCOVER_ERAS: &[&str] = &["2020s", "2010s", "2000s", "1990s", "1980s", "before-1980"];
+/// How the Discover page shows its titles.
+const DISCOVER_VIEWS: &[&str] = &["bands", "wall", "shelves"];
 /// The most pins on the Discover page.
 const MAX_TOPICS: usize = 20;
 const CALENDAR_VIEWS: &[&str] = &["month", "week", "list"];
@@ -636,7 +638,8 @@ fn calendar(map: &Map<String, Value>) -> Check {
 /// `pinned` holds what the user pinned on the Discover page, in their order.
 /// Which languages and genres there are is for that page to know.
 fn discover(map: &Map<String, Value>) -> Check {
-    top(map, &["pinned"])?;
+    top(map, &["pinned", "view"])?;
+    one_of(map, "", "view", DISCOVER_VIEWS)?;
     let Some(pinned) = map.get("pinned") else {
         return Ok(());
     };

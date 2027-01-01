@@ -4,11 +4,16 @@
 .dv-rows { display: grid; grid-template-columns: minmax(0, 1fr); gap: 34px 28px; align-items: start; }
 .dv-rows[data-columns='2'] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .dv-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
-.dv-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; }
-.dv-head h2 { margin: 0; font-size: var(--fs-lg); font-weight: 600; }
-.dv-head p { margin: 0; color: var(--muted); font-size: var(--fs-sm); }
+/* One line, so that two bands beside each other start at the same height; on a phone the reason has its own. */
+.dv-head { display: flex; align-items: baseline; gap: 2px 12px; }
+.dv-head h2 { flex: none; margin: 0; font-size: var(--fs-lg); font-weight: 600; }
+.dv-head p { min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: var(--fs-sm); }
 .dv-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .dv-filters svg { width: 16px; height: 16px; }
 /* The chevron of a menu points down. */
 .dv-filters [aria-haspopup] svg { color: var(--muted); rotate: 90deg; }
 .dv-filters [aria-pressed='true'] svg { fill: currentColor; }
+@media (--rail-bar) {
+  .dv-head { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .dv-head h2 { min-width: 0; }
+}

@@ -1,0 +1,12 @@
+/* The trailer takes the place of the details' head (RequestCard.tsx). The bar over it leaves room for the panel's own X. */
+.rqt { margin: 0 calc(-1 * var(--td-pad)); }
+.rqt-head { display: flex; align-items: center; min-height: 72px; padding: 0 72px 0 var(--td-pad); }
+.rqt-head svg { width: 16px; height: 16px; rotate: 180deg; }
+/* As wide as the panel, and never so tall that the names of the other trailers leave the window. */
+.rqt-frame { display: block; width: 100%; height: min(calc((100cqi * var(--cq-fix, 1) + 2 * var(--td-pad)) * 9 / 16), calc(var(--rqc-h) - 160px)); border: 0; background: #000; }
+.rqt-list { display: flex; gap: 8px; margin: 0; padding: 16px var(--td-pad) 0; overflow-x: auto; scrollbar-width: none; list-style: none; }
+.rqt-list li { flex: none; }
+.rqt-list .btn { max-width: 320px; }
+.rqt-list svg { flex: none; width: 14px; height: 14px; }
+.rqt-list .btn[aria-pressed='true'] { background: var(--text); color: var(--ground); }
+.drawer-bottom .rqt-head { padding: 0 var(--td-pad) 0 72px; }

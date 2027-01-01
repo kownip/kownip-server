@@ -43,14 +43,20 @@ export function topicName({ type, language, era, genre }: DiscoverTopic): string
   return [!old && era, language && languageName(language), genre, name, old && 'Before 1980'].filter(Boolean).join(' ')
 }
 
-export interface DiscoverChoices { pinned?: DiscoverTopic[] }
+/** How the page shows its titles: a band of tiles for each row, all of them mixed, or a line for each row. */
+export const VIEWS = ['bands', 'wall', 'shelves'] as const
+export type View = (typeof VIEWS)[number]
+
+export interface DiscoverChoices { pinned?: DiscoverTopic[]; view?: View }
 
 function parseChoices(raw: unknown): DiscoverChoices | undefined {
   if (!isRecord(raw)) return undefined
-  if (!Array.isArray(raw.pinned)) return {}
+  const view = VIEWS.find((one) => one === raw.view)
+  const rest = view ? { view } : {}
+  if (!Array.isArray(raw.pinned)) return rest
   const pins = raw.pinned.map(parseTopic).filter((pin) => pin !== undefined)
-  return { pinned: [...new Map(pins.map((pin) => [topicKey(pin), pin])).values()] }
+  return { ...rest, pinned: [...new Map(pins.map((pin) => [topicKey(pin), pin])).values()] }
 }
 
-/** The pins, as this browser last knew them. moss holds them for the user (`preferences/follow/docs.ts`). */
+/** The pins and the view, as this browser last knew them. moss holds them for the user (`preferences/follow/docs.ts`). */
 export const DISCOVER_CHOICES = defineKey<DiscoverChoices | null>('kow.discover', null, parseChoices)

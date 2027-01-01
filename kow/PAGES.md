@@ -1395,14 +1395,18 @@ genre, and a person can narrow them by language and years ("French Series", "Fil
 the others stay under it. The address has the topic (`?type=series&language=fr&genre=Noir`). Pin makes a tab of it
 (`topics.ts`, the `discover` preference on moss).
 
+- **Three views** (`ViewSwitch`, saved with the account as `view` of the `discover` preference): Bands is the default, Wall mixes the
+  posters of all rows without names, and Shelves has a line for each row that scrolls sideways. All of them draw a title with
+  `Tile.tsx`. With a genre chosen, the Wall has only that genre.
+- **Width:** on an ultrawide window the page takes 90% of the room beside the rail (`wide="most"` of the Shell).
 - **Tiles:** the patterns are in `patterns.ts`, made by `scripts/dev/discover-tiles.py`, and `tiling.test.ts` checks them: no
   straight line cuts a band and no four corners meet. There is one set for phone, tablet and desktop, chosen by the width of the
   band and not of the window. On an ultrawide window two bands stand beside each other.
 - **Who gets a large tile:** four of the five largest go to the best rated titles, and one to a title of the lower half.
 - **The best rated title** of a band (`best`, from moss) has a golden shimmer, on a tile that is neither the largest nor small.
 - **A wide tile** has the wide picture with the logo, a tall one the poster. A tag says Requested or In Library.
-- A mouse that rests on a tile shows a card (`Peek.tsx`). It takes no click: a click opens the title's details (`RequestCard`)
-  over the page, for a title of a library too, and closing them leads back to the same place.
+- A click opens the title's details (`RequestCard`) over the page, for a title of a library too, and closing them leads back to the
+  same place. Nothing happens on hover.
 - While moss makes a page there is a line of text over empty tiles, and the query asks again; later the old rows stay while new
   ones are made. A page with service rows must credit TMDB and JustWatch.
 - On a phone it is on More, and a person can put it in the bottom bar. `#/discover/:id` is another page: a request card over search.
@@ -1623,10 +1627,13 @@ At 760px and below, and on a touch tablet held either way, every client page has
   health line: a `Pill` with its state in words (`HEALTH_LABEL`), the last check time and Check now. Check now stays
   busy until moss answers (it can take minutes).
 - **Request card** (`search/RequestCard.tsx`): a film or series that no library holds opens it, from the Search page or
-  the header's search, with no change of page. It has the layout of the episode details (art, title, facts and actions
-  at the top, then the overview, cast, key crew, seasons, facts with the links, and the whole crew folded) in a narrower
-  panel: a modal, or a bottom sheet on a phone. The order is the same at every width; a wide panel puts the facts beside
-  the first four. The cast and the guest stars are one row that scrolls sideways: the cast first, then the guest stars under their own label (the episode and season details have the same row). A season unfolds to its first air date and overview and, for a season that the library has files of, its poster, how much of it is here and its cast (moss is not asked about another season). A skeleton as tall as the cast's row holds its place. The stored row (`GET /metadata/{id}`) shows at once. The backdrop, cast and seasons come from
+  the header's search, with no change of page. The backdrop is as tall as the panel: a modal, or a
+  bottom sheet on a phone. Low on it stand the title (TMDB's logo when there is one), its rating, match, year, length and genres, the
+  tagline, the overview and the actions; under them the cast, key crew, seasons, facts with the links, and the whole crew folded. Only a
+  title without a backdrop shows its poster, beside the title. Watch Trailer shows when TMDB knows a trailer on YouTube
+  (`Trailer.tsx`): it plays in YouTube's player in place of the head, with the other trailers under it, and Back to Details closes it.
+  Nothing is loaded from YouTube before that press. The order is the same at every width; a wide panel puts the facts beside
+  the first three. The cast and the guest stars are one row that scrolls sideways: the cast first, then the guest stars under their own label (the episode and season details have the same row). A season unfolds to its first air date and overview and, for a season that the library has files of, its poster, how much of it is here and its cast (moss is not asked about another season). A skeleton as tall as the cast's row holds its place. The stored row (`GET /metadata/{id}`) shows at once. The backdrop, cast and seasons come from
   `GET /metadata/{id}/details`, which asks the provider; when that fails the card says so and stays usable. The
   actions follow the state of the title (one model in `search/requests.ts`, shared with the Request dialog and the
   search rows). "In your library." means that a library has something to play (`playable`); a row with no file yet

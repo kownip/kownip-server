@@ -201,6 +201,8 @@
    zoom, set just below. */
 .canvas > .page { max-width: calc(var(--page-w) / var(--hero-scale, 1)); margin-inline: auto; }
 .canvas > .page[data-wide] { max-width: none; }
+/* All of a normal window, and 90% of the canvas where that is more than --page-w: Discover. */
+.canvas > .page[data-wide='most'] { max-width: max(calc(var(--page-w) / var(--hero-scale, 1)), 90%); }
 
 /* Above the phone layout the whole frame grows with the window by --hero-scale (the app sets it: cardSize.ts), as Home
    and the title page do. The side rail's column and the header's height are scaled, and what is in them is zoomed to

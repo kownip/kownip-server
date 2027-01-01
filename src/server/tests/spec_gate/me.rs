@@ -117,7 +117,7 @@ pub(super) async fn run() -> Report {
         ),
         (
             "discover",
-            json!({"version": 1, "pinned": [{"type": "films", "era": "before-1980"}, {"type": "series", "language": "fr", "genre": "Noir"}]}),
+            json!({"version": 1, "view": "wall", "pinned": [{"type": "films", "era": "before-1980"}, {"type": "series", "language": "fr", "genre": "Noir"}]}),
             json!({"version": 1, "pinned": [{"language": "fr"}]}),
         ),
         (

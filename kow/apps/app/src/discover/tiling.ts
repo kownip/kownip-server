@@ -85,3 +85,31 @@ export function placed<T extends Rated>(items: readonly T[], best: string | unde
   }
   return out
 }
+
+/** How many titles of the wall there are for each large one. */
+const WALL_TURN = 11
+
+interface Mixable<T> { title: string; best?: string; items: readonly T[] }
+
+/** The titles of all rows for the wall: the first of each row, then the second of each, and every title once. One in `WALL_TURN` is
+    large, chosen as in a band: four times of five the best rated of its turn, and the fifth time the lowest. The best title of a row is
+    never large. */
+export function mixed<T extends Rated>(rows: readonly Mixable<T>[], seed: number): { item: T; bestOf?: string; large: boolean }[] {
+  const bestOf = new Map(rows.flatMap((row) => (row.best ? [[row.best, row.title] as const] : [])))
+  const seen = new Map<string, T>()
+  const longest = Math.max(0, ...rows.map((row) => row.items.length))
+  for (let i = 0; i < longest; i++) {
+    for (const { items } of rows) {
+      const item = items[i]
+      if (item && !seen.has(item.id)) seen.set(item.id, item)
+    }
+  }
+  const all = [...seen.values()]
+  const large = new Set<string>()
+  for (let at = 0; at + WALL_TURN <= all.length; at += WALL_TURN) {
+    const byScore = all.slice(at, at + WALL_TURN).filter((item) => !bestOf.has(item.id)).sort((a, b) => quality(b) - quality(a))
+    const pick = byScore.at((at / WALL_TURN + seed) % 5 === 4 ? -1 : 0)
+    if (pick) large.add(pick.id)
+  }
+  return all.map((item) => ({ item, bestOf: bestOf.get(item.id), large: large.has(item.id) }))
+}

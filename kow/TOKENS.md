@@ -487,7 +487,7 @@ the icons `PinIcon`, `ServerIcon`, `ViewSplitIcon`, `ViewShelvesIcon`.
 
 ## Added with search views
 
-`ViewListIcon` (pictures with text), `ViewCardsIcon` (tiles) and `ViewTableIcon` (a header line and rows in columns): the icons of `ViewSwitch`, an icon `Segmented`. They are for views only; `TableIcon`, a framed grid, is the database. `PosterGrid` cards are links when the item has an `href` (buttons when it has `onOpen` instead), and a full `https://` poster URL (a
+`ViewListIcon` (pictures with text), `ViewCardsIcon` (tiles) and `ViewTableIcon` (a header line and rows in columns): the icons of `ViewSwitch`, an icon `Segmented`. Discover adds `ViewBandsIcon` (staggered tiles) and `ViewShelvesIcon` (lines that go on past the edge). They are for views only; `TableIcon`, a framed grid, is the database. `PosterGrid` cards are links when the item has an `href` (buttons when it has `onOpen` instead), and a full `https://` poster URL (a
 provider poster) is used as it is, without the API base.
 
 ## Added with Acquisition
