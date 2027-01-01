@@ -24,16 +24,35 @@
 .size-reset svg { width: 16px; height: 16px; }
 .size-stamp { position: absolute; top: calc(100% + 4px); right: 0; color: var(--accent); font-size: var(--fs-xs); font-weight: 500; white-space: nowrap; pointer-events: none; }
 
+/* Above the one-column layout, the title field, the slider, the number fields and the reset button share one grid line, so they have
+   one centre. The name is the line above it, and the small texts are the line under it. */
+@container sizes (min-width: 720.02px) {
+  /* One row gap for all: a subgrid with another gap moves its lines. */
+  .size-row, .size-name, .size-fields, .size-field { row-gap: 4px; }
+  .size-row { grid-template-rows: repeat(3, auto); }
+  .size-name { grid-row: 1 / 4; grid-template-rows: subgrid; }
+  .size-name .size-title-input { margin: 0; }
+  .size-error { grid-row: 4; }
+  .size-row:has(.size-error) { grid-template-rows: repeat(4, auto); }
+  .size-row:has(.size-error) .size-name { grid-row: 1 / 5; }
+  .size-slider { grid-row: 2; }
+  .size-fields { display: grid; grid-row: 2 / 4; grid-template: subgrid / repeat(4, auto); }
+  .size-field { grid-row: 1 / 3; grid-template-rows: subgrid; }
+  .size-hour { align-self: start; }
+  .size-reset { grid-row: 1; }
+  .size-title-input, .size-field .kow-input, .size-slider, .size-reset { align-self: center; }
+}
+
 /* A narrow table (the `sizes` container, Acquisition.css): the slider takes its own line under the name and fields. */
 @container sizes (max-width: 1000px) {
   .size-row { grid-template-columns: minmax(0, 1fr) auto; }
-  .size-slider { grid-column: 1 / -1; grid-row: 2; }
+  .size-slider { grid-column: 1 / -1; grid-row: 5; margin-top: 8px; }
 }
 
 /* Narrower: the fields drop under the name and share the row. */
 @container sizes (max-width: 720px) {
   .size-row { grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 16px 16px; }
-  .size-slider { grid-row: auto; }
+  .size-slider { grid-row: auto; margin-top: 0; }
   .size-fields { flex-wrap: wrap; }
   .size-field { flex: 1 1 80px; }
   .size-field label { position: static; width: auto; height: auto; margin: 0; overflow: visible; clip-path: none; color: var(--faint); font-size: var(--fs-xs); }
