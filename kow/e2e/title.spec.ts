@@ -1,8 +1,8 @@
 import { expect, test } from './fixtures'
 import { servers } from './support/env'
 import { appUrl, CLOCK_SETTLE_MS, createRoom, joinFromPill, openWidget, strip, waitForPlayer, type Peer } from './support/watchParty'
-import { readPosition } from './support/measure'
-import { expectInSync, measureFrom, playAndMeasure } from './support/sync'
+import { diffMs, readPair, readPosition } from './support/measure'
+import { expectInSync, measureFrom } from './support/sync'
 
 /** The id of the title in the host's room. */
 const roomItem = async (host: Peer): Promise<string | undefined> => {
@@ -10,8 +10,15 @@ const roomItem = async (host: Peer): Promise<string | undefined> => {
   return ((await res.json()) as { item: { id: string } | null }).item?.id
 }
 
+/** The room's first title plays by itself once both are ready. */
+const bothPlay = async (host: Peer, guest: Peer) => {
+  for (const { page } of [host, guest]) {
+    await expect.poll(async () => (await readPosition(page))?.paused, { message: 'the first title plays by itself' }).toBe(false)
+  }
+}
+
 // A room starts on the Watch Party page with no title. The host chooses the title on a title page, then changes it mid-play.
-test('a room without a title: the host chooses one, plays, then changes it, and both players follow', async ({ peer, movie, otherMovie }, info) => {
+test('a room without a title: the host chooses one, it plays when both are ready, then the host changes it, and both players follow', async ({ peer, movie, otherMovie }, info) => {
   const host = await peer()
   const guest = await peer()
 
@@ -31,14 +38,16 @@ test('a room without a title: the host chooses one, plays, then changes it, and 
   // open, gets Join in the header pill and joins.
   await host.page.goto(appUrl(`/title/${movie.id}`))
   await expect(host.page.getByRole('button', { name: /^Watch Party, 2 members/ }).first()).toBeVisible()
+  const chosenAt = Date.now()
   await host.page.getByRole('button', { name: /^Play/ }).first().click()
   await waitForPlayer(host.page)
   await joinFromPill(guest)
   await expect.poll(() => strip(host.page)).toHaveLength(2)
-  await host.page.waitForTimeout(CLOCK_SETTLE_MS)
 
-  // The host plays: both stay in sync.
-  const result = await playAndMeasure(host, guest, info)
+  // The first title of a room waits until everybody is ready, then plays by itself: both stay in sync.
+  await bothPlay(host, guest)
+  await host.page.waitForTimeout(CLOCK_SETTLE_MS)
+  const result = await measureFrom(chosenAt, host, guest, info)
   await expectInSync(host, guest, result)
 
   const firstLength = (await readPosition(host.page))!.duration
@@ -79,6 +88,7 @@ test('in a room without a title, the host plays from a title page; a guest asks 
   await waitForPlayer(host.page)
   await joinFromPill(guest)
   expect(await roomItem(host)).toBe(movie.id)
+  await bothPlay(host, guest)
   const roomLength = (await readPosition(host.page))!.duration
 
   // The guest opens another title and presses Play: no player opens for it, the guest can ask the host.
@@ -88,14 +98,12 @@ test('in a room without a title, the host plays from a title page; a guest asks 
   await guest.page.getByRole('alertdialog', { name: otherMovie.title }).getByRole('button', { name: 'Ask the host' }).click()
   await expect(guest.page.getByText('Sent to the host')).toBeVisible()
 
-  // The room did not move: same title, and both players stay where the room is.
+  // The room did not move: same title, and both players play on where the room is.
   expect(await roomItem(host)).toBe(movie.id)
-  for (const page of [host.page, guest.page]) {
-    const now = (await readPosition(page))!
-    expect(now.duration).toBe(roomLength)
-    expect(now.paused).toBe(true)
-    expect(now.pos).toBeLessThan(1000)
-  }
+  await bothPlay(host, guest)
+  const [a, b] = await readPair(host.page, guest.page)
+  for (const now of [a, b]) expect(now!.duration).toBe(roomLength)
+  expect(diffMs(a, b), 'ms apart; the app counts up to 500 as in the room (READY_TOL)').toBeLessThanOrEqual(500)
   // The host finds the request in the room's panel.
   await openWidget(host.page)
   await expect(host.page.getByRole('region', { name: 'Queue' }).getByText(otherMovie.title)).toBeVisible()

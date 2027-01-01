@@ -3,7 +3,7 @@ import { diffMs, readPair, readPosition } from './support/measure'
 import { press, pressAt, roomOfTwo, seekTo } from './support/watchParty'
 import { expectInSync, noteRelands, playAndMeasure } from './support/sync'
 
-test('play: host and guest stay in sync (median over 20 s: 40 ms, Firefox 100 ms)', async ({ peer, movie }, info) => {
+test('play: host and guest stay in sync (median over 20 s: 200 ms)', async ({ peer, movie }, info) => {
   const host = await peer()
   const guest = await peer()
   await roomOfTwo(host, guest, movie)
