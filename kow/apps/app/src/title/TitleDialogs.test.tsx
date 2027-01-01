@@ -335,14 +335,15 @@ test('edit: a new path asks to move the files first, then sends it; a started mo
 
 /* ---- Delete ---- */
 
-test('delete: a plain confirm; Delete is on at once, closes at once and sends the choices', async () => {
+test('delete: a plain confirm; Delete is on when the files are known, closes at once and sends the choices', async () => {
   const moss = server()
   const onDeleted = vi.fn()
   mount(<DeleteTitleDialog title={SERIES} onClose={vi.fn()} onDeleted={onDeleted} />)
   expect(screen.getByRole('dialog', { name: 'Delete Series' })).toHaveTextContent('Delete "Ashfall" from the library?')
   expect(screen.queryByRole('textbox')).toBeNull()
   const del = footButton('Delete')
-  expect(del).toBeEnabled()
+  expect(del).toBeDisabled()
+  await waitFor(() => expect(del).toBeEnabled())
   expect(screen.getByRole('checkbox', { name: 'Exclude from scans' })).toBeChecked()
   fireEvent.click(screen.getByRole('checkbox', { name: 'Exclude from scans' }))
   fireEvent.click(del)
@@ -355,6 +356,7 @@ test('delete: a movie goes with its files by default, and the dialog says what g
   mount(<DeleteTitleDialog title={MOVIE} onClose={vi.fn()} onDeleted={vi.fn()} />)
   const dialog = screen.getByRole('dialog', { name: 'Delete Movie' })
   expect(dialog).toHaveTextContent('"Night Train" leaves the library, with its history and the watch history of every user.')
+  await screen.findByRole('checkbox', { name: 'Exclude from scans' })
   expect(dialog).toHaveTextContent('The files are deleted from disk. This cannot be undone.')
   expect(dialog).not.toHaveTextContent(/episode/i)
   const files = screen.getByRole('checkbox', { name: 'Delete the movie folder and its files' })
@@ -372,6 +374,25 @@ test('delete: a movie goes with its files by default, and the dialog says what g
   await waitFor(() => expect(moss.writes()).toEqual([{ method: 'DELETE', path: '/api/v1/admin/movies/m1', query: 'delete_files=true&exclude=false', body: undefined }]))
 })
 
+test('delete: a title that is completely on demand goes with its links, without a choice', async () => {
+  const moss = server({ 'GET /api/v1/admin/series/s1/files': [200, { items: [streamed(health('healthy')), file('f2', 'Ashfall/Ashfall S01E02.kownip-stream', [1, 2])] }] })
+  mount(<DeleteTitleDialog title={SERIES} onClose={vi.fn()} onDeleted={vi.fn()} />)
+  expect(await screen.findByText(/It streams on demand/)).toBeInTheDocument()
+  expect(screen.queryByRole('checkbox')).toBeNull()
+  fireEvent.click(footButton('Delete'))
+  await waitFor(() => expect(moss.writes()).toEqual([{ method: 'DELETE', path: '/api/v1/admin/series/s1', query: 'delete_files=true&exclude=false', body: undefined }]))
+})
+
+test('delete: a title that is partly on demand keeps the choice and says what happens to both parts', async () => {
+  server({ 'GET /api/v1/admin/series/s1/files': [200, { items: [file('f1', 'Ashfall/Ashfall S01E01.mkv', [1, 1]), file('f2', 'Ashfall/Ashfall S01E02.kownip-stream', [1, 2])] }] })
+  mount(<DeleteTitleDialog title={SERIES} onClose={vi.fn()} onDeleted={vi.fn()} />)
+  const files = await screen.findByRole('checkbox', { name: 'Delete the series folder and its files' })
+  expect(files).not.toBeChecked()
+  expect(screen.getByText('The files and the links of what streams on demand stay.')).toBeInTheDocument()
+  fireEvent.click(files)
+  expect(screen.getByText(/and so are the links of what streams on demand/)).toBeInTheDocument()
+})
+
 test('delete: a refusal shows as a toast after the dialog has closed', async () => {
   server({ 'DELETE /api/v1/admin/movies/m1': refuse('files_not_deleted', 'x', { failed: [{ path: 'Night Train (2020)/Night Train.mkv', reason: 'busy' }], removed_file_ids: [] }) })
   function Host() {
@@ -379,6 +400,7 @@ test('delete: a refusal shows as a toast after the dialog has closed', async () 
     return open ? <DeleteTitleDialog title={MOVIE} onClose={vi.fn()} onDeleted={() => setOpen(false)} /> : null
   }
   mount(<Host />)
+  await waitFor(() => expect(footButton('Delete')).toBeEnabled())
   fireEvent.click(footButton('Delete'))
   expect(screen.queryByRole('dialog')).toBeNull()
   expect(await screen.findByText('Some files could not be deleted, so "Night Train" is kept. Delete again to finish.')).toBeInTheDocument()
@@ -386,6 +408,7 @@ test('delete: a refusal shows as a toast after the dialog has closed', async () 
 
   server({ 'DELETE /api/v1/admin/movies/m1': refuse('files_not_writable', 'ro') })
   mount(<Host />)
+  await waitFor(() => expect(footButton('Delete')).toBeEnabled())
   fireEvent.click(footButton('Delete'))
   expect(await screen.findByText(/^Couldn't delete "Night Train"\. kownip cannot write to the library folder/)).toBeInTheDocument()
 })

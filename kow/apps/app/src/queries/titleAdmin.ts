@@ -20,6 +20,8 @@ type Title = Pick<TitleRef, 'kind' | 'id'>
 
 export const titleFilesQuery = ({ kind, id }: Title) =>
   queryOptions({ queryKey: ['title-files', kind, id], queryFn: () => api.get(kind === 'series' ? '/api/v1/admin/series/{id}/files' : '/api/v1/admin/movies/{id}/files', { path: { id } }) })
+/** A small link file in the library, whose video comes from Usenet or a torrent when somebody plays it. */
+export const isOnDemand = (file: Pick<TitleFile, 'health' | 'rel_path'>) => file.health !== null || file.rel_path.endsWith('.kownip-stream')
 export type FilePatch = ApiBody<'patch', '/api/v1/admin/files/{id}'>
 export const updateFile = (id: string, body: FilePatch) => api.patch('/api/v1/admin/files/{id}', { path: { id }, body })
 /** Runs a Usenet stream file's health check now. It can take minutes. `health` is null when the check's action removed
