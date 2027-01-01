@@ -437,8 +437,8 @@ export function SeasonList({ series, progress, progressPending, play, onCurrent,
       <div className="td-lhead">
         <div className="td-chips" role="group" aria-label="Season">
           {seasons.map((s) => {
-            // The counts, bars and checks are for an administrator, in both views, so a switch of the view moves nothing.
-            const count = admin ? countOf(s.number) : undefined
+            // The counts, bars and checks belong to the table, which only an administrator has.
+            const count = table ? countOf(s.number) : undefined
             const on = s.number === season.number
             return (
               <span key={s.number} className="td-chip-slot" data-on={on || undefined}>
