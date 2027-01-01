@@ -3,7 +3,7 @@ import './Backdrop.css'
 import { tokenMs } from '../motion/time'
 import { paintBackdrop } from './backdropCanvas'
 
-/** Three fixed colour fields behind everything. Decorative only. */
+/** Three fixed colour fields behind everything, in the person's palette or in the colours of a page (useGlow). Decorative only. */
 export function Backdrop() {
   const canvases = useRef<(HTMLCanvasElement | null)[]>([])
 
@@ -87,7 +87,7 @@ export function Backdrop() {
     }
     window.addEventListener('resize', resized)
     const watch = new MutationObserver(changed)
-    watch.observe(doc, { attributes: true, attributeFilter: ['data-theme', 'data-scheme'] })
+    watch.observe(doc, { attributes: true, attributeFilter: ['data-theme', 'data-scheme', 'data-glow'] })
     return () => {
       window.clearTimeout(timer)
       window.clearTimeout(queued)

@@ -15,6 +15,8 @@ import { ActionRow, LabelledAction, LabelledMenu, PlayLeft, PlayRow } from './La
 import { type LoadedTitle } from '../queries/titleCalls'
 import { libraryQuery, seriesProgressQuery } from '../queries/titles'
 import { isPartial, resumeAt } from './playback'
+import { useTitleGlow } from './titleGlow'
+import { heroSrc } from './titleImages'
 import { SeriesLanguages } from './SeriesLanguages'
 import { mainFile, useTitleMore } from './titleMore'
 import { setShowWatchedLabel, setWatchedLabel } from './watchedLabel'
@@ -48,6 +50,8 @@ export function TitleDetail({ title, startCollapsed }: { title: LoadedTitle; sta
   // A collapsed start shows the episode in the season list, so it does not scroll; a phone never starts collapsed.
   const reveal = !(startCollapsed && !phone) && title.kind === 'series' && (search.has('resume') || search.has('episode'))
   const inSheet = useInTitleSheet()
+  // The sheet and the tablet's page have the picture itself behind them (td-wash).
+  useTitleGlow(inSheet ? undefined : heroSrc(info.backdrop_url ?? info.poster_url))
   const frame = useTitleFrame()
   const lib = useQuery(libraryQuery(info.library_id))
   const navigate = useNavigate()

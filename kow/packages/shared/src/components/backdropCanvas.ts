@@ -74,32 +74,40 @@ export function paintBackdrop(canvas: HTMLCanvasElement, root: HTMLElement) {
   const style = getComputedStyle(root)
   const tokens = [1, 2, 3].map((i) => parseColor(style.getPropertyValue(`--backdrop-${i}`)))
   const ground = parseColor(getComputedStyle(canvas.parentElement ?? root).backgroundColor)
-  const opacity = w <= 600 ? 0.7 : 1
-  const layers = blobs(w, h).map((blob, i) => ({ blob, color: tokens[i] ?? ([0, 0, 0, 0] as Rgba) }))
   const edge = Math.exp(-FIELD.k)
+  const strength = ((w <= 600 ? 0.7 : 1) * FIELD.peak) / (1 - edge)
+  // The falloff is exp(-k(dx² + dy²)), which is the product of one value for the column and one for the row. So exp() runs
+  // once for each column and row and not for each pixel: a title's page repaints this when it opens and closes.
+  const falloff = (size: number, center: number, radius: number) =>
+    Float64Array.from({ length: size }, (_, i) => Math.exp(-FIELD.k * ((i + 0.5 - center) / radius) ** 2))
+  const layers = blobs(w, h).map((f, i) => {
+    const [r, g, b, a] = tokens[i] ?? ([0, 0, 0, 0] as Rgba)
+    return { r, g, b, a: a * strength, cols: falloff(w, f.cx, f.rx), rows: falloff(h, f.cy, f.ry) }
+  })
+  // the left vignette: black at .75 -> .35 at 160px -> 0 at 420px
+  const kept = Float64Array.from({ length: w }, (_, x) => 1 - (x < 160 ? 0.75 - (0.4 * x) / 160 : x < 420 ? (0.35 * (420 - x)) / 260 : 0))
+
+  // Triangular dither of about one level, so rounding never lines up into bands. Each row starts at a random place in the
+  // table, which is much faster than two random numbers for each pixel and shows no pattern.
+  const noise = Float64Array.from({ length: w + 4096 }, () => Math.random() + Math.random() - 1)
 
   const img = ctx.createImageData(w, h)
   const px = img.data
   let o = 0
   for (let y = 0; y < h; y++) {
+    const start = Math.floor(Math.random() * 4096)
     for (let x = 0; x < w; x++) {
       let r = ground[0], g = ground[1], b = ground[2]
-      for (const { blob: f, color } of layers) {
-        const dx = (x + 0.5 - f.cx) / f.rx
-        const dy = (y + 0.5 - f.cy) / f.ry
-        const d2 = dx * dx + dy * dy
-        if (d2 >= 1) continue
-        const fall = (Math.exp(-FIELD.k * d2) - edge) / (1 - edge)
-        const a = color[3] * opacity * FIELD.peak * fall
-        r += (color[0] - r) * a
-        g += (color[1] - g) * a
-        b += (color[2] - b) * a
+      for (const f of layers) {
+        const fall = f.cols[x]! * f.rows[y]! - edge
+        if (fall <= 0) continue
+        const a = f.a * fall
+        r += (f.r - r) * a
+        g += (f.g - g) * a
+        b += (f.b - b) * a
       }
-      // the left vignette: black at .75 -> .35 at 160px -> 0 at 420px
-      const v = x < 160 ? 0.75 - (0.4 * x) / 160 : x < 420 ? (0.35 * (420 - x)) / 260 : 0
-      const keep = 1 - v
-      // triangular dither of about one level, so rounding never lines up into bands
-      const n = Math.random() + Math.random() - 1
+      const keep = kept[x]!
+      const n = noise[start + x]!
       px[o++] = r * keep + n
       px[o++] = g * keep + n
       px[o++] = b * keep + n
