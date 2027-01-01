@@ -1623,8 +1623,8 @@ At 760px and below, and on a touch tablet held either way, every client page has
   three-column poster grid and one Sort and filter chip that opens a bottom sheet.
   Above 760px its posters fill the row with even gaps, at 7/8 to 7/6 of the chosen poster size, three a row at least.
 - **Bottom sheets**: `Drawer variant="bottom"`, which always opens to just under the top safe area (every bottom sheet is as tall as the title sheet). A grab bar, then a header
-  with the X (or `back`) on the left, the title in the middle and `actions` on the right (`head="float"`: no grab bar
-  and no header row, only a round X over the content; once a bottom sheet's body is scrolled, the ground fades in across
+  with the X (or `back`) on the left, the title in the middle and `actions` on the right (`head="float"`: no header
+  row, only a round X and the grab pill over the content; once a bottom sheet's body is scrolled, the ground fades in across
   its top edge, so the words pass under the X and are not cut by it). Drag down by the grab bar, the header or the body at its top:
   past 30% of the height or a fast flick closes it, otherwise it springs back. Only a tap that starts and ends on the
   backdrop closes it (a drag does not). Focus goes back to the opener without a scroll.
@@ -1648,8 +1648,8 @@ At 760px and below, and on a touch tablet held either way, every client page has
   (`title/askedEpisode.ts`). A swipe down closes the episode, and a second one closes the title. A card of a movie opens the title's drawer.
 - **Search page**: no List/Cards switch (always the list, the saved choice stays for wide screens), compact rows, and
   Advanced as a gear at the end of the search field that opens a bottom sheet (a dot while a filter is set).
-- **Admin portal at phone width**: the app's own chrome: the floating Back (`packages/shared/src/shell/PhoneTopBar.tsx`) and the app's tab bar with More current. On the rail bar without the phone layout: The tab bar is Dashboard and More; a page opened from More becomes a
-  middle tab until the portal is left. More is the shared More list built from `NAV_GROUPS`.
+- **Admin portal at phone width**: the app's own chrome: the floating Back (`packages/shared/src/shell/PhoneTopBar.tsx`) and the app's tab bar with More current. On the rail bar without the phone layout (a narrow window with a mouse): the tab bar is Dashboard, Library, Requests, Downloads and More
+  (without acquisition: Dashboard, Library, Users, Settings and More); a page opened from More adds no tab and marks More. More is the shared More list built from `NAV_GROUPS`.
 - **Admin page headers at phone width**: header controls sit on the title row at the right; the section's settings
   button (`SectionGear`, the same `SlidersIcon` as the wide Settings button) is last. A section's other pages are one
   selector under the description (`SectionNav`, up to 860px), from `SECTION_PAGES` in `navItems.ts`, where `settings: true` marks
