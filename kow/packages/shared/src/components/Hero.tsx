@@ -9,7 +9,7 @@ import './Hero.css'
 export interface HeroProps {
   /** Accessible name of the hero. */
   label: string
-  /** A CSS `background` value for the picture: a `url(...)` or a gradient. */
+  /** The picture: a `url(...)`, a gradient or a colour, with no position or size. */
   art: string
   /** 0-360. The scrim fades into this hue, so the text reads on any picture. */
   hue?: number
@@ -125,12 +125,15 @@ function soften(img: HTMLImageElement): string {
   return canvas.toDataURL()
 }
 
-/** The wide blur layer for `art`: its soft picture once there is one, else the art under the CSS blur. The key makes a
-    new element when the soft picture arrives: React updating `background` in place would reset the size and repeat. */
+/** `art` drawn once, as one complete `background`. With size or repeat in a property of its own, React writes only the
+    changed `background` on an update, and that resets them: the picture is then drawn as tiles. */
+const once = (art: string, position: string, size = 'auto 100%'): CSSProperties => ({ background: `${art} ${position} / ${size} no-repeat` })
+
+/** The wide blur layer for `art`: its soft picture once there is one, else the art under the CSS blur. */
 function WideBlur({ art }: { art: string }) {
   const soft = SOFT.get(art)
-  return <div key={soft ? 'soft' : 'css'} className="hero-art hero-wide-blur" aria-hidden="true"
-    style={{ background: soft ? `url("${soft}")` : art, backgroundSize: '115% 100%', backgroundPosition: '35% center', backgroundRepeat: 'no-repeat', filter: soft ? 'none' : undefined }} />
+  return <div className="hero-art hero-wide-blur" aria-hidden="true"
+    style={{ ...once(soft ? `url("${soft}")` : art, '35% center', '115% 100%'), filter: soft ? 'none' : undefined }} />
 }
 
 function useArtInk(art: string, copy: RefObject<HTMLElement | null>) {
@@ -218,24 +221,24 @@ export function Hero({ label, art, hue = 0, top, sectionRef, transitionName, sti
     <section ref={sectionRef} className="hero" tabIndex={-1} data-material="tile" style={{ '--foot': `${foot}px`, viewTransitionName: transitionName } as CSSProperties} aria-label={label}>
       <div ref={fill} className={`hero-fill${still ? ' is-still' : ''}`} style={{ '--hh': hue } as CSSProperties}>
         <WideBlur art={art} />
-        <div className="hero-art hero-blur"><div className="hero-edge-frame"><div className="hero-edge" style={{ background: art, backgroundSize: 'auto 100%', backgroundPosition: 'left center', backgroundRepeat: 'no-repeat' }} /></div></div>
-        <div key={`picture:${art}`} className="hero-art hero-picture" style={{ background: art, backgroundSize: 'auto 100%', backgroundPosition: 'right center', backgroundRepeat: 'no-repeat' }} />
+        <div className="hero-art hero-blur"><div className="hero-edge-frame"><div className="hero-edge" style={once(art, 'left center')} /></div></div>
+        <div key={`picture:${art}`} className="hero-art hero-picture" style={once(art, 'right center')} />
         <div className="hero-deep hero-deep-1" aria-hidden="true">
-          <div className="hero-art hero-blur"><div className="hero-edge-frame"><div className="hero-edge" style={{ background: art, backgroundSize: 'auto 100%', backgroundPosition: 'left center', backgroundRepeat: 'no-repeat' }} /></div></div>
-          <div className="hero-art hero-picture" style={{ background: art, backgroundSize: 'auto 100%', backgroundPosition: 'right center', backgroundRepeat: 'no-repeat' }} />
+          <div className="hero-art hero-blur"><div className="hero-edge-frame"><div className="hero-edge" style={once(art, 'left center')} /></div></div>
+          <div className="hero-art hero-picture" style={once(art, 'right center')} />
         </div>
         <div className="hero-deep hero-deep-2" aria-hidden="true">
-          <div className="hero-art hero-blur"><div className="hero-edge-frame"><div className="hero-edge" style={{ background: art, backgroundSize: 'auto 100%', backgroundPosition: 'left center', backgroundRepeat: 'no-repeat' }} /></div></div>
-          <div className="hero-art hero-picture" style={{ background: art, backgroundSize: 'auto 100%', backgroundPosition: 'right center', backgroundRepeat: 'no-repeat' }} />
+          <div className="hero-art hero-blur"><div className="hero-edge-frame"><div className="hero-edge" style={once(art, 'left center')} /></div></div>
+          <div className="hero-art hero-picture" style={once(art, 'right center')} />
         </div>
         {artTransition.outgoing && <div key={art} className="hero-outgoing" aria-hidden="true" style={{ '--hh': artTransition.outgoing.hue } as CSSProperties}>
           <WideBlur art={artTransition.outgoing.art} />
-          <div className="hero-art hero-picture" style={{ background: artTransition.outgoing.art, backgroundSize: 'auto 100%', backgroundPosition: 'right center', backgroundRepeat: 'no-repeat' }} />
+          <div className="hero-art hero-picture" style={once(artTransition.outgoing.art, 'right center')} />
         </div>}
         {[...(artTransition.outgoing ? [artTransition.outgoing.art] : []), art].map((layerArt) => (
           <div key={`safari:${layerArt}`} className={`hero-safari-layer${artTransition.outgoing && layerArt === art ? ' is-entering' : ''}`} aria-hidden="true">
             <WideBlur art={layerArt} />
-            <div className="hero-art hero-picture" style={{ background: layerArt, backgroundSize: 'auto 100%', backgroundPosition: 'right center', backgroundRepeat: 'no-repeat' }} />
+            <div className="hero-art hero-picture" style={once(layerArt, 'right center')} />
           </div>
         ))}
         <div className="hero-scrim" />

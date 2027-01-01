@@ -53,6 +53,28 @@ const labelBeforeIcon = {
   }),
 }
 
+const keyOf = (property) => (property.type === 'Property' && !property.computed ? property.key.name ?? property.key.value : undefined)
+
+const wholeBackground = {
+  meta: {
+    type: 'problem',
+    schema: [],
+    messages: {
+      mixed: 'Write `{{name}}` into the `background` value, or use `backgroundImage`. On an update React writes only the changed `background`, and '
+        + 'that resets `{{name}}`: the picture is then drawn as tiles.',
+    },
+  },
+  create: (context) => ({
+    ObjectExpression(node) {
+      if (!node.properties.some((p) => keyOf(p) === 'background')) return
+      for (const p of node.properties) {
+        const name = keyOf(p)
+        if (/^background[A-Z]/.test(name ?? '')) context.report({ node: p, messageId: 'mixed', data: { name } })
+      }
+    },
+  }),
+}
+
 const disableReason = {
   meta: {
     type: 'problem',
@@ -68,4 +90,4 @@ const disableReason = {
   }),
 }
 
-export default { rules: { 'no-raw-timer': noRawTimer, 'label-before-icon': labelBeforeIcon, 'disable-reason': disableReason } }
+export default { rules: { 'no-raw-timer': noRawTimer, 'label-before-icon': labelBeforeIcon, 'whole-background': wholeBackground, 'disable-reason': disableReason } }

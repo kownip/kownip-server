@@ -23,6 +23,18 @@ it('keeps complete backdrop layers in order when changes interrupt each other', 
     expect((layer.querySelector('.hero-picture') as HTMLElement).style.background).toContain(colour)
   }
 })
+
+it('draws each picture once after the art changes', () => {
+  const { container, rerender } = render(<Hero label="First" art='url("first.jpg")'>First</Hero>)
+  rerender(<Hero label="Second" art='url("second.jpg")'>Second</Hero>)
+  const pictures = [...container.querySelectorAll<HTMLElement>('.hero-wide-blur, .hero-edge, .hero-picture')]
+  expect(pictures.length).toBeGreaterThan(0)
+  for (const { style } of pictures) {
+    expect(style.backgroundRepeat).toBe('no-repeat')
+    expect(style.backgroundSize).toMatch(/100%$/)
+  }
+})
+
 it('measures the text block again when only its padding changes', () => {
   const height = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(340)
   // A change of padding alone is a change of the border box only.
