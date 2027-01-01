@@ -1,12 +1,13 @@
 import { queryOptions } from '@tanstack/react-query'
-import { POLL, getDiscover, type DiscoverAnswer } from '@kow/shared'
+import { POLL, getDiscover, type DiscoverAnswer, type DiscoverTopic } from '@kow/shared'
 
-/** The rows of the Discover page. Asked again while moss makes the first page. Rows that are on the screen stay as they are
-    while moss makes newer ones: those come the next time the page opens. */
-export const discoverQuery = () =>
+/** The rows of the Discover page, or of one topic of it. Asked again while moss makes the first page. Rows that are on the screen
+    stay as they are while moss makes newer ones: those come the next time the page opens. */
+export const discoverQuery = (topic?: DiscoverTopic) =>
   queryOptions({
-    queryKey: ['discover'],
-    queryFn: getDiscover,
+    // The genre only says which row comes first.
+    queryKey: ['discover', topic?.type ?? '', topic?.language ?? '', topic?.era ?? ''],
+    queryFn: () => getDiscover(topic),
     refetchInterval: (query) => (waiting(query.state.data) ? POLL.live : false),
   })
 

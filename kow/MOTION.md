@@ -47,6 +47,7 @@ Spring, Overshoot families), stored as tokens in `packages/shared/src/tokens/kow
 | `--stagger-step` | 120ms | The step between rows of a loading list that pulse one after another (a delay, written `calc(var(--stagger-step) * n)`) |
 | `--dur-wash` | 900ms | A colour change across the whole screen (the backdrop moving to a new scheme), with `--ease-soft` |
 
+| `--dur-shimmer` | 7s | One turn of the light around the best title of a Discover band, with `--ease-turn` (linear). It is the one thing that moves at rest beside the sign-in posters: the owner asked for it (decision 19). It moves only while it is on the screen (`data-live`), and is a still ring under reduced motion |
 | `--dur-reduced` | 150ms | Every movement duration under reduced motion. Only `base.css` uses it |
 
 `--ease-spring` is a hand-approximated spring (replace it with an easingwizard.com export if it looks off) written as a `linear()` easing, so it needs a longer duration than the Béziers

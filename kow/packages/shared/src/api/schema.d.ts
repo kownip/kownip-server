@@ -5346,6 +5346,13 @@ export interface paths {
          *     acquisition off, and for a user who may not search online
          *     (`admin.settings.search.online_for_users`), there are no `discovery`
          *     hits. A row with fewer than four items is left out.
+         *
+         *     With a `type` the page is of that only, and has a `genre` row for each
+         *     of its genres: first those the caller watches, then the others.
+         *     `language` and `era` narrow it, so `type=series&language=fr` has French
+         *     series by genre (noir, romance), and `type=films&era=before-1980` old
+         *     films. A page of a `type` alone is there at the first look; a narrower
+         *     one is made when it is first asked for, which takes some seconds.
          */
         get: operations["getDiscover"];
         put?: never;
@@ -6861,7 +6868,8 @@ export interface paths {
                  *     | `swipe-actions` | yes | `leftShort`, `leftLong`, `rightShort`, `rightLong` |
                  *     | `calendar` | yes | `enabled`, `view`, `weekStart`, `specials` |
                  *     | `home` | yes | `heroBanner`, `continueWatching`, `rowOrder`, `customOrder` |
-                 *     | `badges` | yes | `enabled`, `show`, `corner`, `look` |
+                 *     | `badges` | yes | `enabled`, `show`, `corner`, `look`, `ratingIn` |
+                 *     | `discover` | yes | `pinned` |
                  *     | `recent-searches` | yes | `items` |
                  *     | `admin-portal` | yes | `refreshSeconds`, `showAdvancedSettings`, `dashboard` |
                  *
@@ -11608,6 +11616,19 @@ export interface components {
              * @description When the rows were made; null when there are none yet.
              */
             built_at: string | null;
+            /** @description The languages this `type` can be asked for in, by name. Empty for anime, and without a `type`. */
+            languages: {
+                /** @example fr */
+                code: string;
+                /** @example French */
+                name: string;
+            }[];
+            /** @description The values of `era`, the newest first. */
+            eras: {
+                id: components["schemas"]["DiscoverEra"];
+                /** @example Before 1980 */
+                name: string;
+            }[];
             rows: components["schemas"]["DiscoverRow"][];
         };
         DiscoverRow: {
@@ -11617,7 +11638,7 @@ export interface components {
              */
             id: string;
             /** @enum {string} */
-            kind: "taste" | "service";
+            kind: "taste" | "service" | "genre";
             /**
              * @example Adventure anime
              * @example Popular on Netflix
@@ -11625,14 +11646,51 @@ export interface components {
             title: string;
             /**
              * @description For a `taste` row, up to three titles the caller watched that made
-             *     it; empty for a `service` row.
+             *     it, and for a `genre` row up to three that they watched of it;
+             *     empty for a `service` row.
              */
             because: string[];
+            /**
+             * @description The `id` of the best rated of `items`, for a client that makes it
+             *     stand out. A high score from few votes does not win. Absent when
+             *     none has a rating.
+             */
+            best?: string;
             /** @description Films and series, best first. */
             items: components["schemas"]["DiscoverItem"][];
         };
         DiscoverItem: components["schemas"]["SearchHit"] & {
             match?: components["schemas"]["DiscoverMatch"];
+            showcase?: components["schemas"]["DiscoverShowcase"];
+        };
+        /**
+         * @description What a large tile of the title can show, from TMDB. The pictures are
+         *     absolute URLs. A field that is absent is not known. The whole object is
+         *     absent for a title without a TMDB id, and until TMDB has answered.
+         */
+        DiscoverShowcase: {
+            /** @description The mean vote. Absent with fewer than 50 votes. */
+            rating?: {
+                /** @example tmdb */
+                source: string;
+                /** @description 0 to 10. */
+                value: number;
+                votes: number;
+            };
+            /** @description The poster, larger than the `poster_url` of a `discovery` hit. */
+            poster_url?: string;
+            /** @description The wide picture, without text when there is one. */
+            backdrop_url?: string;
+            /** @description The title as a picture with a clear background. */
+            logo_url?: string;
+            tagline?: string;
+            overview?: string;
+            /** @description The main one first. */
+            genres: string[];
+            /** @description Films only. */
+            runtime_s?: number;
+            /** @description Series only, without the specials. */
+            seasons?: number;
         };
         /**
          * @description How close a title is to the taste of the caller that it fits best, in
@@ -13198,13 +13256,13 @@ export interface components {
         Preference: {
             key: string;
             /** @description The saved document, in the shape of its key (see the `key` parameter of `getPreference`). */
-            value: components["schemas"]["AppearancePreference"] | components["schemas"]["SubtitleStylePreference"] | components["schemas"]["PlaybackPreference"] | components["schemas"]["LanguagePreference"] | components["schemas"]["ItemSubtitlePreference"] | components["schemas"]["SeriesPlaybackPreference"] | components["schemas"]["BrowsePreference"] | components["schemas"]["SwipeActionsPreference"] | components["schemas"]["RecentSearchesPreference"] | components["schemas"]["CalendarPreference"] | components["schemas"]["HomePreference"] | components["schemas"]["BadgesPreference"] | components["schemas"]["AdminPortalPreference"];
+            value: components["schemas"]["AppearancePreference"] | components["schemas"]["SubtitleStylePreference"] | components["schemas"]["PlaybackPreference"] | components["schemas"]["LanguagePreference"] | components["schemas"]["ItemSubtitlePreference"] | components["schemas"]["SeriesPlaybackPreference"] | components["schemas"]["BrowsePreference"] | components["schemas"]["SwipeActionsPreference"] | components["schemas"]["RecentSearchesPreference"] | components["schemas"]["CalendarPreference"] | components["schemas"]["DiscoverPreference"] | components["schemas"]["HomePreference"] | components["schemas"]["BadgesPreference"] | components["schemas"]["AdminPortalPreference"];
             /** Format: date-time */
             updated_at: string;
         };
         PreferenceUpdate: {
             /** @description The document, in the shape of its key (see the `key` parameter of `putPreference`). */
-            value: components["schemas"]["AppearancePreference"] | components["schemas"]["SubtitleStylePreference"] | components["schemas"]["PlaybackPreference"] | components["schemas"]["LanguagePreference"] | components["schemas"]["ItemSubtitlePreference"] | components["schemas"]["SeriesPlaybackPreference"] | components["schemas"]["BrowsePreference"] | components["schemas"]["SwipeActionsPreference"] | components["schemas"]["RecentSearchesPreference"] | components["schemas"]["CalendarPreference"] | components["schemas"]["HomePreference"] | components["schemas"]["BadgesPreference"] | components["schemas"]["AdminPortalPreference"];
+            value: components["schemas"]["AppearancePreference"] | components["schemas"]["SubtitleStylePreference"] | components["schemas"]["PlaybackPreference"] | components["schemas"]["LanguagePreference"] | components["schemas"]["ItemSubtitlePreference"] | components["schemas"]["SeriesPlaybackPreference"] | components["schemas"]["BrowsePreference"] | components["schemas"]["SwipeActionsPreference"] | components["schemas"]["RecentSearchesPreference"] | components["schemas"]["CalendarPreference"] | components["schemas"]["DiscoverPreference"] | components["schemas"]["HomePreference"] | components["schemas"]["BadgesPreference"] | components["schemas"]["AdminPortalPreference"];
         };
         /** @description `original`, `none`, or a language code such as `en`, `jpn` or `pt-BR`. */
         PreferenceLanguage: string;
@@ -13357,6 +13415,39 @@ export interface components {
             /** @description True shows specials (season 0). Absent: hidden. */
             specials?: boolean;
         };
+        /** @description Key `discover`. What the user pinned on the Discover page. */
+        DiscoverPreference: {
+            /** @enum {integer} */
+            version: 1;
+            /** @description In the user's order, each one once. */
+            pinned?: components["schemas"]["DiscoverTopic"][];
+        };
+        /**
+         * @description A mix of `getDiscover`'s parameters, and the genre that the client shows
+         *     first.
+         */
+        DiscoverTopic: {
+            type: components["schemas"]["DiscoverType"];
+            /** @description A `code` of the page's `languages`. */
+            language?: string;
+            era?: components["schemas"]["DiscoverEra"];
+            /**
+             * @description The `title` of a `genre` row.
+             * @example Noir
+             */
+            genre?: string;
+        };
+        /**
+         * @description `anime` is animation from Japan and `cartoons` all other animation, both
+         *     films and series. `series` and `films` are not animated.
+         * @enum {string}
+         */
+        DiscoverType: "anime" | "series" | "films" | "cartoons";
+        /**
+         * @description When a film came out, or a series began.
+         * @enum {string}
+         */
+        DiscoverEra: "2020s" | "2010s" | "2000s" | "1990s" | "1980s" | "before-1980";
         /** @description Key `home`. What the client's Home shows, and the order of its rows. */
         HomePreference: {
             /** @enum {integer} */
@@ -13397,6 +13488,16 @@ export interface components {
              * @enum {string}
              */
             look?: "dark" | "light" | "accent";
+            /**
+             * @description Where the `rating` badge has a switch of its own. `show` decides for
+             *     every other poster. `enabled: false` hides it here too.
+             */
+            ratingIn?: {
+                /** @description Absent: shown. */
+                discover?: boolean;
+                /** @description Absent: as `show` says. */
+                home?: boolean;
+            };
         };
         /** @description Key `admin-portal`. */
         AdminPortalPreference: {
@@ -25068,7 +25169,13 @@ export interface operations {
     };
     getDiscover: {
         parameters: {
-            query?: never;
+            query?: {
+                type?: components["schemas"]["DiscoverType"];
+                /** @description A `code` of the answer's `languages`. Needs a `type`. */
+                language?: string;
+                /** @description Needs a `type`. */
+                era?: components["schemas"]["DiscoverEra"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -25084,6 +25191,7 @@ export interface operations {
                     "application/json": components["schemas"]["DiscoverPage"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthenticated"];
         };
     };
@@ -26582,7 +26690,8 @@ export interface operations {
                  *     | `swipe-actions` | yes | `leftShort`, `leftLong`, `rightShort`, `rightLong` |
                  *     | `calendar` | yes | `enabled`, `view`, `weekStart`, `specials` |
                  *     | `home` | yes | `heroBanner`, `continueWatching`, `rowOrder`, `customOrder` |
-                 *     | `badges` | yes | `enabled`, `show`, `corner`, `look` |
+                 *     | `badges` | yes | `enabled`, `show`, `corner`, `look`, `ratingIn` |
+                 *     | `discover` | yes | `pinned` |
                  *     | `recent-searches` | yes | `items` |
                  *     | `admin-portal` | yes | `refreshSeconds`, `showAdvancedSettings`, `dashboard` |
                  *
@@ -26662,7 +26771,8 @@ export interface operations {
                  *     | `swipe-actions` | yes | `leftShort`, `leftLong`, `rightShort`, `rightLong` |
                  *     | `calendar` | yes | `enabled`, `view`, `weekStart`, `specials` |
                  *     | `home` | yes | `heroBanner`, `continueWatching`, `rowOrder`, `customOrder` |
-                 *     | `badges` | yes | `enabled`, `show`, `corner`, `look` |
+                 *     | `badges` | yes | `enabled`, `show`, `corner`, `look`, `ratingIn` |
+                 *     | `discover` | yes | `pinned` |
                  *     | `recent-searches` | yes | `items` |
                  *     | `admin-portal` | yes | `refreshSeconds`, `showAdvancedSettings`, `dashboard` |
                  *
@@ -26755,7 +26865,8 @@ export interface operations {
                  *     | `swipe-actions` | yes | `leftShort`, `leftLong`, `rightShort`, `rightLong` |
                  *     | `calendar` | yes | `enabled`, `view`, `weekStart`, `specials` |
                  *     | `home` | yes | `heroBanner`, `continueWatching`, `rowOrder`, `customOrder` |
-                 *     | `badges` | yes | `enabled`, `show`, `corner`, `look` |
+                 *     | `badges` | yes | `enabled`, `show`, `corner`, `look`, `ratingIn` |
+                 *     | `discover` | yes | `pinned` |
                  *     | `recent-searches` | yes | `items` |
                  *     | `admin-portal` | yes | `refreshSeconds`, `showAdvancedSettings`, `dashboard` |
                  *
