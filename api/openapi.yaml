@@ -8384,11 +8384,13 @@ paths:
         order is TMDB's popularity and not the service's own chart, and
         JustWatch tells TMDB what each service has; a client credits both.
 
-        A page is made in the background and stored. `status` is `building`
-        while that runs: with no rows the first time, and with the rows of the
-        page before when an old page is replaced (after a day, or after the
-        caller played something). Ask again after a few seconds while there
-        are no rows.
+        A page is made in the background and stored. The server looks at the
+        pages of all users every hour, so one is usually there at the first
+        look. `status` is `building` while a page is made: with no rows for a
+        user who has none yet (a new user), and with the rows of the page
+        before when an old page is replaced (after a day, or after the caller
+        played something). Ask again after a few seconds while there are no
+        rows.
 
         An item is a hit as in `search`: the library's title when a library the
         caller can see holds it, else a `discovery` hit. On a server with

@@ -1037,6 +1037,13 @@ pub async fn from_app(app: &Arc<crate::app::App>) -> Server {
         search = search.with_held_titles_only();
     }
     let search = Arc::new(search);
+    {
+        let search = Arc::clone(&search);
+        moss_search::discover::timer().spawn(app.background(), None, move |_| {
+            let search = Arc::clone(&search);
+            async move { search.make_old_pages().await }
+        });
+    }
 
     // The admin search: the settings and pages registries, files, accounts
     // and jobs.

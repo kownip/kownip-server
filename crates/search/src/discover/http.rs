@@ -11,7 +11,7 @@ use moss_platform::identity::{self, CurrentUser};
 use serde::Serialize;
 
 use super::build::SHORTEST_ROW;
-use super::{reader, Reason, RowKind, Work};
+use super::{Reader, Reason, RowKind, Work};
 use crate::http::HitJson;
 use crate::{Handler, Scope};
 
@@ -57,6 +57,50 @@ struct DiscoverJson {
     rows: Vec<RowJson>,
 }
 
+impl Handler {
+    /// What `user` may see on their page.
+    async fn reader(&self, user: &identity::User) -> Result<Reader, identity::Error> {
+        let (all, libraries) =
+            identity::visible_libraries(Some(user), self.access.as_deref()).await?;
+        // As in search: a title no library holds is shown where it can be
+        // requested, to those who may look for one.
+        let online = self.online.as_ref();
+        Ok(Reader {
+            user_id: user.id.clone(),
+            scope: Scope { all, libraries },
+            beyond_libraries: online.is_some_and(|online| online.policy_for(user).is_ok()),
+        })
+    }
+
+    /// Has the page made of every user who has none or an old one, so that it
+    /// is there when they open it. A user whose page cannot be started does not
+    /// keep the others from theirs.
+    pub async fn make_old_pages(&self) {
+        let Some(discover) = &self.discover else {
+            return;
+        };
+        let users = match discover.users().await {
+            Ok(users) => users,
+            Err(error) => {
+                tracing::warn!(%error, "discover: cannot read the users");
+                return;
+            }
+        };
+        for user in users {
+            let reader = match self.reader(&user).await {
+                Ok(reader) => reader,
+                Err(error) => {
+                    tracing::warn!(user = %user.id, %error, "discover: cannot read what a user sees");
+                    continue;
+                }
+            };
+            if let Err(error) = discover.refresh(&reader, user.shown_name()).await {
+                tracing::warn!(user = %user.id, %error, "discover: cannot start a page");
+            }
+        }
+    }
+}
+
 /// Answers the stored page of the caller, and has it made when there is none or
 /// it is old.
 pub(crate) async fn discover(
@@ -66,17 +110,8 @@ pub(crate) async fn discover(
     let Some(discover) = &h.discover else {
         return Err(api::no_endpoint().into());
     };
-    let (all, libraries) = identity::visible_libraries(Some(&user), h.access.as_deref())
-        .await
-        .map_err(Failure::Internal)?;
-    let scope = Scope { all, libraries };
-    // As in search: a title no library holds is shown where it can be
-    // requested, to those who may look for one.
-    let beyond_libraries = h
-        .online
-        .as_ref()
-        .is_some_and(|online| online.policy_for(&user).is_ok());
-    let reader = reader(&user, scope.clone(), beyond_libraries);
+    let reader = h.reader(&user).await.map_err(Failure::Internal)?;
+    let (scope, beyond_libraries) = (reader.scope.clone(), reader.beyond_libraries);
 
     let stored = discover.stored(&user.id).await.map_err(Failure::internal)?;
     let old = match &stored {
