@@ -261,7 +261,7 @@ def main():
     png("android", tile("glass", 0.7, BLACK), [("play-store-512.png", 512)], opaque=True)
 
     # 6. Other places: profile picture, TV home row.
-    png("social", tile("glass", 0.62, BLACK), [("avatar-512.png", 512)], opaque=True)
+    png("social", tile("glass", 0.98, BLACK), [("avatar-512.png", 512)], opaque=True)
 
     import build_name   # 7. lockups, og-image, tv banner
     build_name.build_kit()

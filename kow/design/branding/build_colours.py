@@ -23,8 +23,7 @@ ASSETS = [
     ("favicon", "Tab icon", None, lambda: kit.tile("solid", 0.86, kit.BLACK, rx=27)),
     ("wordmark-nav", "Nav bar name", kit.BLACK, lambda: bn.kit_wordmark("nav")[0]),
     ("lockup-app", "Sign-in logo", kit.BLACK, lambda: bn.kit_lockup("app")[0]),
-    ("lockup-a", "Lockup A (glass o)", kit.BLACK, lambda: bn.kit_lockup("a")[0]),
-    ("lockup-b", "Lockup B (white o)", kit.BLACK, lambda: bn.kit_lockup("b")[0]),
+    ("lockup-a", "Lockup, dark", kit.BLACK, lambda: bn.kit_lockup("a")[0]),
     ("lockup-light", "Lockup, light", kit.PAPER, lambda: bn.kit_lockup("light")[0]),
     ("stacked", "Stacked", kit.BLACK, lambda: bn.kit_lockup("a", stacked=True)[0]),
 ]
