@@ -81,6 +81,15 @@ the task needs), not the whole tree. Project `CLAUDE.md` files are normally just
   4. **In your report,** give one line per client: same, changed, left out, or different and why. A difference that stays
      on purpose is written down in `docs/decisions/` of the workspace.
 
+  **A bug or a redesign on one platform is looked for on the others.** Before you fix it, find the same screen or flow in every
+  client and look at it there: read the code, and run it when the fault is one that you see. The cause counts, not the
+  look: the same mistake can show in another way.
+  - **The same bug:** fix it in each client that has it, in the same piece of work. No question is needed. A client that
+    has to wait gets an issue.
+  - **A redesign, or a better idea for one screen:** say where the others have the same problem, recommend which platforms
+    get it, and ask (step 1).
+  - **In your report,** name each client: had it and is fixed, does not have it and how you know, or has an issue.
+
   Do not write the same test for each client only to prove that they match. This comparison is the check.
 - **No quick fixes. Fix the root cause.** Quality is more important than speed.
   When something is broken, find out why before you change code. Fix the cause,
