@@ -74,6 +74,7 @@ put a Bézier fallback on the line before it.
   `--dur-base` and `--ease-soft`. No glass moves between items (see PAGES.md). One glass does: a `Segmented` with icons
   (the list and table switch) has one glass that jumps on `SPRING.bouncy`. Two are not glass and
   slide on `SPRING.travel`: the line of `LineTabs`, and the open tab of a phone folder (`FolderTabs`).
+- A tile of Discover is pressed in to 0.95 the same way (`useTapPress`), with a mouse too, and springs back behind the details that open.
 - Turning a page of a table (`DataTable`): the new rows slide in from the side the page lies on; the pressed arrow is
   squeezed and its chevron pushed that way, and both spring back (`Pagination.css`).
 - Keep overshoot to roughly 10% past the target (scale 1 → 1.1 at most for UI). More reads as a toy.

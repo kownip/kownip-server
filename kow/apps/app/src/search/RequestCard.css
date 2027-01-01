@@ -1,9 +1,9 @@
 /* The request card (RequestCard.tsx), laid out as a request site's title page, in the episode details' panel
    (title/TitleDetail.css), as wide. Its height is fixed, up to the window, so details that arrive later never resize
    it. These rules name two classes, so they win over that sheet's whichever of the two loads first. */
-.td-details-panel.rqc-panel { --modal-w: var(--modal-w-title); --rqc-poster-w: 168px; --rqc-art-h: 440px; }
+.td-details-panel.rqc-panel { --modal-w: var(--modal-w-title); --rqc-poster-w: 168px; --rqc-h: calc(min(var(--modal-h-title), 100dvh - 2 * var(--drawer-inset)) / var(--hero-scale, 1)); --rqc-head-h: calc(var(--rqc-h) * 0.64); }
 .drawer-modal.rqc-panel { height: min(var(--modal-h-title), calc(100dvh - 2 * var(--drawer-inset))); }
-.td-details-panel.drawer-bottom.rqc-panel { --rqc-poster-w: 112px; --rqc-art-h: 340px; }
+.td-details-panel.drawer-bottom.rqc-panel { --rqc-poster-w: 112px; --rqc-h: 88dvh; --rqc-head-h: calc(var(--rqc-h) * 0.82); }
 
 /* The panel darkens from the top, fading out lower down, from its first frame: it is glass, and without this base the
    bright page behind it shows through until the art arrives, then turns dark. Over the base, the poster's colour
@@ -19,27 +19,38 @@
 }
 .rqc[style]::after { opacity: 1; }
 
-/* The backdrop behind the head and the top of the overview, dimmed so the text on it reads, fading into the panel. */
+/* The backdrop, as tall as the panel. It is clear at the top, where nothing stands on it, and darker at the left and towards the
+   foot, under the words; it fades into the panel at the very end. */
 .rqc-art {
-  position: absolute; z-index: -1; top: 0; left: calc(-1 * var(--td-pad)); right: calc(-1 * var(--td-pad)); height: var(--rqc-art-h);
+  position: absolute; z-index: -1; top: 0; left: calc(-1 * var(--td-pad)); right: calc(-1 * var(--td-pad)); height: var(--rqc-h);
   overflow: hidden; pointer-events: none;
   opacity: 0; transition: opacity var(--dur-slow) var(--ease-soft);
-  -webkit-mask-image: linear-gradient(#000 35%, transparent); mask-image: linear-gradient(#000 35%, transparent);
+  -webkit-mask-image: linear-gradient(#000 70%, transparent); mask-image: linear-gradient(#000 70%, transparent);
 }
 .rqc-art[data-shown] { opacity: 1; }
-.rqc-art::after { content: ''; position: absolute; inset: 0; background: linear-gradient(color-mix(in srgb, var(--ground) 30%, transparent), color-mix(in srgb, var(--ground) 72%, transparent)); }
+/* A trailer plays over it: the picture would show in strips around the video. */
+.rqc-art[data-playing] { opacity: 0; }
+.rqc-art::after { content: ''; position: absolute; inset: 0; background:
+  linear-gradient(transparent 20%, color-mix(in srgb, var(--ground) 62%, transparent) 62%, color-mix(in srgb, var(--ground) 86%, transparent) 78%),
+  linear-gradient(90deg, color-mix(in srgb, var(--ground) 62%, transparent), transparent 62%); }
 .rqc-backdrop, .rqc-ambient { position: absolute; inset: 0; background-size: cover; background-position: center 25%; }
+/* A phone's words are as wide as the picture, so the picture is the upper part only, its foot melts into the blurred poster, and the
+   shade comes from below. */
+.drawer-bottom .rqc-art::after { background: linear-gradient(transparent 12%, color-mix(in srgb, var(--ground) 66%, transparent) 36%, color-mix(in srgb, var(--ground) 88%, transparent) 60%); }
+.drawer-bottom .rqc-backdrop { bottom: 42%; -webkit-mask-image: linear-gradient(#000 60%, transparent); mask-image: linear-gradient(#000 60%, transparent); }
 /* Under the backdrop (and alone while there is none): the poster, blurred and spread over the top. */
 .rqc-ambient { filter: blur(28px) saturate(1.3); scale: 1.25; }
 .rqc-backdrop, .rqc-ambient { animation: rqc-in var(--dur-slow) var(--ease-soft); --reduced-animation: var(--reduced-fade); }
 @keyframes rqc-in { from { opacity: 0; } }
 
-/* The head: the poster, and beside it the title, its line and the buttons, at the poster's foot. */
+/* The head: the title, its line, what it is about and the buttons, at the foot of the clear part of the backdrop. */
 .rqc-head {
   --hero-btn-h: 46px; --hero-radius: 12px;
-  display: grid; grid-template-columns: var(--rqc-poster-w) minmax(0, 1fr); grid-template-rows: 1fr auto; grid-template-areas: "poster txt" "poster acts";
-  column-gap: 22px; padding-top: var(--td-pad);
+  display: grid; grid-template-columns: minmax(0, 1fr); align-content: end; min-height: var(--rqc-head-h); padding-top: 72px;
 }
+/* No backdrop: the poster beside the words, and no clear part to keep. */
+.rqc-head[data-poster] { grid-template-columns: var(--rqc-poster-w) minmax(0, 1fr); grid-template-rows: 1fr auto; grid-template-areas: "poster txt" "poster acts"; align-content: start; column-gap: 22px; min-height: 0; padding-top: var(--td-pad); }
+.rqc-head:not([data-poster]) > .rqc-head-txt, .rqc-head:not([data-poster]) > .rqc-acts-row { grid-area: auto; }
 .rqc-poster {
   grid-area: poster; aspect-ratio: 2 / 3; overflow: hidden; border-radius: var(--radius-panel);
   background: color-mix(in srgb, var(--text) 10%, var(--ground));
@@ -51,6 +62,8 @@
 .rqc-poster span { display: grid; place-items: center; height: 100%; padding: 12px; color: var(--muted); font-size: var(--fs-sm); font-weight: 600; text-align: center; }
 .rqc-head-txt { grid-area: txt; align-self: end; min-width: 0; text-shadow: 0 1px 12px color-mix(in srgb, var(--ground) 60%, transparent); }
 .rqc-title { margin: 0; font-size: var(--fs-title); font-weight: 700; line-height: 1.15; }
+.rqc-title[data-logo] img { display: block; width: auto; max-width: min(460px, 78%); height: auto; max-height: 150px; object-fit: contain; object-position: left bottom; filter: drop-shadow(0 2px 14px color-mix(in srgb, var(--ground) 70%, transparent)); }
+.rqc-rating { color: var(--gold); font-weight: 650; }
 .rqc-year { color: var(--meta); font-weight: 500; }
 /* "TV-MA | 8 seasons | Drama, Fantasy". */
 .rqc-line { margin: 6px 0 0; color: var(--meta); font-size: var(--fs-md); }
@@ -75,9 +88,8 @@
    folded crew under both. */
 .rqc-body { display: grid; grid-template-columns: minmax(0, 1fr); row-gap: 24px; margin-top: 28px; }
 .rqc-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; align-content: start; }
-.rqc-h { margin: 0 0 8px; font-size: var(--fs-lg); font-weight: 650; }
-.rqc-tagline { margin: 0 0 8px; font-size: var(--fs-md); font-style: italic; color: var(--meta); }
-.rqc-overview { margin: 0; color: var(--meta); font-size: var(--fs-sm); line-height: 1.55; }
+.rqc-tagline { margin: 14px 0 0; font-size: var(--fs-md); font-style: italic; color: var(--meta); }
+.rqc-overview { max-width: 76ch; margin: 8px 0 0; color: color-mix(in srgb, var(--text) 88%, transparent); font-size: var(--fs-md); line-height: 1.5; }
 
 /* The key crew: job over names, three to a row. */
 .rqc-crew { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 16px 20px; margin: 0; }
@@ -131,11 +143,14 @@ p.rqc-season { padding-left: 26px; } /* in line with the names that have a chevr
 }
 
 /* A phone sheet: the poster starts under the round X, which floats over the top left. */
-.drawer-bottom .rqc-head { padding-top: 64px; }
+.drawer-bottom .rqc-head[data-poster] { padding-top: 64px; }
 
 /* A phone: the title beside the poster; the buttons take the full width under both. */
 @container (max-width: 520px) {
-  .rqc-head { grid-template-areas: "poster txt" "acts acts"; column-gap: 16px; }
+  .rqc-head[data-poster] { grid-template-areas: "poster txt" "acts acts"; column-gap: 16px; }
+  .rqc-title[data-logo] img { max-height: 110px; }
+  .rqc-overview { font-size: var(--fs-sm); }
+  .rqc-acts-row .td-hero-acts > :last-child:nth-child(odd) { grid-column: 1 / -1; }
   .rqc-title { font-size: var(--fs-lg); }
   .rqc-line { font-size: var(--fs-sm); }
   .rqc-acts-row .td-hero-acts { display: grid; grid-template-columns: 1fr 1fr; }

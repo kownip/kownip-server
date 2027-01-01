@@ -87,7 +87,7 @@ export function Shell(props: ShellProps & { children?: ReactNode }) {
       {props.phoneBar?.(headerHidden)}
       <main className="canvas" ref={canvas} tabIndex={-1}>
         {/* keyed by route so each page fades in instead of switching abruptly */}
-        <div className="page" data-wide={props.wide || undefined} key={props.pageKey ? props.pageKey(pathname) : pathname}>
+        <div className="page" data-wide={props.wide === 'most' ? 'most' : props.wide ? '' : undefined} key={props.pageKey ? props.pageKey(pathname) : pathname}>
           {props.children ?? <Outlet />}
         </div>
       </main>

@@ -17,12 +17,12 @@ import { SEARCH_VIEW } from '../storageKeys'
 import { PHONE_QUERY, usePhoneLayout } from '../phone/PhoneChrome'
 import './SearchPages.css'
 
-/** The pages search opens, in the client's browse frame (the left side rail). */
-export function Frame({ title, children }: { title: string; children: ReactNode }) {
+/** The pages search opens, in the client's browse frame (the left side rail). `tools` stand at the end of the title's line. */
+export function Frame({ title, tools, children }: { title: string; tools?: ReactNode; children: ReactNode }) {
   return (
     <AppShell>
       <div className="sr-page">
-        <h1>{title}</h1>
+        {tools ? <div className="sr-head sr-wide"><h1>{title}</h1>{tools}</div> : <h1>{title}</h1>}
         {children}
       </div>
     </AppShell>

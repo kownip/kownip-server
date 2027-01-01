@@ -87,7 +87,7 @@ function AppFrame({ children }: { children: ReactNode }) {
         ]}
         exit={{ href: '#/', label: 'Back to Home', onSelect: () => void navigate('/') }}
         exitOnEscape
-        wide={!!matchPath('/library/:id', pathname)}
+        wide={matchPath('/library/:id', pathname) ? true : pathname === '/discover' ? 'most' : undefined}
         brandHref="#/"
         brandLabel="Back to Home"
         middle={<TopNav current={current} />}

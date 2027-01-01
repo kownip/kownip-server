@@ -34,7 +34,7 @@ export interface ShellProps {
   /** Pages are keyed by route so each fades in. Where several routes are one page (tabs in the path), this maps them to one key so the page stays and its tabs animate. */
   pageKey?: (pathname: string) => string
   /** The current page uses the canvas's full width. Every other page is at most `--page-w` wide and centred. */
-  wide?: boolean
+  wide?: boolean | 'most'
   /** Where the mark and name in the header go. */
   brandHref: string
   brandLabel: string

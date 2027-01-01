@@ -4,13 +4,14 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router'
-import { Chips, ChevronIcon, DiscoverIcon, EmptyState, ErrorPanel, Menu, PinIcon, tabPanelId, useAcquisition, type DiscoverAnswer, type DiscoverTopic, type MenuEntry } from '@kow/shared'
+import { Chips, ChevronIcon, DiscoverIcon, EmptyState, ErrorPanel, Menu, PinIcon, tabPanelId, useAcquisition, ViewSwitch, type DiscoverAnswer, type DiscoverTopic, type MenuEntry } from '@kow/shared'
 import { discoverQuery, waiting } from '../queries/discover'
 import { RequestCard } from '../search/RequestCard'
 import { Frame } from '../search/SearchPages'
-import { Band, BandSkeleton, type Item } from './Band'
-import { MAX_PINS, TYPES, parseTopic, topicKey, topicName } from './topics'
-import { usePins } from './usePins'
+import { Band, BandSkeleton, Shelf, Wall } from './Band'
+import type { Item } from './Tile'
+import { MAX_PINS, TYPES, VIEWS, parseTopic, topicKey, topicName } from './topics'
+import { useChoices } from './useChoices'
 import { useWidth } from './useWidth'
 import './DiscoverPage.css'
 
@@ -33,7 +34,7 @@ function Choice({ label, all, chosen, options, onChoose }: {
 }
 
 function Filters({ topic, page, onChange }: { topic: DiscoverTopic; page: DiscoverAnswer | undefined; onChange: (topic: DiscoverTopic) => void }) {
-  const { pins, known, toggle } = usePins()
+  const { pins, known, toggle } = useChoices()
   const pinned = pins.some((pin) => topicKey(pin) === topicKey(topic))
   const languages = page?.languages ?? []
   const genres = (page?.rows ?? []).map((row) => ({ id: row.title, name: row.title }))
@@ -57,7 +58,7 @@ export function DiscoverPage() {
   const topic = parseTopic(Object.fromEntries(params))
   const page = useQuery(discoverQuery(topic))
   const acquisition = useAcquisition()
-  const { pins } = usePins()
+  const { pins, view, show: showView } = useChoices()
   const [open, setOpen] = useState<Item | null>(null)
   const [box, width] = useWidth(1200)
 
@@ -75,10 +76,12 @@ export function DiscoverPage() {
   const all = page.data?.rows ?? []
   // The chosen genre is first, and the others stay under it.
   const rows = [...all.filter((row) => row.title === topic?.genre), ...all.filter((row) => row.title !== topic?.genre)]
+  // A wall has no names to tell the genres apart, so there the others go.
+  const onWall = topic?.genre ? rows.filter((row) => row.title === topic.genre) : rows
   const services = rows.some((row) => row.kind === 'service')
   const loading = page.isPending || waiting(page.data)
   return (
-    <Frame title="Discover">
+    <Frame title="Discover" tools={<ViewSwitch label="View" views={VIEWS} value={view} onChange={showView} />}>
       <div className="dv sr-wide" ref={box}>
         <Chips label="Discover" tabs={tabs} value={tab} onChange={(id) => show(tabs.find((one) => one.id === id)?.topic)} />
         {topic && <Filters topic={topic} page={page.data} onChange={show} />}
@@ -95,7 +98,9 @@ export function DiscoverPage() {
                 : acquisition ? 'Watch a few films or series, and titles like them show here.' : 'Watch a few films or series, and titles like them from your libraries show here.'}
             </EmptyState>
           )}
-          {rows.length > 0 && (
+          {rows.length > 0 && view === 'wall' && <Wall rows={onWall.length > 0 ? onWall : rows} seed={page.data?.built_at ?? ''} onOpen={setOpen} />}
+          {rows.length > 0 && view === 'shelves' && <div className="dv-rows">{rows.map((row) => <Shelf key={row.id} row={row} onOpen={setOpen} />)}</div>}
+          {rows.length > 0 && view === 'bands' && (
             <div className="dv-rows" data-columns={columns}>
               {rows.map((row) => <Band key={row.id} row={row} width={bandWidth} seed={page.data?.built_at ?? ''} onOpen={setOpen} />)}
             </div>

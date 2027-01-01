@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router'
-import { AuthProvider, ToastProvider, writeStored, type DiscoverAnswer, type SearchHit } from '@kow/shared'
+import { AuthProvider, ToastProvider, readStored, writeStored, type DiscoverAnswer, type SearchHit } from '@kow/shared'
 import { acquisitionClient } from '../testAcquisition'
 import { BADGE_CHOICES } from '../badges/model'
 import { waiting } from '../queries/discover'
@@ -135,4 +135,17 @@ test('it asks again only while there is nothing to show', () => {
   expect(waiting({ ...PAGE, status: 'building' })).toBe(false)
   expect(waiting({ ...PAGE, status: 'building', rows: [] })).toBe(true)
   expect(waiting({ ...PAGE, rows: [] })).toBe(false)
+})
+
+test('the view goes with the account: a wall mixes the rows, and shelves keep them', async () => {
+  mount(PAGE)
+  await screen.findByRole('region', { name: 'Mystery series' })
+  const wall = { ...readStored(DISCOVER_CHOICES), view: 'wall' as const }
+  fireEvent.click(screen.getByRole('radio', { name: 'Wall' }))
+  const list = await screen.findByRole('list', { name: 'Titles' })
+  expect(within(list).getAllByRole('button')).toHaveLength(3)
+  expect(screen.queryByRole('region')).toBeNull()
+  expect(readStored(DISCOVER_CHOICES)).toEqual(wall)
+  fireEvent.click(screen.getByRole('radio', { name: 'Shelves' }))
+  expect(await screen.findByRole('region', { name: 'Mystery series' })).toBeInTheDocument()
 })

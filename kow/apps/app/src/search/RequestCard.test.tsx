@@ -271,14 +271,15 @@ test('card: details that fail leave the stored row, with a note', async () => {
   expect(screen.getByRole('link', { name: /TMDB/ })).toHaveAttribute('href', 'https://www.themoviedb.org/movie/1')
 })
 
-test('card: the poster shows, and blurred fills the band until the backdrop has loaded', async () => {
+test('card: the poster, blurred, holds the place of the backdrop, and both come in one fade', async () => {
   pictures()
   const row = { ...meta('m1', 'movie'), poster_url: 'https://img.example/p.jpg' }
   const wait = held([200, details(row)])
   server({ 'GET /api/v1/metadata/m1': [200, row], 'GET /api/v1/metadata/m1/details': wait.reply })
   mount(<RequestCard hit={FILM_HIT} onClose={vi.fn()} />)
   await waitFor(() => expect(ambient()?.style.backgroundImage).toContain('https://img.example/p.jpg'))
-  expect(posterImg()?.src).toContain('https://img.example/p.jpg')
+  // Whether a poster stands beside the title is not known yet.
+  expect(posterImg()).toBeNull()
   expect(backdrop()).toBeNull()
   // The band waits for the backdrop, so it shows once, not first as the blurred poster and then again.
   expect(art()).not.toHaveAttribute('data-shown')
@@ -288,7 +289,7 @@ test('card: the poster shows, and blurred fills the band until the backdrop has 
   // The backdrop fades in over the blurred poster; the poster stays under it, so the band does not jump.
   expect(ambient()?.style.backgroundImage).toContain('https://img.example/p.jpg')
   expect(ambient()!.compareDocumentPosition(backdrop()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-  expect(posterImg()?.src).toContain('https://img.example/p.jpg')
+  expect(posterImg()).toBeNull()
 })
 
 test('card: the poster that was clicked stays when the provider\'s poster is another picture', async () => {
@@ -298,11 +299,10 @@ test('card: the poster that was clicked stays when the provider\'s poster is ano
   mount(<RequestCard hit={{ ...FILM_HIT, poster_url: 'https://img.example/clicked.jpg' }} onClose={vi.fn()} />)
   expect(await screen.findByRole('region', { name: 'Cast' })).toBeInTheDocument()
   await waitFor(() => expect(backdrop()).not.toBeNull())
-  expect(posterImg()?.src).toContain('https://img.example/clicked.jpg')
   expect(ambient()?.style.backgroundImage).toContain('https://img.example/clicked.jpg')
 })
 
-test('card: a backdrop that cannot load leaves the poster', async () => {
+test('card: without a backdrop the poster stands beside the title', async () => {
   pictures((src) => src.includes('back'))
   const row = { ...meta('m1', 'movie'), poster_url: 'https://img.example/p.jpg' }
   server({ 'GET /api/v1/metadata/m1': [200, row], 'GET /api/v1/metadata/m1/details': [200, details(row)] })
@@ -312,6 +312,27 @@ test('card: a backdrop that cannot load leaves the poster', async () => {
   expect(ambient()?.style.backgroundImage).toContain('https://img.example/p.jpg')
   // A failed backdrop does not hold the band back.
   await waitFor(() => expect(art()).toHaveAttribute('data-shown'))
+  expect(posterImg()?.src).toContain('https://img.example/p.jpg')
+})
+
+test('card: the logo, the rating and the trailers of the provider; YouTube is asked only when a trailer plays', async () => {
+  pictures()
+  const row = meta('m1', 'movie')
+  const trailers = [{ name: 'Official Trailer', youtube_id: 'abcdefghijk' }, { name: 'Teaser', youtube_id: 'lmnopqrstuv' }]
+  server({ 'GET /api/v1/metadata/m1/details': [200, details(row, { logo_url: 'https://img.example/logo.png', rating: { source: 'tmdb', value: 8.24, votes: 900 }, trailers })] })
+  mount(<RequestCard hit={FILM_HIT} onClose={vi.fn()} />)
+  const watch = await screen.findByRole('button', { name: 'Watch Trailer' })
+  expect(screen.getByText('★ 8.2')).toBeInTheDocument()
+  await waitFor(() => expect(document.querySelector('.rqc-title img')).toHaveAttribute('src', expect.stringContaining('logo.png')))
+  expect(screen.getByRole('heading', { level: 3, name: 'Night Train (2020)' })).toBeInTheDocument()
+  expect(document.querySelector('iframe')).toBeNull()
+  fireEvent.click(watch)
+  expect(screen.getByTitle('Official Trailer')).toHaveAttribute('src', expect.stringContaining('youtube-nocookie.com/embed/abcdefghijk'))
+  fireEvent.click(screen.getByRole('button', { name: 'Teaser' }))
+  expect(screen.getByTitle('Teaser')).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Back to Details' }))
+  expect(document.querySelector('iframe')).toBeNull()
+  expect(screen.getByRole('button', { name: 'Watch Trailer' })).toBeInTheDocument()
 })
 
 test('card, a series: its seasons, and no directors or writers on top', async () => {

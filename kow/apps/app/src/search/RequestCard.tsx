@@ -1,7 +1,8 @@
 // The title's information modal: a film or series that no library holds (from a search result, the header's Search or
 // `#/discover/:id`), or one a library holds (a search result in a library, the title page's clearart and its Get Info).
-// It is laid out as a request site's title page: the backdrop behind the top, the poster with the title, the seasons
-// and genres and the request buttons beside it; under them the overview, the cast, the key crew and the seasons, a table
+// The backdrop fills the panel. On it, low, stand the title (its logo when it has one), its rating, length and genres, what it is
+// about and the buttons; a title without a backdrop has its poster beside them. Under them are the cast, the key crew and the
+// seasons, a table
 // of facts with links out (at the side when the panel is wide), and the whole crew folded. The panel takes the poster's colour. The stored row
 // shows at once; what the provider says beyond it (the backdrop, the cast, the seasons) fills in when it arrives. A
 // title that nobody asked for and no library can play has two actions: Quick request (only `metadata_id`, so moss takes
@@ -14,15 +15,16 @@
 import { Fragment, useEffect, useState, type CSSProperties, type MouseEvent } from 'react'
 import { Link } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Collapse, Drawer, FoldToggle, HeroActions, HeroButton, getConfig, imageWidthFor, posterSrc, SkeletonBar, titleDetailsQuery, titleMetadataQuery, usePhoneLayout, useAcquisition, type SearchHit, type components } from '@kow/shared'
+import { Collapse, Drawer, FoldToggle, HeroActions, HeroButton, PlayIcon, getConfig, imageWidthFor, posterSrc, SkeletonBar, titleDetailsQuery, titleMetadataQuery, usePhoneLayout, useAcquisition, type SearchHit, type components } from '@kow/shared'
 import { becauseText } from '../discover/because'
 import { CrewFolds, EpisodeFacts, Fold } from '../title/EpisodeFacts'
 import { episodeCredits } from '../title/episodeCredits'
 import { isHeldSeason, seasonsText } from '../title/detail/model'
-import { heroSrc } from '../title/titleImages'
+import { heroSrc, logoSrc } from '../title/titleImages'
 import { usePosterTintState } from '../title/posterTint'
 import { LibraryNamesake } from './LibraryNamesake'
 import { RequestDialog } from './RequestDialog'
+import { TrailerPlayer, type Trailer } from './Trailer'
 import { isRequestExists, openRequests, requestGroups, requestOffer, requestRefusal, seasonFacts, seasonName, useCreateRequest, useNoLibraryReason, useRequestInFlight } from './requests'
 import { cancelRequest, myRequestsQuery, requestOptionsQuery } from '../queries/requests'
 import { seasonQuery, titleQuery } from '../queries/titles'
@@ -208,6 +210,7 @@ export function RequestCard({ hit, match, libraryItem, canOpen = true, onClose, 
   const quick = useCreateRequest(metadataId ?? '')
   const inFlight = useRequestInFlight(metadataId ?? '')
   const [granular, setGranular] = useState(false)
+  const [playing, setPlaying] = useState<Trailer | null>(null)
   const t: Title | undefined = details.data ?? meta.data
   // The poster that was clicked stays: the provider's (in the details) is often another picture, and a swap when they
   // arrive reads as a flicker. The provider's shows only when the hit has none.
@@ -217,6 +220,7 @@ export function RequestCard({ hit, match, libraryItem, canOpen = true, onClose, 
   const tintState = usePosterTintState(poster)
   const backdropImage = useLoaded(heroSrc(details.data?.backdrop_url))
   const backdrop = backdropImage.src
+  const logoImage = useLoaded(logoSrc(details.data?.logo_url))
   // The band (the blurred poster, the backdrop over it) and the panel's tint show together, in one fade, once each has
   // come or failed, or after CARD_WAIT, whichever is first. Each showing on its own arrival made the top of the panel
   // change brightness two or three times while it loaded. What comes after the wait still fades in over what is there.
@@ -224,8 +228,11 @@ export function RequestCard({ hit, match, libraryItem, canOpen = true, onClose, 
   useEffect(() => { const timer = window.setTimeout(() => setWaited(true), CARD_WAIT); return () => window.clearTimeout(timer) }, [])
   // An unmatched library title has no details to wait for.
   const detailsSettled = metadataId ? !details.isPending : !libraryItem || !library.isPending
-  const artReady = posterImage.done && (!poster || tintState.done) && detailsSettled && backdropImage.done
+  const artReady = posterImage.done && (!poster || tintState.done) && detailsSettled && backdropImage.done && logoImage.done
   const artShown = artReady || waited
+  // With a backdrop the poster would show the title twice. Its place is not drawn before that is known.
+  const withPoster = artShown && !backdrop
+  const logo = artShown ? logoImage.src : undefined
   const tint = artShown ? tintState.color : undefined
   const name = t?.title ?? hit.title
   const series = (t?.kind ?? hit.kind) === 'series'
@@ -270,6 +277,8 @@ export function RequestCard({ hit, match, libraryItem, canOpen = true, onClose, 
   const year = t?.year ?? hit.year
   const genres = t?.genres.slice(0, 4).join(', ')
   const line = [t?.content_rating, length ?? (series ? 'Series' : 'Movie'), genres].filter(Boolean)
+  const rating = details.data?.rating
+  const trailers = details.data?.trailers ?? []
   const facts = t ? titleFacts(t) : []
   const crew = keyCrew(details.data?.crew)
   const what = series ? 'series' : 'movie'
@@ -289,26 +298,34 @@ export function RequestCard({ hit, match, libraryItem, canOpen = true, onClose, 
       <div className="rqc" style={tint ? { '--rqc-tint': tint } as CSSProperties : undefined}>
         {/* The backdrop behind the top of the card, fading into it. Until it comes (or when the provider has none) the
             poster, blurred; the backdrop fades in over it, so the band never jumps from one picture to the other. */}
-        <div className="rqc-art" aria-hidden="true" data-shown={artShown || undefined}>
+        <div className="rqc-art" aria-hidden="true" data-shown={artShown || undefined} data-playing={playing ? '' : undefined}>
           {poster && <div key="ambient" className="rqc-ambient" style={{ backgroundImage: `url("${poster}")` }} />}
           {backdrop && <div key="backdrop" className="rqc-backdrop" style={{ backgroundImage: `url("${backdrop}")` }} />}
         </div>
-        <div className="rqc-head" data-drawer-grab={phone || undefined}>
-          <div className="rqc-poster">
-            {poster ? <img src={poster} alt="" /> : <span aria-hidden="true">{name}</span>}
-          </div>
+        {playing ? <TrailerPlayer trailers={trailers} playing={playing} onPlay={setPlaying} onClose={() => setPlaying(null)} /> : (
+        <div className="rqc-head" data-drawer-grab={phone || undefined} data-poster={withPoster || undefined}>
+          {withPoster && (
+            <div className="rqc-poster">
+              {poster ? <img src={poster} alt="" /> : <span aria-hidden="true">{name}</span>}
+            </div>
+          )}
           <div className="rqc-head-txt">
-            <h3 className="rqc-title">{name}{year ? <>{' '}<span className="rqc-year">({year})</span></> : null}</h3>
+            <h3 className="rqc-title" data-logo={logo ? '' : undefined} aria-label={logo && (year ? `${name} (${year})` : name)}>
+              {logo ? <img src={logo} alt="" /> : <>{name}{year ? <>{' '}<span className="rqc-year">({year})</span></> : null}</>}
+            </h3>
             {line.length > 0 && (
               <p className="rqc-line">
+                {rating && <span className="rqc-rating" title={`${rating.votes.toLocaleString('en-US')} votes`}>★ {rating.value.toFixed(1)}</span>}
                 {match && <span className="rqc-match">{match.percent}% match</span>}
-                {line.map((part, i) => <span key={i}>{part}</span>)}
+                {[logo && year, ...line].filter(Boolean).map((part, i) => <span key={i}>{part}</span>)}
               </p>
             )}
             {match && match.because.length > 0 && <p className="rqc-why">{becauseText(match.because)}</p>}
+            {t?.tagline && <p className="rqc-tagline">{t.tagline}</p>}
+            {t?.overview && <p className="rqc-overview">{t.overview}</p>}
           </div>
           <div className="rqc-acts-row">
-            {(asks || cancels.length > 0 || opens) && (
+            {(asks || cancels.length > 0 || opens || trailers.length > 0) && (
               <HeroActions className="td-hero-acts rqc-acts">
                 {opens && playable && <Link className="btn hero-btn primary" to={`/title/${openId}`} onClick={opened}>Open</Link>}
                 {asks && (
@@ -330,6 +347,7 @@ export function RequestCard({ hit, match, libraryItem, canOpen = true, onClose, 
                 ))}
                 {/* A title with no file can still be opened on purpose, to monitor it or to search it. */}
                 {opens && !playable && <Link className="btn hero-btn" to={`/title/${openId}`} onClick={opened}>Open</Link>}
+                {trailers.length > 0 && <HeroButton onClick={() => setPlaying(trailers[0]!)}><PlayIcon filled />Watch Trailer</HeroButton>}
               </HeroActions>
             )}
             {/* "Already requested" is said by the state line, which the refusal reads again. */}
@@ -341,18 +359,12 @@ export function RequestCard({ hit, match, libraryItem, canOpen = true, onClose, 
             {!playable && <LibraryNamesake hit={hit} onOpen={opened} />}
           </div>
         </div>
-        {/* One order for every width: the overview, the cast, the key crew, the seasons, the facts, the whole crew. A wide
-            panel puts the facts beside the first four; the crew is under both. */}
+        )}
+        {/* One order for every width: the cast, the key crew, the seasons, the facts, the whole crew. A wide
+            panel puts the facts beside the first three; the crew is under both. */}
         <div className="rqc-body">
           <div className="rqc-main">
-            {(t?.tagline || t?.overview || details.isError) && (
-              <div>
-                {(t?.tagline || t?.overview) && <h4 className="rqc-h">Overview</h4>}
-                {t?.tagline && <p className="rqc-tagline">{t.tagline}</p>}
-                {t?.overview && <p className="rqc-overview">{t.overview}</p>}
-                {details.isError && <p className="ef-none rqc-error" role="alert">More details could not be loaded.</p>}
-              </div>
-            )}
+            {details.isError && <p className="ef-none rqc-error" role="alert">More details could not be loaded.</p>}
             {!detailsSettled ? <CastSkeleton what={what} /> : people && (
               <EpisodeFacts credits={details.data} what={what} pending={false} links={[]} makers={false} crew={false} />
             )}

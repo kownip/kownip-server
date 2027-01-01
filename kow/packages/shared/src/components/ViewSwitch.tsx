@@ -1,14 +1,17 @@
 import { useRef, useState, type ReactNode } from 'react'
 import { Segmented } from './Fields'
-import { ViewCardsIcon, ViewListIcon, ViewTableIcon } from '../icons'
+import { ViewBandsIcon, ViewCardsIcon, ViewListIcon, ViewShelvesIcon, ViewTableIcon } from '../icons'
 
-export type ViewKind = 'list' | 'cards' | 'table'
+export type ViewKind = 'list' | 'cards' | 'table' | 'bands' | 'wall' | 'shelves'
 
-const LABELS: Record<ViewKind, string> = { list: 'List', cards: 'Cards', table: 'Table' }
-const ICONS: Record<ViewKind, ReactNode> = { list: <ViewListIcon />, cards: <ViewCardsIcon />, table: <ViewTableIcon /> }
+const LABELS: Record<ViewKind, string> = { list: 'List', cards: 'Cards', table: 'Table', bands: 'Bands', wall: 'Wall', shelves: 'Shelves' }
+const ICONS: Record<ViewKind, ReactNode> = {
+  list: <ViewListIcon />, cards: <ViewCardsIcon />, table: <ViewTableIcon />,
+  bands: <ViewBandsIcon />, wall: <ViewCardsIcon />, shelves: <ViewShelvesIcon />,
+}
 
 /** The switch between the ways to show the same items: a `Segmented` capsule of icons. The search page, the episodes of
-    a series and the release rules use it; each keeps its own choice.
+    a series, the release rules and Discover use it; each keeps its own choice.
 
     Another view means a render of the whole list, which can hold the page for longer than the glass takes to fade in. So the switch
     shows the choice first, and `onChange` runs after that frame is painted (also when the switch is gone
