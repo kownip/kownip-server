@@ -67,14 +67,15 @@ the task needs), not the whole tree. Project `CLAUDE.md` files are normally just
   - **The care of the server** (for example indexers, download clients, quality profiles): phone, tablet and desktop. Never TV.
 
   For every change to what a person can do, is asked or is told:
-  1. **Before you build,** read the same flow in the other clients that it reaches. Compare which options there are and
-     when each one shows, their names, order and defaults, the explanations, and what is sent to the server.
-  2. **Ask the owner if the change goes to the other clients too.** Do this each time work on one client adds or changes
-     a setting or a flow, as soon as you know what changes and at the latest before you report it done. Say what is new,
-     which groups and clients it should reach and why, which do not have it, and what you recommend. Do not ask when the
-     request already names the clients. On a yes, change them in the same piece of work. A client that has to wait gets
-     an issue in its repo that says what is missing. On a no, write down the difference (step 4). With no answer, file
-     the issue and say so.
+  1. **First ask the owner which platforms get it.** Do this before you plan or build a feature, a setting or a flow. Offer the
+     groups above with your recommendation and the reason, and name what a platform cannot do. Do not ask when the
+     request already names the platforms, or for a fix that changes no setting and no flow. If the work turns out to
+     change one after all, ask then, before you go on.
+  2. **Then read the same flow in the clients that were chosen.** Compare which options there are and when each one shows,
+     their names, order and defaults, the explanations, and what is sent to the server. Build it for all of them in the
+     same piece of work. A client that has to wait gets an issue in its repo that says what is missing. A client that
+     was turned down is a difference on purpose (step 4). With no answer, build what was asked, file issues for the
+     rest and say so.
   3. **Where they differ already,** make them the same. The web app decides names and grouping. Ask the owner before
      you change a default that deletes something.
   4. **In your report,** give one line per client: same, changed, left out, or different and why. A difference that stays
