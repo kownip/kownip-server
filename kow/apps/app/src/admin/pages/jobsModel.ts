@@ -1,7 +1,7 @@
 import type { Job } from '../api/queries/jobs'
 import type { Library } from '../api/queries/libraries'
 import type { components } from '@kow/shared'
-import { isMetadataResult, isScanResult, timeSpan } from './librariesModel'
+import { isMetadataResult, isScanResult, timeSpan } from './jobResult'
 
 /** One row of the jobs table: the job and the library it runs on, if that library still exists. */
 export interface JobRow {

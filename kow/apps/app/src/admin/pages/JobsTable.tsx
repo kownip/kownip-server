@@ -4,7 +4,7 @@ import { DataTable, type DataTableColumn } from '../components/DataTable'
 import { DotsIcon, Menu, type MenuEntry } from '@kow/shared'
 import type { TablePrefsController } from '../components/tablePrefs'
 import { Dash, JobPill } from './LibraryStatus'
-import { duration } from './librariesModel'
+import { duration } from './jobResult'
 import type { Job } from '../api/queries/jobs'
 import { Progress } from '../components/JobProgress'
 import {

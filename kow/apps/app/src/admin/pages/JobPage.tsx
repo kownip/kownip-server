@@ -13,7 +13,7 @@ import { RunningTaskList, type RunningTask } from '../components/RunningTasks'
 import type { LogTarget } from '../api/queries/logStream'
 import { Dash, JobPill } from './LibraryStatus'
 import { Progress } from '../components/JobProgress'
-import { duration, isMetadataResult, isScanResult } from './librariesModel'
+import { duration, isMetadataResult, isScanResult } from './jobResult'
 import {
   KIND_ABOUT, KIND_WORD, PRIORITY_LABEL, elapsedSeconds, jobResult, jobState, resultSummary, jobStart, formatElapsed, isSearchCounts, isSearchResult, jobTarget, jobTitle,
   searchLabel, searchOutcome, type JobRow, type SearchResult,

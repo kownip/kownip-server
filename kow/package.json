@@ -13,7 +13,7 @@
     "build": "npm run build --workspaces --if-present",
     "preview": "npm run preview -w @kow/app",
     "typecheck": "npm run typecheck --workspaces --if-present && tsc -p e2e",
-    "lint": "eslint .",
+    "lint": "eslint . && node eslint/import-circles.js",
     "test": "npm test --workspaces --if-present && node --test eslint/*.test.js",
     "gen:api": "npm run gen:api -w @kow/shared",
     "e2e": "playwright test"

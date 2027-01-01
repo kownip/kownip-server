@@ -1,11 +1,12 @@
 // A title on a touch screen: `#/title/:id` drawn over the page it was opened from, which stays mounted underneath at its scroll position
 // (App.tsx keeps rendering it). On a phone it is a near full-height bottom sheet; on a tablet it is a page that comes in from the right. On
 // a direct load Home is underneath.
-import { createContext, Suspense, useContext, useEffect, useEffectEvent, useMemo, useState } from 'react'
+import { Suspense, useEffect, useEffectEvent, useMemo, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
-import { afterSilence, Drawer, reducedMotion, usePhoneLayout } from '@kow/shared'
+import { afterSilence, Drawer, reducedMotion } from '@kow/shared'
 import { TitlePage } from './TitlePages'
+import { InsideTitleSheet } from './titleFrame'
 import { AskedEpisodeContext, askEpisode, episodeShown, type AskedEpisode } from './askedEpisode'
 import { useEpisode } from './detail/hooks'
 import { EpisodeSheetOpening } from './detail/PhoneEpisode'
@@ -13,18 +14,6 @@ import { arrivedByCard, titlePeek } from './transition'
 import { titleQuery } from '../queries/titles'
 import { BugButton } from '../bug-reports/load'
 import './TitleSheet.css'
-
-/** What the title is drawn in: the phone's sheet or the tablet's page. Both draw no top bar and scroll by themselves. Null on a page of its
-    own (a window with a mouse). */
-const Inside = createContext<'sheet' | 'page' | null>(null)
-export const useInTitleSheet = () => useContext(Inside) !== null
-/** The classes of the title's outermost element for where it is drawn. */
-export const useTitleFrame = () => { const inside = useContext(Inside); return inside === 'page' ? ' td--sheet td--page' : inside ? ' td--sheet' : '' }
-/** Whether the title draws its phone look: always in the sheet, which stays open when the phone turns, and on the page at phone width. */
-export function useTitlePhone(): boolean {
-  const narrow = usePhoneLayout()
-  return useInTitleSheet() || narrow
-}
 
 /** How long a title is seen before its episode comes, where nothing moves (reduced motion). Else its own movement is that time. */
 const SEEN_MS = 400
@@ -58,7 +47,7 @@ export function TitleSheet({ onClose, page = false, placed = false }: { onClose:
   // A card that grows into the sheet's picture is the motion: the sheet does not slide in as well.
   return (
     <Drawer variant={page ? 'page' : 'bottom'} head="float" addressed leavesFor={slidesFor} enter={!placed && !arrivedByCard()} exit={page || !!asked} title={name} onClose={onClose} onRest={setStands} className="td-sheet-page">
-      <Inside.Provider value={page ? 'page' : 'sheet'}><AskedEpisodeContext value={context}><TitlePage /></AskedEpisodeContext></Inside.Provider>
+      <InsideTitleSheet value={page ? 'page' : 'sheet'}><AskedEpisodeContext value={context}><TitlePage /></AskedEpisodeContext></InsideTitleSheet>
       {asked?.peek && (state === 'busy' || state === 'ready') && <EpisodeSheetOpening peek={asked.peek} onRest={(resting) => setFirst(resting ? 'ready' : 'busy')} onClose={() => setFirst('closed')} />}
       {__BUG_REPORTS__ && BugButton && <Suspense><BugButton inSheet /></Suspense>}
     </Drawer>

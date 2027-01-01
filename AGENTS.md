@@ -121,7 +121,7 @@ the task needs), not the whole tree. Project `CLAUDE.md` files are normally just
   when the user asks for them.** Bugs may reach `main` in between; that is accepted. They are found in the weekly run and
   fixed after it. Finished work is merged without asking.
   - **Quick build check, before every merge:** the change builds, and the tests for the code you changed pass. Not more.
-    - **kow (UI)**: `npm run typecheck`, `npm run lint`, `npm run build`, and `npx vitest run <the changed folders>`, in `kow/`.
+    - **kow (UI)**: `npm run typecheck`, `npm run lint` (it also finds files that import each other), `npm run build`, and `npx vitest run <the changed folders>`, in `kow/`.
     - **moss**: `cargo check --workspace --all-targets`, and `cargo test -p <changed crate> <filter>`.
     - **Dev files, docs and notes**: nothing, or a syntax check such as `node --check`.
   - **Weekly run, only when the user asks:** `make check`, `make vod-check`, and `npm test`, lint, typecheck and build in `kow/`.

@@ -4,7 +4,7 @@ import { Link as AppLink } from 'react-router'
 import { Drawer, ErrorPanel, copyText, downloadText, reportFileName, useErrorToast } from '@kow/shared'
 import { issueTitleQuery, useIssue, useSetIssueStatus, type Issue } from '../api/queries/issues'
 import { Link } from '../router'
-import { StatusPill } from './Issues'
+import { IssueStatusPill } from './IssueStatusPill'
 import { momentSeconds } from '../dates'
 
 /** One issue: who sent it, their note, and the report the server stored when it was sent. The report stays after the
@@ -46,7 +46,7 @@ export function IssueDrawer({ id, onClose, onDelete }: { id: string; onClose: ()
         <>
           <section className="drawer-section">
             <dl className="facts">
-              <div><dt>Status</dt><dd><StatusPill status={issue.status} /></dd></div>
+              <div><dt>Status</dt><dd><IssueStatusPill status={issue.status} /></dd></div>
               <div><dt>Sent by</dt><dd>{issue.reporter_name}{issue.reporter_id === null && ' (user deleted)'}</dd></div>
               <div><dt>Sent</dt><dd>{momentSeconds(issue.created_at)}</dd></div>
               {issue.updated_at !== issue.created_at && (

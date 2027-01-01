@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { duration, timeSpan } from './librariesModel'
+import { duration, timeSpan } from './jobResult'
 
 test('a time span shows its two largest units', () => {
   expect([0, 48, 189, 3600, 11_100].map(timeSpan)).toEqual(['0 s', '48 s', '3 m 09 s', '1 h 00 m', '3 h 05 m'])
