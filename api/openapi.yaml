@@ -11414,6 +11414,79 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+  /api/v1/admin/libraries/{id}/disabled-titles:
+    get:
+      operationId: listDisabledTitles
+      summary: The disabled titles of a library
+      description: |
+        The titles that were deleted with their files kept
+        (`exclude=true`), the newest first. Scans skip their folders.
+      tags: [admin]
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: The disabled titles.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/DisabledTitle" }
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/v1/admin/libraries/{id}/disabled-titles/enable:
+    post:
+      operationId: enableDisabledTitle
+      summary: Enable a disabled title
+      description: |
+        Takes `paths` out of the library's scan exclusions, so the next
+        scan adds the title again. It does not start a scan, and what
+        people watched of the title does not come back. A path that is
+        not excluded changes nothing.
+      tags: [admin]
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [paths]
+              properties:
+                paths:
+                  type: array
+                  minItems: 1
+                  items: { type: string }
+                  description: All `paths` of the disabled title.
+      responses:
+        "204":
+          description: The next scan sees the paths again.
+        "400":
+          description: "`paths` is missing or empty (`invalid_path`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /api/v1/admin/libraries/{id}/access:
     get:
       operationId: getLibraryAccess
@@ -15494,6 +15567,18 @@ components:
       required: [library_ids]
       properties:
         library_ids: { type: array, items: { type: string } }
+    DisabledTitle:
+      type: object
+      required: [title, paths, disabled_at]
+      properties:
+        title: { type: string, description: The name when it was disabled. }
+        paths:
+          type: array
+          items: { type: string }
+          description: |
+            What scans skip: the title's folder, or each file when it has
+            no folder of its own. Relative to the library's folder.
+        disabled_at: { type: string, format: date-time }
     LibraryAccess:
       type: object
       required: [user_ids]

@@ -292,3 +292,19 @@ async fn delete_series_takes_live_files_and_keeps_shared_title_rows() {
         .await
         .expect("wanted kept");
 }
+
+#[tokio::test]
+async fn the_paths_of_one_disabled_title_are_one_entry() {
+    let (store, _db) = store().await;
+    let lib = show_library(&store).await;
+    let loose = series(&store, &lib, "Loose", 2020).await;
+    let files = ["loose-1.mkv".to_string(), "loose-2.mkv".to_string()];
+    store
+        .delete_series(&loose.id, &files, "admin")
+        .await
+        .expect("delete");
+    let disabled = store.disabled_titles(&lib.id).await.expect("disabled");
+    assert_eq!(disabled.len(), 1);
+    assert_eq!(disabled[0].title, "Loose");
+    assert_eq!(disabled[0].paths, files);
+}

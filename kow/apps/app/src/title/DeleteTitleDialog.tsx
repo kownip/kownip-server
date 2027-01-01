@@ -1,7 +1,7 @@
 // The Delete dialog of a title: a confirm with two ways to take it out of the library, and no switches. Delete takes the
 // title and its files. Disable takes the title and leaves the files: its folder goes to the scan exclusions, or the next
-// scan would add it again. Nothing removes a scan exclusion yet, and a scan skips a new download in that folder too, so
-// the dialog says so. Both close the dialog and the title at once; the title leaves the lists before moss answers, and
+// scan would add it again. A scan skips a new download in that folder too, so the dialog
+// says so. The library's details list the disabled titles, each with Enable. Both close the dialog and the title at once; the title leaves the lists before moss answers, and
 // comes back with a toast if moss refuses (dropTitle.ts).
 // A title with no file on the disk cannot be disabled: a link to what streams on demand is nothing to keep.
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -43,7 +43,7 @@ export function DeleteTitleDialog({ title, onClose, onDone }: { title: TitleRef;
         {onlyLinks && <p className="tdf-note">It streams on demand, so the library has only links to the video. They are deleted too. To watch it again, add it again.</p>}
         {onDisk && <>
           <p className="tdf-note"><strong>Delete</strong> also deletes the {noun} folder and its files from disk{links > 0 && ', and the links of what streams on demand'}. This cannot be undone.</p>
-          <p className="tdf-note"><strong>Disable</strong> keeps the files. Scans skip the folder from now on, also for a new download. You cannot enable it again in kownip yet.</p>
+          <p className="tdf-note"><strong>Disable</strong> keeps the files. Scans skip the folder from now on, also for a new download. You can enable it again in the library's details.</p>
         </>}
       </div>
     </TitleDialog>

@@ -7648,6 +7648,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/libraries/{id}/disabled-titles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The disabled titles of a library
+         * @description The titles that were deleted with their files kept
+         *     (`exclude=true`), the newest first. Scans skip their folders.
+         */
+        get: operations["listDisabledTitles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/libraries/{id}/disabled-titles/enable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Enable a disabled title
+         * @description Takes `paths` out of the library's scan exclusions, so the next
+         *     scan adds the title again. It does not start a scan, and what
+         *     people watched of the title does not come back. A path that is
+         *     not excluded changes nothing.
+         */
+        post: operations["enableDisabledTitle"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/libraries/{id}/access": {
         parameters: {
             query?: never;
@@ -10026,6 +10070,17 @@ export interface components {
         };
         UserLibraries: {
             library_ids: string[];
+        };
+        DisabledTitle: {
+            /** @description The name when it was disabled. */
+            title: string;
+            /**
+             * @description What scans skip: the title's folder, or each file when it has
+             *     no folder of its own. Relative to the library's folder.
+             */
+            paths: string[];
+            /** Format: date-time */
+            disabled_at: string;
         };
         LibraryAccess: {
             user_ids: string[];
@@ -27996,6 +28051,72 @@ export interface operations {
                 };
             };
             400: components["responses"]["InvalidAccess"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listDisabledTitles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The disabled titles. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["DisabledTitle"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    enableDisabledTitle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description All `paths` of the disabled title. */
+                    paths: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description The next scan sees the paths again. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `paths` is missing or empty (`invalid_path`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];

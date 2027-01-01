@@ -300,6 +300,25 @@ pub(super) async fn moves_and_removal() -> Report {
             .await;
         g.send(delete(template).p("id", id).q(query), 204).await;
     }
+    let disabled = get("/api/v1/admin/libraries/{id}/disabled-titles");
+    g.send(disabled.clone().p("id", "ghost"), 404).await;
+    let list = g.send(disabled.clone().p("id", &w.films), 200).await;
+    let paths = &list.json["items"][0]["paths"];
+    assert_eq!(*paths, json!(["Bat Man"]));
+    let enable = post("/api/v1/admin/libraries/{id}/disabled-titles/enable");
+    g.send(
+        enable
+            .clone()
+            .p("id", "ghost")
+            .json(json!({"paths": ["x"]})),
+        404,
+    )
+    .await;
+    let enable = enable.p("id", &w.films);
+    g.send(enable.clone().json(json!({"paths": []})), 400).await;
+    g.send(enable.json(json!({"paths": paths})), 204).await;
+    let list = g.send(disabled.p("id", &w.films), 200).await;
+    assert_eq!(list.json["items"], json!([]));
     w.g.report()
 }
 

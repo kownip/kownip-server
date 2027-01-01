@@ -594,6 +594,8 @@ async fn routes() {
         "DELETE /api/v1/admin/access-keys/{id}",
         "DELETE /api/v1/admin/series/{id}",
         "DELETE /api/v1/admin/movies/{id}",
+        "GET /api/v1/admin/libraries/{id}/disabled-titles",
+        "POST /api/v1/admin/libraries/{id}/disabled-titles/enable",
         "GET /api/v1/admin/series/{id}/settings",
         "PATCH /api/v1/admin/series/{id}/settings",
         "GET /api/v1/admin/movies/{id}/settings",

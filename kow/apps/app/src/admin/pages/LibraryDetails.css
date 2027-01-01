@@ -4,6 +4,9 @@
 .lib-details h3 { margin: 0 0 var(--space-2xs); font-size: var(--fs-sm); font-weight: 600; }
 .lib-section { display: grid; align-content: start; gap: 8px; min-width: 0; }
 .lib-section h3 { margin: 0; }
+.lib-disabled-note { margin: 0; color: var(--muted); font-size: var(--fs-sm); }
+.lib-disabled-name { min-width: 0; overflow-wrap: anywhere; }
+.lib-disabled-name small { display: block; color: var(--faint); font-size: var(--fs-xs); }
 .lib-metrics { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); margin: 0; }
 .lib-metrics > div { min-width: 0; padding-inline: 12px; border-inline-start: 1px solid var(--glass-line); }
 .lib-metrics > div:first-child { padding-inline-start: 0; border-inline-start: 0; }
