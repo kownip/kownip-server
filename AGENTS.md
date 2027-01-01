@@ -5,7 +5,7 @@ This host's local setup (folder layout, `.data` and the seed, keys, `./dev` pres
 This is the one kownip repo: moss (Cargo workspace: the top crate at the root plus `crates/`, see `README.md`),
 the vod engine in `crates/vod/`, and the web app in `kow/`. `kow/` and `crates/vod/` have their own `AGENTS.md`. Agent skills, notes and profiles are in
 `.agents/`. Build and test with
-cargo; the gate for moss changes is `make check` (UI-only changes in `kow/` run `kow/`'s checks instead; `./dev`, `scripts/dev/`, and docs need no test suite). `./dev` (at the root; helpers in `scripts/dev/`) runs the stack on
+cargo; before a merge only a quick build check runs, and the full checks (`make check`, kow's checks) run about once a week (see "How to work"). `./dev` (at the root; helpers in `scripts/dev/`) runs the stack on
 the data in the parent folder.
 
 ## The product
@@ -116,12 +116,16 @@ the task needs), not the whole tree. Project `CLAUDE.md` files are normally just
   Do feature work in its own worktree, unless the user says otherwise. When the
   work is committed and merged into local `main`, delete the item (not before).
   Format and steps: `.agents/notes/git-and-flow.md`.
-- **Commits:** commit only when asked. When asked to commit, merge or push, spawn a Sonnet subagent to do it (see `.agents/notes/git-and-flow.md`). Format and the rest are there too.
-- **Run checks scoped to the area that changed; full area checks run only when the user says to commit or push.**
-  Before commit or push, run only the targeted checks that cover your change and new tests. When committing or pushing, run the full checks only for the area you changed (in a scouting subagent when noisy):
-  - **kow (UI)** changes: run kow's checks (`npm test`, `npm run lint`, `npm run typecheck`, `npm run build` in `kow/`).
-  - **moss** changes: run moss's tests/checks (`make check`, plus `make vod-check` if `crates/vod/` changed).
-  - **Dev files (`./dev`, `scripts/dev/`), docs, and notes**: no test/lint suite needs to run (a quick syntax check such as `node --check` is enough when relevant).
+- **Commits:** finished work is committed and merged without asking (the alpha flow below). To commit, merge or push, spawn a Sonnet subagent to do it (see `.agents/notes/git-and-flow.md`). Format and the rest are there too.
+- **Alpha flow (the user, 2027-01-01): a quick build check, a pull request, a merge. The full tests run about once a week,
+  when the user asks for them.** Bugs may reach `main` in between; that is accepted. They are found in the weekly run and
+  fixed after it. Finished work is merged without asking.
+  - **Quick build check, before every merge:** the change builds, and the tests for the code you changed pass. Not more.
+    - **kow (UI)**: `npm run typecheck`, `npm run lint`, `npm run build`, and `npx vitest run <the changed folders>`, in `kow/`.
+    - **moss**: `cargo check --workspace --all-targets`, and `cargo test -p <changed crate> <filter>`.
+    - **Dev files, docs and notes**: nothing, or a syntax check such as `node --check`.
+  - **Weekly run, only when the user asks:** `make check`, `make vod-check`, and `npm test`, lint, typecheck and build in `kow/`.
+  - A change that can lose data, or that touches sign-in or permissions, still runs all tests of its crate before the merge.
 - **Noisy work goes to a scouting subagent** (logs, test/build/lint runs, wide
   searches, big files or diffs, bulk edits, summaries). Huge input, tiny answer:
   delegate to a lesser model of your harness family. Do not delegate the judgement.
