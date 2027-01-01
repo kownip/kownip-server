@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
-import { BackIcon, DisclosureChevronIcon, DotsIcon, Hero, HeroTitle, Menu, PosterArt, SkeletonBar, getConfig, imageWidthFor, posterSrc, useErrorToast, useToast, type MenuEntry } from '@kow/shared'
+import { BackIcon, DisclosureChevronIcon, DotsIcon, Hero, HeroTitle, Menu, PosterArt, SkeletonBar, getConfig, imageWidthFor, posterSrc, useErrorToast, useTapPress, useToast, type MenuEntry } from '@kow/shared'
 import { cardCssWidth, useWindowCardScale } from '../../cardSize'
 import { BadgeNames, PosterBadges } from '../../badges/PosterBadges'
 import { heroSrc, logoSrc } from '../titleImages'
@@ -209,6 +209,8 @@ export function PhoneTitleHeader({ info, kind, onInfo, children }: { info: Movie
   const [open, setOpen] = useState(false)
   const [logoFailed, setLogoFailed] = useState(false)
   const top = useRef<HTMLDivElement>(null)
+  const name = useRef<HTMLButtonElement>(null)
+  useTapPress(name)
   const inSheet = useInTitleSheet()
   useBackdropScroll(top, true)
   const face = logo && !logoFailed ? <img src={logo} alt={info.title} onError={() => setLogoFailed(true)} /> : <span className="hero-title-text">{info.title}</span>
@@ -237,7 +239,7 @@ export function PhoneTitleHeader({ info, kind, onInfo, children }: { info: Movie
         </div>
         <div className="td-ph-shade" aria-hidden="true" />
         <h1 className="td-ph-title">
-          {onInfo ? <button type="button" className="hero-title-btn" aria-haspopup="dialog" title="Title information" onClick={onInfo}>{face}</button> : face}
+          {onInfo ? <button ref={name} type="button" className="hero-title-btn" aria-haspopup="dialog" title="Title information" onClick={onInfo}>{face}</button> : face}
         </h1>
       </div>
       <div className="td-ph-body">

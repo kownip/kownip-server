@@ -627,6 +627,10 @@ html[data-reduced-motion] .td-disc { scale: none !important; }
 .td-ph-peek[data-gone] { opacity: 0; }
 .td-ph-title { --hero-title-lines: 3; position: relative; display: grid; place-items: end center; width: min(70vw, 440px); max-height: 90px; margin: 0 0 8px; overflow: hidden; font-size: var(--fs-title); line-height: 1.1; font-weight: 700; text-align: center; overflow-wrap: anywhere; }
 .td-ph-title img { display: block; max-width: 100%; max-height: 90px; object-fit: contain; }
+/* A tap on the title presses it in and it springs back (useTapPress), as the clear art of Home's hero does. */
+.td-ph-title .hero-title-btn { transform-origin: center; transition: scale var(--dur-slow) var(--ease-press); }
+.td-ph-title .hero-title-btn:active { scale: none; }
+.td-ph-title .hero-title-btn[data-pressed] { scale: 0.96; transition: scale var(--dur-instant) var(--ease-out); }
 .td-ph-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; padding: 0 var(--gap); text-align: center; }
 .td-ph-facts { margin: 0; color: var(--muted); font-size: var(--fs-sm); }
 /* Why there is no Play: in the hero over the actions, on a phone in the Play row's place. */

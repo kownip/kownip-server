@@ -30,7 +30,7 @@ Spring, Overshoot families), stored as tokens in `packages/shared/src/tokens/kow
 | `--ease-soft` | `0.33, 1, 0.68, 1` | Quiet changes: tooltips, hover colour, exits |
 | `--ease-overshoot` | `0.34, 1.56, 0.64, 1` | A small pop: toggles snapping on, a lock closing, badges appearing |
 | `--ease-elastic` | `0.32, 1.4, 0.5, 1` | Lively scale: icon growth, press release |
-| `--ease-press` | `0.34, 1.8, 0.5, 1` | The release of a press that squeezes a whole button: the brand, the bottom tabs, the profile button |
+| `--ease-press` | `0.34, 1.8, 0.5, 1` | The release of a press that squeezes a whole button: the brand, the bottom tabs, the profile button, the clear art of a title on a phone |
 | `--ease-spring` | `linear()` spring | Rare hero moments that should visibly wobble. Max one per screen |
 
 | Token | Value | Use for |
@@ -59,6 +59,9 @@ put a Bézier fallback on the line before it.
 - Moving a thing from A to B → `--ease-in-out`.
 - Toggling or confirming something small → `--ease-overshoot`.
 - Scaling in response to the pointer → `--ease-elastic`.
+- The clear art that opens something on a phone or a tablet (Home's hero, the title's header) is pressed in to 0.96 in `--dur-instant` and springs
+  back in `--dur-slow` with `--ease-press`. `useTapPress` marks it with `data-pressed`, and not `:active`: a quick tap goes all the way in too,
+  and a scroll or a swipe that starts on it is no press.
 - Colour and opacity only → `--ease-soft` at `--dur-fast`. No overshoot on colour: it can't
   overshoot visibly and looks like a flicker.
 - A chart that arrives (`Charts.css`): the columns grow from the baseline (`--dur-slow`, `--ease-out`), lines, bars and cells fade
