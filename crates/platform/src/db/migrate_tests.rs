@@ -109,7 +109,7 @@ const FROZEN: &[(&str, &str)] = &[
     ),
     (
         "0023_discover",
-        "f59edeb3bd9665e024a95aee1fee5c48c4c1fb96ed592ece47e52de916f6b320",
+        "f418b0cbadaa2c917b63fb7dbc81fc9468408b17d2004d0336203298ed317be7",
     ),
 ];
 

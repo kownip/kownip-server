@@ -67,7 +67,7 @@ struct Row {
     kind: RowKind,
     title: String,
     /// The watched titles behind a taste, those that count most first.
-    because: Vec<String>,
+    because: Vec<Reason>,
     /// `titles_metadata` ids, best first.
     titles: Vec<String>,
 }
@@ -77,7 +77,25 @@ struct Row {
 struct Match {
     percent: i64,
     /// The watched titles that lead to it, those that count most first.
-    because: Vec<String>,
+    because: Vec<Reason>,
+}
+
+/// A watched title that a row or a match names.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+struct Reason {
+    title: String,
+    /// The libraries that have it: a user who sees none of them any more is not
+    /// shown its name.
+    libraries: Vec<String>,
+}
+
+impl Reason {
+    /// The names of `reasons` that `scope` may see.
+    fn names(reasons: Vec<Reason>, scope: &Scope) -> Vec<String> {
+        let seen = |id: &String| scope.all || scope.libraries.contains(id);
+        let seen = reasons.into_iter().filter(|r| r.libraries.iter().any(seen));
+        seen.map(|reason| reason.title).collect()
+    }
 }
 
 /// A page as `discover_pages` stores it.
@@ -279,8 +297,10 @@ impl Discover {
             stop.clone(),
             self.make(&reader),
         ));
+        // One that is stopped (it took too long, or an admin cancelled it) is
+        // as failed as another, or the next look at the page starts it again.
         let made = tokio::select! {
-            _ = stop.cancelled() => return Err(TaskFailure::plain("discover: stopped")),
+            _ = stop.cancelled() => Err(super::Error::Message("it was stopped".to_string())),
             made = made => made,
         };
         let mut failed = self.failed();

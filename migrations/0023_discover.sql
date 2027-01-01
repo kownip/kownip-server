@@ -14,3 +14,6 @@ CREATE TABLE discover_lists (
 	items      TEXT NOT NULL
 );
 CREATE INDEX discover_lists_fetched ON discover_lists (fetched_at);
+
+-- "Has this user played anything since their page was made?"
+CREATE INDEX playback_history_user_seen ON playback_history (user_id, last_seen_at);

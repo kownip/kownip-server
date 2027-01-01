@@ -388,8 +388,8 @@ fn kinds() -> Vec<(&'static str, &'static str, Vec<Value>)> {
 }
 
 /// The kinds that store no result: `tasks` in the job says how many files were
-/// read and how many failed.
-const WITHOUT_RESULT: [&str; 1] = [moss_scan::JOB_KIND_REREAD];
+/// read and how many failed, and a Discover page is its own result.
+const WITHOUT_RESULT: [&str; 2] = [moss_scan::JOB_KIND_REREAD, moss_search::discover::JOB];
 
 #[test]
 fn every_job_result_matches_its_schema() {

@@ -756,7 +756,7 @@ impl Index {
 		d.provider, d.provider_id, d.poster_url
 		FROM search_docs d LEFT JOIN libraries l ON l.id = d.library_id
 		WHERE ((d.discovery = 0 AND d.searchable = 1{visible} AND d.metadata_id IN ({in_list}))
-		   OR (d.discovery = 1 AND d.ref_id IN ({in_list})))
+		   OR (d.discovery = 1 AND d.kind IN ('movie', 'series') AND d.ref_id IN ({in_list})))
 		ORDER BY d.kind, d.ref_id"
         );
         args.extend(ids.iter().map(moss_platform::db::Value::from));

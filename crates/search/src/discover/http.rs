@@ -11,7 +11,7 @@ use moss_platform::identity::{self, CurrentUser};
 use serde::Serialize;
 
 use super::build::SHORTEST_ROW;
-use super::{reader, Match, RowKind, Work};
+use super::{reader, Reason, RowKind, Work};
 use crate::http::HitJson;
 use crate::{Handler, Scope};
 
@@ -41,7 +41,13 @@ struct ItemJson {
     #[serde(flatten)]
     hit: HitJson,
     #[serde(rename = "match", skip_serializing_if = "Option::is_none")]
-    fit: Option<Match>,
+    fit: Option<MatchJson>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+struct MatchJson {
+    percent: i64,
+    because: Vec<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -118,10 +124,14 @@ pub(crate) async fn discover(
         .map(|(id, hit)| {
             let fit = page.matches.remove(&id);
             let fit = fit.filter(|fit| fit.percent >= LEAST_MATCH);
+            let fit = fit.map(|fit| MatchJson {
+                percent: fit.percent,
+                because: Reason::names(fit.because, &scope),
+            });
             (id, ItemJson { hit, fit })
         })
         .collect();
-    let rows = page
+    let rows: Vec<RowJson> = page
         .rows
         .into_iter()
         .map(|row| RowJson {
@@ -133,10 +143,15 @@ pub(crate) async fn discover(
             id: row.id,
             kind: row.kind,
             title: row.title,
-            because: row.because,
+            because: Reason::names(row.because, &scope),
         })
         .filter(|row| row.items.len() >= SHORTEST_ROW)
         .collect();
+    // Empty because TMDB did not answer, not because there is nothing to show.
+    let status = match status {
+        Status::Ready if rows.is_empty() && !page.complete => Status::Failed,
+        status => status,
+    };
     let page = DiscoverJson {
         status,
         built_at: Some(at.rfc3339()),

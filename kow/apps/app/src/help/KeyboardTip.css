@@ -8,6 +8,8 @@ html[data-reduced-motion] .kb-help { scale: none !important; }
 .kb-help:hover .tip, .kb-help:focus-visible:where([data-input-mode="keyboard"] *) .tip { opacity: 1; visibility: visible; }
 .kb-error { margin: 0 0 12px; color: var(--pill-negative-ink); font-size: var(--fs-md); }
 @media (--phone) { .icon-btn.kb-help { right: var(--gap); bottom: var(--gap); } }
+/* Above the bar along the bottom, whose last item it would cover. */
+@media (--rail-bar) { body:has(.side-rail) .icon-btn.kb-help { bottom: calc(12px + 68px + var(--gap) + env(safe-area-inset-bottom, 0px)); } }
 @media (hover: none) { .kb-help .tip { display: none; } } /* a phone has no `?` key, and no hover for a tip */
 
 .kb-keys { margin: 0; display: grid; gap: 10px; }

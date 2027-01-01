@@ -11595,8 +11595,9 @@ export interface components {
         DiscoverPage: {
             /**
              * @description `building`: a page is being made now. `failed`: the last try did
-             *     not work; a request after five minutes tries again. Both can have
-             *     the rows of an older page.
+             *     not work, or TMDB did not answer and there is nothing to show; a
+             *     request after five minutes tries again. `building` and `failed`
+             *     can have the rows of an older page.
              * @enum {string}
              */
             status: "ready" | "building" | "failed";

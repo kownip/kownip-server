@@ -74,70 +74,24 @@ impl Store {
             t.fetched_at = Timestamp(self.now());
         }
         let mut tx = self.db.begin().await?;
-        let existing = tx
-            .query(&self.q(
-                "SELECT id, detailed FROM titles_metadata WHERE provider = ? AND provider_id = ?",
-            ))
-            .bind(t.provider.clone())
-            .bind(t.provider_id.clone())
-            .fetch_optional_tx(&mut tx)
-            .await?;
-        match existing {
-            None => {
-                if t.id.is_empty() {
-                    t.id = new_id();
-                }
-                tx.query(&self.q(&format!(
-                    "INSERT INTO titles_metadata ({TITLE_COLS}) VALUES ({})",
-                    super::store::placeholders(30)
-                )))
-                .bind(t.id.clone())
-                .bind(t.kind.clone())
-                .bind(t.provider.clone())
-                .bind(t.provider_id.clone())
-                .bind(str_or_null(&t.parent_id))
-                .bind(t.title.clone())
-                .bind(str_or_null(&t.original_title))
-                .bind(str_or_null(&t.original_language))
-                .bind(int_or_null(t.year))
-                .bind(str_or_null(&t.date))
-                .bind(int_or_null(t.runtime_s))
-                .bind(str_or_null(&t.status))
-                .bind(str_or_null(&t.overview))
-                .bind(str_or_null(&t.tagline))
-                .bind(str_or_null(&t.homepage))
-                .bind(str_or_null(&t.content_rating))
-                .bind(t.adult)
-                .bind(super::store::list_json(&t.genres))
-                .bind(super::store::list_json(&t.keywords))
-                .bind(super::store::list_json(&t.production_companies))
-                .bind(super::store::list_json(&t.production_countries))
-                .bind(super::store::list_json(&t.spoken_languages))
-                .bind(super::store::list_json(&t.networks))
-                .bind(str_or_null(&t.collection_name))
-                .bind(int_or_null(t.season_number))
-                .bind(int_or_null(t.episode_number))
-                .bind(str_or_null(&t.poster_url))
-                .bind(t.popularity)
-                .bind(t.detailed)
-                .bind(t.fetched_at.0)
-                .execute_tx(&mut tx)
-                .await?;
-            }
-            Some(row) => {
-                let existing_id: String = row.get("id")?;
-                let detailed: bool = row.get("detailed")?;
-                t.id = existing_id;
-                if detailed && !t.detailed {
-                    tx.query(&self.q("UPDATE titles_metadata SET popularity = ?, \
+        let mut existing = self.stored_title(&mut tx, t).await?;
+        // On Postgres another writer can add the row after that read: this one
+        // then waits for it, adds nothing, and updates the row instead.
+        if existing.is_none() && !self.insert_title(&mut tx, t).await? {
+            existing = self.stored_title(&mut tx, t).await?;
+        }
+        if let Some((id, detailed)) = existing {
+            t.id = id;
+            if detailed && !t.detailed {
+                tx.query(&self.q("UPDATE titles_metadata SET popularity = ?, \
                          poster_url = COALESCE(poster_url, ?) WHERE id = ?"))
-                        .bind(t.popularity)
-                        .bind(str_or_null(&t.poster_url))
-                        .bind(t.id.clone())
-                        .execute_tx(&mut tx)
-                        .await?;
-                } else {
-                    tx.query(&self.q(
+                    .bind(t.popularity)
+                    .bind(str_or_null(&t.poster_url))
+                    .bind(t.id.clone())
+                    .execute_tx(&mut tx)
+                    .await?;
+            } else {
+                tx.query(&self.q(
                         "UPDATE titles_metadata SET kind = ?, parent_id = ?, title = ?, \
                          original_title = ?, original_language = ?, year = ?, date = ?, runtime_s = ?, \
                          status = ?, overview = ?, tagline = ?, homepage = ?, content_rating = ?, adult = ?, \
@@ -176,7 +130,6 @@ impl Store {
                     .bind(t.id.clone())
                     .execute_tx(&mut tx)
                     .await?;
-                }
             }
         }
         if !t.detailed {
@@ -208,6 +161,74 @@ impl Store {
         self.reindex(&mut tx, &refs).await?;
         tx.commit().await?;
         Ok(())
+    }
+
+    /// The id of the row with the provider and provider id of `t`, and whether
+    /// it is detailed.
+    async fn stored_title(
+        &self,
+        tx: &mut db::Tx,
+        t: &TitleMetadata,
+    ) -> Result<Option<(String, bool)>> {
+        let row = tx
+            .query(&self.q(
+                "SELECT id, detailed FROM titles_metadata WHERE provider = ? AND provider_id = ?",
+            ))
+            .bind(t.provider.clone())
+            .bind(t.provider_id.clone())
+            .fetch_optional_tx(tx)
+            .await?;
+        Ok(match row {
+            Some(row) => Some((row.get("id")?, row.get("detailed")?)),
+            None => None,
+        })
+    }
+
+    /// Inserts `t` and fills `t.id`, unless its provider and provider id have a
+    /// row. Whether it was inserted.
+    async fn insert_title(&self, tx: &mut db::Tx, t: &mut TitleMetadata) -> Result<bool> {
+        if t.id.is_empty() {
+            t.id = new_id();
+        }
+        let added = tx
+            .query(&self.q(&format!(
+                "INSERT INTO titles_metadata ({TITLE_COLS}) VALUES ({}) \
+                     ON CONFLICT (provider, provider_id) DO NOTHING",
+                super::store::placeholders(30)
+            )))
+            .bind(t.id.clone())
+            .bind(t.kind.clone())
+            .bind(t.provider.clone())
+            .bind(t.provider_id.clone())
+            .bind(str_or_null(&t.parent_id))
+            .bind(t.title.clone())
+            .bind(str_or_null(&t.original_title))
+            .bind(str_or_null(&t.original_language))
+            .bind(int_or_null(t.year))
+            .bind(str_or_null(&t.date))
+            .bind(int_or_null(t.runtime_s))
+            .bind(str_or_null(&t.status))
+            .bind(str_or_null(&t.overview))
+            .bind(str_or_null(&t.tagline))
+            .bind(str_or_null(&t.homepage))
+            .bind(str_or_null(&t.content_rating))
+            .bind(t.adult)
+            .bind(super::store::list_json(&t.genres))
+            .bind(super::store::list_json(&t.keywords))
+            .bind(super::store::list_json(&t.production_companies))
+            .bind(super::store::list_json(&t.production_countries))
+            .bind(super::store::list_json(&t.spoken_languages))
+            .bind(super::store::list_json(&t.networks))
+            .bind(str_or_null(&t.collection_name))
+            .bind(int_or_null(t.season_number))
+            .bind(int_or_null(t.episode_number))
+            .bind(str_or_null(&t.poster_url))
+            .bind(t.popularity)
+            .bind(t.detailed)
+            .bind(t.fetched_at.0)
+            .execute_tx(tx)
+            .await?;
+        Ok(added > 0)
     }
 
     /// The reindex set after a titles_metadata row changes: the row itself and

@@ -9,10 +9,10 @@ use moss_platform::timestamp::{Timestamp, DAY};
 
 use super::lists::Ask;
 use super::taste::{self, Profile, Taste, Traits, World, ANIMATION};
-use super::{Discover, Match, Page, Reader, Row, RowKind};
+use super::{Discover, Match, Page, Reader, Reason, Row, RowKind};
 use crate::online::store_results;
 use crate::provider::online_result;
-use crate::{Result, KIND_MOVIE, KIND_SERIES};
+use crate::{Result, Scope, KIND_MOVIE, KIND_SERIES};
 
 /// The most rows of tastes.
 const TASTE_ROWS: usize = 10;
@@ -70,6 +70,8 @@ enum Key {
 struct Held {
     metadata_id: String,
     title: String,
+    /// The libraries that have it.
+    libraries: Vec<String>,
     traits: Traits,
     series: bool,
     /// Whether a library the user sees has a file of it.
@@ -395,8 +397,10 @@ impl Discover {
                 title: taste.title(),
                 because: members
                     .iter()
+                    .map(|&i| &held[keys[i]])
+                    .filter(|title| title.in_scope(&reader.scope))
                     .take(BECAUSE)
-                    .map(|&i| held[keys[i]].title.clone())
+                    .map(Held::reason)
                     .collect(),
                 titles: self.ids_of(titles, &mut ids, now).await?,
             });
@@ -489,7 +493,7 @@ impl Discover {
                 continue;
             };
             if let Some((percent, by)) = best_match(key, traits, &scorers, &leads) {
-                let because = by.iter().map(|&i| held[keys[i]].title.clone()).collect();
+                let because = by.iter().map(|&i| held[keys[i]].reason()).collect();
                 matches.insert(id.clone(), Match { percent, because });
             }
         }
@@ -538,9 +542,12 @@ impl Discover {
                 let owned = (series, owner);
                 let played = played.get(&owned).copied();
                 let marked = marked.get(&owned).copied();
+                let visible = row.get_index::<i64>(8)? == 1
+                    && (reader.scope.all || reader.scope.libraries.contains(&library));
                 let title = Held {
                     metadata_id,
                     title: row.get_index(3)?,
+                    libraries: vec![library],
                     traits: Traits::of_names(
                         series,
                         &names(row.get_index(4)?),
@@ -548,8 +555,7 @@ impl Discover {
                         &language.unwrap_or_default(),
                         genre_ids,
                     ),
-                    visible: row.get_index::<i64>(8)? == 1
-                        && (reader.scope.all || reader.scope.libraries.contains(&library)),
+                    visible,
                     series,
                     played: played.filter(|p| p.enough).map(|p| (p.parts, p.last)),
                     marked: marked.filter(|m| m.watched).map(|m| m.last),
@@ -716,6 +722,18 @@ impl Held {
         };
         self.marked = self.marked.max(other.marked);
         self.known |= other.known;
+        self.libraries.extend(other.libraries);
+    }
+
+    fn in_scope(&self, scope: &Scope) -> bool {
+        scope.all || self.libraries.iter().any(|id| scope.libraries.contains(id))
+    }
+
+    fn reason(&self) -> Reason {
+        Reason {
+            title: self.title.clone(),
+            libraries: self.libraries.clone(),
+        }
     }
 }
 

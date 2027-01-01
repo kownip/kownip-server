@@ -416,6 +416,34 @@ async fn a_page_follows_the_access_of_the_user() {
     assert_eq!(items(&page(&sees, "ann").await, "Adventure anime").len(), 9);
     let blind = s.router(Lets::LibrariesOnly, &[&s.films]).await;
     assert_eq!(get(&blind, "ann").await["rows"], serde_json::json!([]));
+
+    // Nor is she told what she watched there, where other titles still show.
+    let sees = s.router(Lets::Requests, &[&s.shows]).await;
+    assert!(page(&sees, "ann")
+        .await
+        .to_string()
+        .contains("because\":[\"Anime"));
+    let blind = s.router(Lets::Requests, &[&s.films]).await;
+    let stored = get(&blind, "ann").await;
+    assert!(!items(&stored, "Adventure anime").is_empty());
+    assert!(!stored.to_string().contains("because\":[\"Anime"));
+}
+
+/// A new user is not told to watch more when it is TMDB that does not answer.
+#[tokio::test]
+async fn an_empty_page_without_tmdb_has_failed() {
+    let s = Setup::new().await;
+    let nobody = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
+    let url = format!("http://{}", nobody.local_addr().expect("address"));
+    drop(nobody);
+    let client = moss_metadata::tmdb::new_client("stub", &url).expect("client");
+    let handler = Handler::new(Arc::clone(&s.env.index)).with_discover(s.discover(client).await);
+    let mut mux = api::Mux::new();
+    Arc::new(handler).routes(&mut mux);
+    let router = moss_catalog::testing::with_users(mux.router());
+    let bob = page(&router, "bob").await;
+    assert_eq!(bob["status"], "failed");
+    assert_eq!(bob["rows"], serde_json::json!([]));
 }
 
 /// The lists are shared and kept, and a page is made again once it is old.
@@ -545,4 +573,28 @@ async fn a_page_is_made_by_a_job() {
         .expect("the failed job is kept");
     assert!(failed.tasks_failed > 0 || failed.state == JobState::Failed);
     assert_eq!(get(&router, "gone").await["status"], "failed");
+}
+
+/// A page that an admin cancels is not started again by the next look at it.
+#[tokio::test]
+async fn a_cancelled_page_waits_before_it_is_tried_again() {
+    let s = Setup::new().await;
+    // It takes connections and never answers.
+    let silent = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
+    let url = format!("http://{}", silent.local_addr().expect("address"));
+    let client = moss_metadata::tmdb::new_client("stub", &url).expect("client");
+    let handler = Handler::new(Arc::clone(&s.env.index)).with_discover(s.discover(client).await);
+    let mut mux = api::Mux::new();
+    Arc::new(handler).routes(&mut mux);
+    let router = moss_catalog::testing::with_users(mux.router());
+    assert_eq!(get(&router, "bob").await["status"], "building");
+    let scheduler = s.scheduler.lock().await.clone().expect("scheduler");
+    let job = scheduler.store().active_job(super::JOB, "bob").await;
+    let job = job.expect("jobs").expect("a job for the page");
+    while scheduler.running_tasks().is_empty() {
+        tokio::time::sleep(StdDuration::from_millis(5)).await;
+    }
+    scheduler.cancel_job(&job.id).await.expect("cancel");
+    scheduler.until_job_idle(&job.id).await;
+    assert_eq!(get(&router, "bob").await["status"], "failed");
 }
