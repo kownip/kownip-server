@@ -7,7 +7,7 @@ import { connect, createServer } from 'node:net'
 import { hostname, networkInterfaces, tmpdir } from 'node:os'
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { DatabaseSync } from 'node:sqlite'
+import { DatabaseSync, backup } from 'node:sqlite'
 import { applySeed, checkNewFolder, checkSeed } from './scripts/dev/seed-apply.mjs'
 import { exportLayer } from './scripts/dev/seed-export.mjs'
 import { BASE_DIR, LAYER_SQL_TABLES, MOCKS_KEY_FILE, extraDir, extraKind, forMocks, mergeLayers, readLayer, readSecrets } from './scripts/dev/seed-layers.mjs'
@@ -18,11 +18,11 @@ import { lanForwarders, lanRefusal, mossPids, portRefusal, readState, sha256, wr
 const mossDir = dirname(fileURLToPath(import.meta.url))
 // The folder that holds the main checkout, and beside it what is in no repo (.data, .content, .secrets) and
 // kownip-site. Found through git, so a worktree uses the same data as the main checkout.
-const ROOT = findRoot()
-function findRoot() {
+const ROOT = dirname(mainCheckout())
+function mainCheckout() {
   const git = spawnSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: mossDir, encoding: 'utf8' })
   if (git.status !== 0) throw new Error(`cannot find the main checkout of ${mossDir}: ${git.error?.message ?? git.stderr.trim()}`)
-  return dirname(dirname(git.stdout.trim()))
+  return dirname(git.stdout.trim())
 }
 // The kow folder to run: the one in this checkout, or another one (KOW_DIR=<worktree>/kow ./dev public), as in scripts/dev/phone-preview.sh.
 const KOW_DIR = process.env.KOW_DIR ? resolve(process.env.KOW_DIR) : join(mossDir, 'kow')
@@ -30,6 +30,9 @@ const SITE_DIR = join(ROOT, 'kownip-site')
 // Where real moss keeps its database and work files. Persistent: nothing here is ever deleted.
 // DEV_DATA_DIR overrides it (e.g. to test against an empty dir).
 const DATA_DIR = process.env.DEV_DATA_DIR ? resolve(process.env.DEV_DATA_DIR) : join(ROOT, '.data')
+// A branch in a worktree may change the database, and moss migrates it at start. So its presets run on a throwaway copy of
+// .data, and its seed and reset are refused, unless --real-data or DEV_DATA_DIR asks for a folder.
+const KEEPS_OFF_DATA = !process.env.DEV_DATA_DIR && realpathSync(mossDir) !== realpathSync(mainCheckout())
 // The folder Add library's folder browser opens at (moss's KOWNIP_MEDIA_DIR): the test media in .content.
 // A KOWNIP_MEDIA_DIR already set in the shell wins. A media folder saved in the admin portal beats both.
 const MEDIA_DIR = process.env.KOWNIP_MEDIA_DIR || join(ROOT, '.content')
@@ -130,10 +133,18 @@ function makeThrowaway() {
 // Copies .data into the throwaway folder without the Usenet logins, other download clients and indexers. moss starts
 // background jobs by itself; on a copy they would use the same accounts as the real moss (the Usenet account has a
 // hard connection limit). Throws when they cannot be removed, so moss never starts with them.
-function copyData(dir) {
+async function copyData(dir) {
   // Not the articles of played films: gigabytes that only the moss that wrote them can read, and that it deletes meanwhile.
-  const articles = join(DATA_DIR, 'cache', 'usenet-articles')
-  cpSync(DATA_DIR, dir, { recursive: true, filter: (from) => from !== articles })
+  // Not the old snapshots of the database either.
+  const left = [join(DATA_DIR, 'cache', 'usenet-articles'), join(DATA_DIR, 'backups')]
+  const databases = readdirSync(DATA_DIR).filter((f) => f.endsWith('.db'))
+  for (const f of databases) left.push(...['', '-wal', '-shm', '-journal'].map((end) => join(DATA_DIR, f + end)))
+  cpSync(DATA_DIR, dir, { recursive: true, mode: fsConstants.COPYFILE_FICLONE, filter: (from) => !left.includes(from) })
+  // The main moss may be writing them now, so SQLite copies them, not the file system.
+  for (const f of databases) {
+    const from = new DatabaseSync(join(DATA_DIR, f), { readOnly: true })
+    try { await backup(from, join(dir, f)) } finally { from.close() }
+  }
   const file = join(dir, 'moss.db')
   if (!existsSync(file)) return
   const db = new DatabaseSync(file) // foreign keys are on: what belongs to an indexer goes with it
@@ -891,6 +902,9 @@ const VALUE_FLAGS = {
   layers: { for: ['seed', 'reset'], check: (v) => v === 'base' || v === 'all', what: 'base or all' },
 }
 
+// Whether a preset runs moss on .data itself, not on a copy or an empty folder.
+const runsOnData = (preset) => preset.backend === 'moss' && !preset.ephemeral && !preset.fresh && !preset.mock
+
 function parseArgs(argv) {
   const opts = { flags: {}, rest: [] }
   for (let i = 0; i < argv.length; i++) {
@@ -901,6 +915,7 @@ function parseArgs(argv) {
     else if (a === '--no-https') opts.flags.https = false
     else if (a === '--lan') opts.flags.lan = true
     else if (a === '--sql') opts.flags.sql = true
+    else if (a === '--real-data') opts.flags.realData = true
     else if (/^--(scenario|media|layers)(=|$)/.test(a)) {
       const [, flag, inline] = /^--(\w+)(?:=(.*))?$/.exec(a)
       const value = inline ?? argv[++i]
@@ -934,11 +949,12 @@ function usage(presetName) {
   if (presetName) {
     const preset = PRESETS[presetName]
     const lan = preset.backend === 'moss' && !preset.mock
-    console.log(`Usage: ./dev ${presetName}${preset.backend === 'moss' ? ' [--no-watch]' : ''}${lan ? ' [--lan]' : ''}${preset.mock ? ' [--scenario name|file.toml] [--media lite|full]' : ''}${!preset.noKow ? ' [--https|--no-https]' : ''}${preset.slowProxy ? ' [--delay ms]' : ''}`)
+    console.log(`Usage: ./dev ${presetName}${preset.backend === 'moss' ? ' [--no-watch]' : ''}${lan ? ' [--lan]' : ''}${runsOnData(preset) ? ' [--real-data]' : ''}${preset.mock ? ' [--scenario name|file.toml] [--media lite|full]' : ''}${!preset.noKow ? ' [--https|--no-https]' : ''}${preset.slowProxy ? ' [--delay ms]' : ''}`)
     console.log(`\n${preset.desc}\n\nOptions:`)
     if (preset.backend === 'moss') {
       console.log('  --no-watch   disable automatic moss rebuilds')
       if (lan) console.log('  --lan        bind moss to 0.0.0.0 so devices on the LAN (a real iPhone) can reach it')
+      if (runsOnData(preset)) console.log('  --real-data  in a worktree: run on .data itself, not on a throwaway copy')
     }
     if (preset.mock) {
       console.log(`  --scenario   how the mock indexer and SABnzbd behave: ${scenarioNames().join(', ')}, or a .toml file (default: $KOWNIP_MOCKS_SCENARIO, else realistic)`)
@@ -967,6 +983,7 @@ function usage(presetName) {
   console.log('\nOptions:')
   console.log('  --no-watch            disable automatic moss rebuilds')
   console.log('  --lan                 bind moss to 0.0.0.0 so devices on the LAN (a real iPhone) can reach it')
+  console.log('  --real-data           in a worktree: use .data itself. Without it a preset runs on a throwaway copy, as clean does, and seed and reset are refused')
   console.log('  --https               serve kow over HTTPS with a self-signed certificate')
   console.log('  --no-https            serve kow over HTTP (default)')
   console.log('  --help                show this help, or preset-specific help after a preset')
@@ -1015,13 +1032,19 @@ async function main() {
   const { flags, rest } = parseArgs(process.argv.slice(2))
   const name = rest[0] ?? 'default'
   if (name === 'list' || name === 'help' || (flags.help && rest.length === 0)) return usage()
-  const preset = PRESETS[name]
+  let preset = PRESETS[name]
   if (!preset && !COMMANDS.has(name)) { console.error(`unknown preset "${name}"\n`); usage(); process.exit(2) }
   for (const [flag, { for: takers }] of Object.entries(VALUE_FLAGS)) {
     if (flags[flag] !== undefined && !takers.includes(name)) throw new Error(`--${flag} is only for ${takers.map((t) => `./dev ${t}`).join(', ')}`)
   }
   if (flags.sql && name !== 'seed-export') throw new Error('--sql is only for ./dev seed-export')
   if (!preset && flags.help) return usage()
+  const usesData = preset ? runsOnData(preset) : name === 'seed' || name === 'reset'
+  if (flags.realData && !usesData) throw new Error(`--real-data is not for ./dev ${name}: it does not run on .data`)
+  if (KEEPS_OFF_DATA && usesData && !flags.realData) {
+    if (!preset) throw new Error(`./dev ${name} is refused in a worktree: it runs this branch's moss on ${DATA_DIR}, which can migrate its database. Run it in the main checkout, or add --real-data`)
+    preset = { ...preset, fresh: true }
+  }
   if (name === 'seed-export') return seedExport(flags)
   if (name === 'seed') return seedCommand(name, () => runSeed(flags))
   if (name === 'reset') return seedCommand(name, () => reset(flags))
@@ -1032,7 +1055,7 @@ async function main() {
 
   if (flags.lan && preset.mock) throw new Error('./dev mock has users with public passwords, so it listens on 127.0.0.1 only: no --lan')
   // The presets that run on .data itself: with an offset they would start a second moss on it.
-  if (PORT_OFFSET && !process.env.DEV_DATA_DIR && preset.backend === 'moss' && !preset.ephemeral && !preset.fresh && !preset.mock) {
+  if (PORT_OFFSET && !process.env.DEV_DATA_DIR && runsOnData(preset)) {
     throw new Error(`KOWNIP_DEV_PORT_OFFSET: ./dev ${name} runs on ${DATA_DIR}, which another moss may use; set DEV_DATA_DIR too`)
   }
   // Passwords from seed/base/users.toml are public: a data folder that still has one is not served to the network. kow
@@ -1044,7 +1067,7 @@ async function main() {
   if (refusal && !preset.noKow) log(`kow listens on 127.0.0.1 only: ${refusal}`)
   // The same from the other side: nothing that runs already may forward the network to this moss. Asked now, before
   // anything is made or built, and again at every start of moss, on the folder it then runs on.
-  const onDataDir = preset.backend && !preset.ephemeral && !preset.fresh && !preset.mock
+  const onDataDir = runsOnData(preset)
   const servesLan = flags.lan || preset.preview || (!preset.noKow && !loopbackKow)
   const mossRefusal = (dir) => {
     const used = onDataDir ? inUse() : null
@@ -1080,7 +1103,7 @@ async function main() {
       throwawayDir = dir
       if (preset.fresh) {
         seedDataDir()
-        copyData(dir)
+        await copyData(dir)
       } else if (preset.mock) {
         const seed = readSecrets(readLayers({ dataDir: dir, extra: null, mocks: true }).seed, process.env)
         const set = flags.media ?? 'lite'
@@ -1093,6 +1116,7 @@ async function main() {
       mossEnv.KOWNIP_SERVER_DATA_DIR = dir
       mossEnv.TMPDIR = tmp
       log(`${preset.fresh ? 'throwaway copy of the database, without its download clients and indexers,' : 'empty throwaway database'} in ${dir} (deleted on exit)`)
+      if (runsOnData(PRESETS[name])) log('this is a worktree, so .data itself is not used; --real-data uses it')
     } else {
       seedDataDir()
       mossEnv.KOWNIP_SERVER_DATA_DIR = DATA_DIR

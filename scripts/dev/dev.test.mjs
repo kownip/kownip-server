@@ -65,8 +65,8 @@ function sandbox(t) {
     DEV_DATA_DIR: box.data, KOWNIP_SEED_DIR: layer, KOWNIP_SEED_MEDIA_CACHE: path.join(dir, 'cache'), KOWNIP_DEV_PORT_OFFSET: String(offset),
   }
   const children = []
-  box.run = (args, more = {}) => {
-    const child = spawn(process.execPath, [DEV, ...args], { env: { ...env, ...more }, stdio: ['ignore', 'pipe', 'pipe'] })
+  box.run = (args, more = {}, script = DEV) => {
+    const child = spawn(process.execPath, [script, ...args], { env: { ...env, ...more }, stdio: ['ignore', 'pipe', 'pipe'] })
     children.push(child)
     const run = { child, out: '', done: new Promise((r) => child.on('close', (code, signal) => r(code ?? signal))) }
     for (const s of [child.stdout, child.stderr]) s.on('data', (d) => { run.out += d })
@@ -343,6 +343,69 @@ describe('a moss with public passwords, and something that forwards the network 
     for (const args of [['seed', '--layers', 'base'], ['reset', '--layers', 'base'], ['moss', '--no-watch']]) await refused(box, box.run(args, offset), 'moss.db open; stop that moss first')
     assert.equal(fs.readFileSync(path.join(box.data, 'dev-seed-state.json'), 'utf8'), before)
     assert.equal(dev.child.exitCode, null)
+  })
+})
+
+describe('a worktree', () => {
+  // A repo with this script, its worktree, and a .data beside them as the real workspace has it. No DEV_DATA_DIR.
+  function workspace(t) {
+    const box = sandbox(t)
+    const main = path.join(box.dir, 'ws', 'main')
+    const tree = path.join(box.dir, 'tree')
+    for (const part of ['dev', 'scripts/dev', 'seed']) fs.cpSync(path.resolve(HERE, '..', '..', part), path.join(main, part), { recursive: true })
+    const git = (...args) => assert.equal(spawnSync('git', ['-C', main, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args]).status, 0, args.join(' '))
+    git('init', '-q')
+    git('add', '.')
+    git('commit', '-qm', 'x')
+    git('worktree', 'add', '-q', tree)
+    const data = path.join(box.dir, 'ws', '.data')
+    fs.mkdirSync(path.join(data, 'backups'), { recursive: true })
+    fs.writeFileSync(path.join(data, 'settings.toml'), '')
+    const db = new DatabaseSync(path.join(data, 'moss.db')) // open and with a WAL, as a running moss has it
+    t.after(() => db.close())
+    db.exec("PRAGMA journal_mode = WAL; CREATE TABLE users (id TEXT PRIMARY KEY, username TEXT); CREATE TABLE download_clients (id TEXT); CREATE TABLE indexers (id TEXT); CREATE TABLE credentials (user_id TEXT, password_hash TEXT); INSERT INTO users VALUES ('1', 'owner'); INSERT INTO download_clients VALUES ('c'); INSERT INTO indexers VALUES ('i')")
+    const run = (where, args) => box.run(args, { DEV_DATA_DIR: '', KOWNIP_DEV_PORT_OFFSET: String(box.offset) }, path.join(where, 'dev'))
+    const copies = () => fs.readdirSync(path.join(box.dir, 'tmp')).filter((d) => d.startsWith('kownip-dev-')).map((d) => path.join(box.dir, 'tmp', d))
+    return { ...box, main, tree, data, db, run, copies }
+  }
+  const count = (db, table) => db.prepare(`SELECT count(*) AS n FROM ${table}`).get().n
+
+  test('runs on a throwaway copy, and .data stays as it was', async (t) => {
+    const ws = workspace(t)
+    const dev = ws.run(ws.tree, ['moss', '--no-watch'])
+    await dev.shows('moss ready')
+    assert.match(dev.out, /--real-data uses it/)
+    const [copy] = ws.copies()
+    const copied = new DatabaseSync(path.join(copy, 'moss.db'), { readOnly: true })
+    assert.deepEqual(['users', 'download_clients', 'indexers'].map((table) => count(copied, table)), [1, 0, 0])
+    copied.close()
+    assert.ok(fs.existsSync(path.join(copy, 'settings.toml')) && !fs.existsSync(path.join(copy, 'backups')))
+    dev.child.kill('SIGTERM')
+    assert.equal(await dev.done, 0)
+    assert.deepEqual(ws.copies(), [])
+    assert.equal(fs.existsSync(path.join(ws.data, 'fake-moss.json')), false)
+    assert.deepEqual(['users', 'download_clients', 'indexers'].map((table) => count(ws.db, table)), [1, 1, 1])
+  })
+
+  test('is refused a seed and a reset of .data', async (t) => {
+    const ws = workspace(t)
+    for (const args of [['seed'], ['reset']]) {
+      const dev = ws.run(ws.tree, args)
+      assert.equal(await dev.done, 1, dev.out)
+      assert.match(dev.out, /is refused in a worktree/)
+    }
+    assert.equal(count(ws.db, 'users'), 1)
+  })
+
+  test('uses .data with --real-data, as the main checkout does without it', async (t) => {
+    const ws = workspace(t)
+    // With an offset ./dev names the folder that it would run on, and starts nothing.
+    for (const [where, args] of [[ws.tree, ['moss', '--real-data']], [ws.main, ['moss']]]) {
+      const dev = ws.run(where, args)
+      assert.equal(await dev.done, 1, dev.out)
+      assert.ok(dev.out.includes(`runs on ${ws.data}`), dev.out)
+    }
+    assert.equal(await ws.run(ws.tree, ['mock', '--real-data']).done, 1)
   })
 })
 
