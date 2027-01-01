@@ -795,9 +795,11 @@ table page: title row, toolbar (filter Open, Resolved, All; table settings), `Da
   issues"). Without acquisition it is on the Issues item. The badge is the only notification.
 - **Columns:** Status (Open is a warning pill), Error (the title over the code in mono), Sent by, Sent, and
   Request id (hidden by default), then the row menu (Open issue, Resolve or Reopen, Delete).
-- **Drawer (`IssueDrawer.tsx`):** the facts, "View in Logs" (filtered by the request id) and "Open job",
-  the reporter's note, and the stored report with Copy and Download. The report is a snapshot: it stays after
-  the log rows are purged. Resolve or Reopen in the footer; Delete asks first.
+- **Modal (`IssueModal.tsx`):** a centred `Drawer variant="modal"` of a fixed height, and a bottom sheet on a phone. The
+  facts in a row with "Open Title", "View in Logs" (filtered by the request id) and "Open Job", the sender's note in a
+  well, then the stored report: `LineTabs` with one tab for each part of it (`issueReport.ts`), and Copy and Download of
+  the whole report at the end of the bar. The report is a snapshot: it stays after the log rows are purged. Resolve or
+  Reopen in the footer; Delete asks first.
 
 ## Logs
 

@@ -137,16 +137,21 @@ export default async function issues({ page, open, app, expect, step, evidence, 
   await expect(desk.getByText(movieIssue.title)).toBeVisible()
   await evidence(desk, 'iss-admin.list')
   await desk.getByText(movieIssue.title).click()
-  const drawer = desk.getByRole('dialog', { name: movieIssue.title })
-  await expect(drawer).toBeVisible()
-  await expect(drawer.locator('pre')).toContainText('## Title')
-  await expect(drawer.locator('pre')).toContainText(MOVIE_FILE.split('/').slice(1).join('/'))
-  await expect(drawer.locator('pre')).toContainText('The English subtitles are in Spanish.')
-  await expect(drawer.locator('pre')).not.toContainText('## Summary') // no request and no job: nothing to sum up
-  await expect(drawer.locator('pre')).not.toContainText(/failed request: [^\n]* 404 /) // a 404 the app expects is not a failure
-  saveJson('iss-admin.issue', await admin.get(`/api/v1/admin/issues/${movieIssue.id}`))
-  await evidence(desk, 'iss-admin.drawer')
-  await drawer.getByRole('link', { name: 'Open Title' }).click()
+  const modal = desk.getByRole('dialog', { name: phone ? 'Issue' : movieIssue.title, exact: true })
+  await expect(modal.getByRole('heading', { name: movieIssue.title })).toBeVisible()
+  const part = modal.getByRole('tabpanel')
+  await expect(part).toContainText('The English subtitles are in Spanish.')
+  await evidence(desk, 'iss-admin.modal')
+  await expect(modal.getByRole('tab', { name: 'Summary' })).toHaveCount(0) // no request and no job: nothing to sum up
+  await modal.getByRole('tab', { name: 'Title', exact: true }).click()
+  await expect(part).toContainText(MOVIE_FILE.split('/').slice(1).join('/'))
+  await modal.getByRole('tab', { name: 'End of moss.log' }).click()
+  await desk.waitForTimeout(600) // the line slides to the tab before the shot
+  await evidence(desk, 'iss-admin.log')
+  const stored = await admin.get(`/api/v1/admin/issues/${movieIssue.id}`)
+  saveJson('iss-admin.issue', stored)
+  expect(stored.report).not.toMatch(/failed request: [^\n]* 404 /) // a 404 the app expects is not a failure
+  await modal.getByRole('link', { name: 'Open Title' }).click()
   await expect(desk).toHaveURL(new RegExp(`#/title/${movieId}$`))
   await expect(desk.getByRole('heading', { name: MOVIE }).first()).toBeVisible()
   await evidence(desk, 'iss-admin.title')

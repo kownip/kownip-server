@@ -123,7 +123,7 @@ export default async function ({ open, app, expect, step, evidence, saveJson, we
     const moreSection = page.getByRole('region', { name: 'More From the Library' })
     if (await moreSection.count()) {
       const first = moreSection.getByRole('button').first()
-      const name = (await first.innerText()).split('\n')[0]
+      const name = await first.locator('.hm-t').innerText() // the button's own text starts with the poster's badges
       await first.scrollIntoViewIfNeeded()
       await first.click()
       await expect(page.locator('.td .hero')).toHaveAttribute('aria-label', name)

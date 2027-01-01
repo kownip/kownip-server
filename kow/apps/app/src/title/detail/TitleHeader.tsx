@@ -172,7 +172,7 @@ export function TitleHero({ info, kind, library, collapsed, onToggle, more, onIn
   const shown = facts.filter(([f]) => f)
   return (
     <Hero
-      label={info.title} art={art(info.id, backdrop)} hue={hue(info.id)} transitionName={arrivedByCard() ? TITLE_ART : undefined} still={arrivedByCard() || changedLayout}
+      label={info.title} art={backdrop ? `url("${backdrop}")` : 'var(--ground)'} hue={hue(info.id)} transitionName={arrivedByCard() ? TITLE_ART : undefined} still={arrivedByCard() || changedLayout}
       stop={cut || open ? { label: 'Summary', expanded: open, onToggle: () => setOpen((o) => !o) } : undefined}
       top={<>
         <button type="button" className="td-back quiet" data-material="control" onClick={() => closeTitle(navigate)}><BackIcon />Back</button>
@@ -337,7 +337,7 @@ export function TitleLoading({ id = '', collapsed }: { id?: string; collapsed: b
             <h1 aria-label="Loading Title"><SkeletonBar width="min(220px, 45vw)" /></h1>
             <p className="td-facts"><SkeletonBar width={112} /></p>
           </CompactTitleHeader> : <Hero
-            label="Loading Title" art={art('loading', undefined)} hue={0} transitionName={arrivedByCard() ? TITLE_ART : undefined} still={arrivedByCard()}
+            label="Loading Title" art="var(--ground)" hue={0} transitionName={arrivedByCard() ? TITLE_ART : undefined} still={arrivedByCard()}
             top={<button type="button" className="td-back quiet" data-material="control" onClick={() => closeTitle(navigate)}><BackIcon />Back</button>}
           >
             <h1><SkeletonBar width="min(420px, 60%)" className="td-sk-title" /></h1>
