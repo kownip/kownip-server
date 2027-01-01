@@ -1,6 +1,6 @@
 import { useEffect, useState, type ButtonHTMLAttributes, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router'
-import { AccountMenu, BrowseIcon, CalendarIcon, HomeIcon, Keycap, KownipMark, KownipWordmark, SearchIcon, useAuth, type SearchHit } from '@kow/shared'
+import { AccountMenu, BrowseIcon, CalendarIcon, DiscoverIcon, HomeIcon, Keycap, KownipMark, KownipWordmark, SearchIcon, useAuth, type SearchHit } from '@kow/shared'
 import { useChrome } from '../chrome'
 import { Popover } from '../Popover'
 import { FINDER_SCALE, LARGE_LIST, useLarge, useSpot } from '../finderSpot'
@@ -43,9 +43,9 @@ function NavBtn({ label, icon, goKey, ...rest }: { label: string; icon?: ReactNo
 }
 
 /** The page that a nav item stands for. */
-export type NavPage = 'home' | 'browse' | 'search' | 'calendar'
+export type NavPage = 'home' | 'browse' | 'discover' | 'search' | 'calendar'
 
-/** The nav strip: Home, Browse, Search, and Calendar while it is on. `current` is the page it is on: that item has the glass
+/** The nav strip: Home, Browse, Discover, Search, and Calendar while it is on. `current` is the page it is on: that item has the glass
     (Home on the front page, the others when the browse frame is showing their page). */
 export function TopNav({ current = 'home' }: { current?: NavPage | null }) {
   const navigate = useNavigate()
@@ -77,6 +77,7 @@ export function TopNav({ current = 'home' }: { current?: NavPage | null }) {
       <NavStrip current={current}>
         <NavBtn label="Home" icon={<HomeIcon />} goKey="H" aria-current={current === 'home' ? 'page' : undefined} onClick={pathname === '/' ? undefined : () => navigate('/')} />
         <NavBtn label="Browse libraries" icon={<BrowseIcon />} goKey="L" aria-current={current === 'browse' ? 'page' : undefined} onClick={pathname === '/library' ? undefined : () => navigate('/library')} />
+        <NavBtn label="Discover" icon={<DiscoverIcon />} goKey="D" aria-current={current === 'discover' ? 'page' : undefined} onClick={current === 'discover' ? undefined : () => navigate('/discover')} />
         <Popover anchor="screen" open={searching} onOpenChange={setSearching} panelStyle={{ '--dx': `${spot.x}px`, '--dy': `${spot.y}px`, '--finder-w': large ? '880px' : '620px', '--finder-h': large ? `${LARGE_LIST}px` : '52vh', '--finder-s': large ? FINDER_SCALE : 1 } as CSSProperties} trigger={({ toggle, open }) => <NavBtn label="Search" icon={<SearchIcon />} aria-haspopup="dialog" aria-expanded={open} aria-current={current === 'search' ? 'page' : undefined} onClick={toggle} />}>
           {(close) => <Finder close={close} onRequest={openCard} />}
         </Popover>

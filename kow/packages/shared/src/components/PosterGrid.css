@@ -14,7 +14,8 @@
 button.poster-link { width: 100%; padding: 0; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; }
 .poster-link:focus-visible:where([data-input-mode="keyboard"] *) { outline: 2px solid var(--text); --focus-ring-rest: 4px; }
 .poster-strip .poster-end { justify-content: flex-start; }
-.poster-strip { overscroll-behavior-x: contain; }
+/* `relative`: what is placed absolutely in a card scrolls and is clipped with the strip. Else a long strip makes the page scroll sideways. */
+.poster-strip { position: relative; overscroll-behavior-x: contain; }
 @media (--rail-bar) {
   .poster-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px 12px; }
 }

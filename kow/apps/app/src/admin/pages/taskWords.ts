@@ -44,6 +44,7 @@ const JOB_WORDS: Record<Job['kind'], Words> = {
   'downloads.held': { now: 'Checking the releases that wait', next: 'Check the releases that wait', about: 'Is the delay over' },
   'requests.sweep': { now: 'Searching for open requests', next: 'Search for open requests' },
   reread: { now: 'Reading', next: 'Read', of: 'the details of files', after: 'again' },
+  discover: { now: 'Making the Discover page of', next: 'Make the Discover page of', of: 'a user', about: 'From what they watched' },
 }
 
 /** The tasks that say more than their job does. The single task of a job (`rss-sync.run`) takes the job's words. */

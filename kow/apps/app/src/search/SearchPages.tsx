@@ -255,7 +255,7 @@ export function SearchPage() {
 
 /** `#/discover/:id`: a link to a title that no library holds. Its request card, over the search page. Without
     acquisition nothing links here, and an old link opens Home. */
-export function DiscoverPage() {
+export function DiscoverTitlePage() {
   const { id = '' } = useParams()
   const navigate = useNavigate()
   const server = useServerInfo()

@@ -515,7 +515,8 @@ impl Online {
                 }
                 Err(e) => outcome.3 = Some(e),
                 Ok(results) => {
-                    let stored = self.store_results(provider.name(), results).await;
+                    let stored =
+                        store_results(&*self.store, (self.now)(), provider.name(), results).await;
                     match stored {
                         Ok(ids) => {
                             if let Ok(mut state) = self.state.lock() {
@@ -640,39 +641,40 @@ impl Online {
     ) -> Result<(), OnlineError> {
         take(&self.details_sent, user, policy)
     }
+}
 
-    /// Upserts results as `titles_metadata` rows (search results never
-    /// overwrite a row filled from a details call) and returns their ids.
-    async fn store_results(
-        &self,
-        provider: &str,
-        results: Vec<(&str, OnlineResult)>,
-    ) -> moss_catalog::Result<Vec<String>> {
-        let mut ids = Vec::with_capacity(results.len());
-        for (kind, r) in results {
-            if r.provider_id.is_empty() || r.title.trim().is_empty() {
-                continue;
-            }
-            let mut t = TitleMetadata {
-                kind: kind.to_string(),
-                provider: provider.to_string(),
-                provider_id: r.provider_id,
-                title: r.title,
-                original_title: r.original_title,
-                original_language: r.original_language,
-                year: r.year,
-                date: r.date,
-                overview: r.overview,
-                poster_url: r.poster_url,
-                popularity: r.popularity,
-                fetched_at: (self.now)(),
-                ..TitleMetadata::default()
-            };
-            self.store.upsert_title_metadata(&mut t).await?;
-            ids.push(t.id);
+/// Upserts results as `titles_metadata` rows (search results never overwrite a
+/// row filled from a details call) and returns their ids.
+pub(crate) async fn store_results(
+    store: &dyn OnlineStore,
+    now: Timestamp,
+    provider: &str,
+    results: Vec<(&str, OnlineResult)>,
+) -> moss_catalog::Result<Vec<String>> {
+    let mut ids = Vec::with_capacity(results.len());
+    for (kind, r) in results {
+        if r.provider_id.is_empty() || r.title.trim().is_empty() {
+            continue;
         }
-        Ok(ids)
+        let mut t = TitleMetadata {
+            kind: kind.to_string(),
+            provider: provider.to_string(),
+            provider_id: r.provider_id,
+            title: r.title,
+            original_title: r.original_title,
+            original_language: r.original_language,
+            year: r.year,
+            date: r.date,
+            overview: r.overview,
+            poster_url: r.poster_url,
+            popularity: r.popularity,
+            fetched_at: now,
+            ..TitleMetadata::default()
+        };
+        store.upsert_title_metadata(&mut t).await?;
+        ids.push(t.id);
     }
+    Ok(ids)
 }
 
 /// Counts one request of `user` in `sent` against `policy`'s limit.
@@ -722,6 +724,16 @@ impl Index {
         ids: &[String],
         scope: &super::Scope,
     ) -> super::Result<Vec<super::Hit>> {
+        let hits = self.hits_by_title(ids, scope).await?;
+        Ok(hits.into_iter().map(|(_, hit)| hit).collect())
+    }
+
+    /// As [`Index::hits_for`], each hit with the id it is for.
+    pub(crate) async fn hits_by_title(
+        &self,
+        ids: &[String],
+        scope: &super::Scope,
+    ) -> super::Result<Vec<(String, super::Hit)>> {
         if ids.is_empty() {
             return Ok(Vec::new());
         }
@@ -744,7 +756,7 @@ impl Index {
 		d.provider, d.provider_id, d.poster_url
 		FROM search_docs d LEFT JOIN libraries l ON l.id = d.library_id
 		WHERE ((d.discovery = 0 AND d.searchable = 1{visible} AND d.metadata_id IN ({in_list}))
-		   OR (d.discovery = 1 AND d.ref_id IN ({in_list})))
+		   OR (d.discovery = 1 AND d.kind IN ('movie', 'series') AND d.ref_id IN ({in_list})))
 		ORDER BY d.kind, d.ref_id"
         );
         args.extend(ids.iter().map(moss_platform::db::Value::from));
@@ -789,17 +801,16 @@ impl Index {
                 local.entry(id).or_insert(h);
             }
         }
-        let mut out = Vec::new();
+        let (mut found, mut out) = (Vec::new(), Vec::new());
         for id in ids {
-            if let Some(h) = local.get(id) {
-                out.push(h.clone());
-            } else if let Some(h) = discovery.get(id) {
+            if let Some(h) = local.get(id).or_else(|| discovery.get(id)) {
+                found.push(id.clone());
                 out.push(h.clone());
             }
         }
         self.mark_art(&mut out).await?;
         self.mark_namesakes(&mut out, scope).await?;
-        Ok(out)
+        Ok(found.into_iter().zip(out).collect())
     }
 }
 

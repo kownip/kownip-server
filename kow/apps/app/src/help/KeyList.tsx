@@ -10,6 +10,7 @@ export const KEYS: [string, string][] = [
   [',', 'Open preferences'],
   ['G then H', 'Go home'],
   ['G then L', 'Go to libraries'],
+  ['G then D', 'Go to Discover'],
   ['G then C', 'Go to your calendar'],
   ['G then 1–9', 'Open a numbered side rail item'],
   ['G then ,', 'Go to preferences'],

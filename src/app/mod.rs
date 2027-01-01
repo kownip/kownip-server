@@ -212,6 +212,8 @@ pub struct App {
     pub search: Arc<moss_search::Index>,
     /// Online search through the metadata providers.
     pub online: Arc<moss_search::online::Online>,
+    /// The Discover pages.
+    pub discover: Arc<moss_search::Discover>,
     /// The task scheduler.
     pub tasks: Arc<Scheduler>,
     /// Starts scan jobs.
@@ -1238,6 +1240,24 @@ impl App {
             )
         };
 
+        let discover = Arc::new(moss_search::Discover::new(
+            database.clone(),
+            Arc::clone(&store) as Arc<dyn moss_search::online::OnlineStore>,
+            Arc::clone(&provider),
+            Arc::clone(&scheduler),
+        ));
+        if let Err(e) = discover.register() {
+            return Err(fail_engine(
+                e.to_string(),
+                &engine,
+                owns_engine,
+                &recorder,
+                &database,
+                &background,
+            )
+            .await);
+        }
+
         // 26. start the sampler and the daily record.
         sampler.start(&background);
         daily.start(&background);
@@ -1607,6 +1627,7 @@ impl App {
             engine,
             search: search_index,
             online,
+            discover,
             scans,
             scanner,
             watch_party,

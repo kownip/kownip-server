@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, type ReactNode } from 'react'
 import { Outlet, matchPath, useLocation, useNavigate } from 'react-router'
-import { ACCOUNT_ITEMS, AccountMenu, BrowseIcon, SearchIcon, Shell, UserIcon, readStored, revealFrom, slideTo, useAuth, useServerInfo, writeStored } from '@kow/shared'
+import { ACCOUNT_ITEMS, AccountMenu, BrowseIcon, DiscoverIcon, SearchIcon, Shell, UserIcon, readStored, revealFrom, slideTo, useAuth, useServerInfo, writeStored } from '@kow/shared'
 import { loadAdmin } from './adminChunk'
 import { ChromeProvider } from './home/chrome'
 import { tokensChrome } from './home/TokensChrome'
@@ -25,8 +25,8 @@ function useRequestsInRail(): boolean {
   return known ?? readStored(ACQUISITION_SEEN)
 }
 
-/** The client's browse frame: the left side rail (Back to home, then Search, Library with its libraries underneath and My
-    Requests, and below a divider Preferences and Server Settings) under the same top nav as Home. Search, the library pages and My
+/** The client's browse frame: the left side rail (Back to home, then Search, Discover, Library with its libraries underneath and My
+    Requests, and below a divider Preferences and Server Settings) under the same top nav as Home. Search, Discover, the library pages and My
     Requests sit in it. A phone has no side rail: More opens My Requests there. */
 export function AppShell({ children }: { children: ReactNode }) {
   // Inside the layout route the frame is already there and stays mounted from page to page: only the page changes.
@@ -50,7 +50,7 @@ function AppFrame({ children }: { children: ReactNode }) {
   const { pathname } = useLocation()
   // Browse's libraries show while Browse is where you are (its list or a library) and fold away on Search.
   const browsing = pathname.startsWith('/library')
-  const current = browsing ? 'browse' : pathname.startsWith('/search') || pathname.startsWith('/discover') ? 'search' : null
+  const current = browsing ? 'browse' : pathname === '/discover' ? 'discover' : pathname.startsWith('/search') || pathname.startsWith('/discover') ? 'search' : null
   const requests = useRequestsInRail()
   const { state } = useAuth()
   const admin = state.status === 'signedIn' && state.user.is_admin
@@ -62,12 +62,13 @@ function AppFrame({ children }: { children: ReactNode }) {
   }, [admin])
   // Only an admin sees Server Settings; it slides over, and the system chunk is fetched first.
   const openSystem = () => void slideTo(navigate, '/admin/dashboard', 'fade', loadAdmin)
-  // On a phone, Library and Search without a tab of their own are one step in from More.
+  // On a phone, Library, Search and Discover without a tab of their own are one step in from More.
   const libraryBack = useBackToMore('library')
   const searchBack = useBackToMore('search')
+  const discoverBack = useBackToMore('discover')
   // On a phone a library is one step in from the libraries, and My Requests, Sign in a Device and About one step in from More.
   const back = pathname.startsWith('/library/') ? () => void slideTo(navigate, '/library', 'fade')
-    : pathname === '/library' ? libraryBack : current === 'search' ? searchBack
+    : pathname === '/library' ? libraryBack : current === 'search' ? searchBack : current === 'discover' ? discoverBack
     : UNDER_MORE.test(pathname) ? () => revealFrom(navigate, '/more', 'close') : undefined
   return (
     <ChromeProvider value={tokensChrome}>
@@ -75,6 +76,7 @@ function AppFrame({ children }: { children: ReactNode }) {
         groups={[
           [
             { to: '/search', label: 'Search', icon: <SearchIcon /> },
+            { to: '/discover', label: 'Discover', icon: <DiscoverIcon /> },
             { to: '/library', label: 'Library', icon: <BrowseIcon />, sub: <LibraryTree />, folded: !browsing },
             ...(requests ? [ACCOUNT_ITEMS.requests] : []),
           ],

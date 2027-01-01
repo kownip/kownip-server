@@ -1027,6 +1027,7 @@ pub async fn from_app(app: &Arc<crate::app::App>) -> Server {
     let mut search = moss_search::Handler::new(Arc::clone(&app.search))
         .with_access(Some(Arc::clone(&access)))
         .with_titles(Arc::clone(&app.store) as Arc<dyn moss_search::Titles>)
+        .with_discover(Arc::clone(&app.discover))
         .with_settings(user_settings)
         .with_admin_settings(admin_settings.clone());
     // A title that no library holds is found only where it can be requested.

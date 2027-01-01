@@ -55,6 +55,8 @@
 /* "TV-MA | 8 seasons | Drama, Fantasy". */
 .rqc-line { margin: 6px 0 0; color: var(--meta); font-size: var(--fs-md); }
 .rqc-line span + span::before { content: '|'; margin: 0 8px; opacity: 0.6; }
+.rqc-match { color: var(--accent); font-weight: 650; }
+.rqc-why { margin: 4px 0 0; color: var(--meta); font-size: var(--fs-sm); }
 .rqc-acts-row { grid-area: acts; min-width: 0; }
 .rqc-acts-row .td-hero-acts { margin-top: 16px; }
 .rqc-acts-row .rqc-acts > [data-checking] { visibility: hidden; }

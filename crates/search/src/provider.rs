@@ -89,7 +89,7 @@ fn online_provider_error(error: moss_metadata::Error) -> crate::online::Provider
     }
 }
 
-async fn online_result(
+pub(crate) async fn online_result(
     candidate: moss_metadata::Candidate,
     resolver: Option<&dyn moss_metadata::PosterResolver>,
 ) -> crate::online::OnlineResult {

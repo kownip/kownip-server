@@ -6,6 +6,7 @@ mod client;
 mod collection;
 mod credits;
 pub mod limiter;
+mod lists;
 mod movie;
 mod tv;
 
@@ -26,6 +27,7 @@ use moss_platform::timestamp::{Duration, Timestamp};
 
 pub(crate) use client::query_escape;
 pub use client::ImageConfig;
+pub use lists::{Filter, Listed};
 
 #[derive(Deserialize)]
 struct MixedSearchResponse {

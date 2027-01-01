@@ -1,0 +1,147 @@
+//! TMDB's lists, kept in `discover_lists` so that pages and users share them.
+
+use std::collections::HashMap;
+
+use futures_util::stream::{self, StreamExt as _};
+use moss_metadata::tmdb::{Filter, Listed};
+use moss_metadata::Kind;
+use moss_platform::timestamp::{Duration, Timestamp, DAY};
+
+use super::{Discover, LIST_KEPT};
+use crate::Result;
+
+/// The lists asked for at the same time.
+const TOGETHER: usize = 8;
+
+/// One list of TMDB.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum Ask {
+    /// What TMDB recommends beside a title.
+    Like(Kind, i64),
+    /// The most popular titles of a filter.
+    Popular(Kind, Filter),
+}
+
+impl Ask {
+    /// Its key in `discover_lists`. `since` moves every day and is not in it:
+    /// yesterday's list stands in when TMDB does not answer today.
+    pub(super) fn key(&self) -> String {
+        let name = |kind: &Kind| match kind {
+            Kind::Movie => "movie",
+            Kind::Series => "tv",
+        };
+        match self {
+            Ask::Like(kind, id) => format!("like/{}/{id}", name(kind)),
+            Ask::Popular(kind, f) => format!(
+                "popular/{}/g{:?}/x{:?}/k{:?}/l{}/s{}/r{}/v{}/p{}",
+                name(kind),
+                f.genres,
+                f.without_genres,
+                f.keywords,
+                f.language,
+                f.service.unwrap_or(0),
+                !f.since.is_empty(),
+                f.min_votes,
+                f.page,
+            ),
+        }
+    }
+
+    /// How long its answer is used. What a service has changes fastest.
+    fn max_age(&self) -> Duration {
+        match self {
+            Ask::Popular(_, filter) if filter.service.is_some() => DAY,
+            _ => Duration(7 * DAY.0),
+        }
+    }
+}
+
+impl Discover {
+    /// The answers to `asks` by key, and whether all of them are there. A list
+    /// that TMDB does not answer now is the stored one, however old, and else
+    /// missing. Without a TMDB key there are no lists, and none is missing.
+    pub(super) async fn lists(
+        &self,
+        asks: Vec<Ask>,
+        now: Timestamp,
+    ) -> Result<(HashMap<String, Vec<Listed>>, bool)> {
+        let mut by_key: HashMap<String, Ask> = HashMap::new();
+        for ask in asks {
+            by_key.entry(ask.key()).or_insert(ask);
+        }
+        let mut answers = stream::iter(by_key)
+            .map(|(key, ask)| async move {
+                let answer = self.list(&key, &ask, now).await;
+                (key, answer)
+            })
+            .buffer_unordered(TOGETHER);
+        let (mut found, mut complete) = (HashMap::new(), true);
+        while let Some((key, answer)) = answers.next().await {
+            let (items, current) = answer?;
+            complete &= current;
+            if let Some(items) = items {
+                found.insert(key, items);
+            }
+        }
+        Ok((found, complete))
+    }
+
+    async fn list(
+        &self,
+        key: &str,
+        ask: &Ask,
+        now: Timestamp,
+    ) -> Result<(Option<Vec<Listed>>, bool)> {
+        let row = self
+            .db
+            .query("SELECT fetched_at, items FROM discover_lists WHERE list_key = ?")
+            .bind(key)
+            .fetch_optional(&self.db)
+            .await?;
+        let mut stored = None;
+        if let Some(row) = row {
+            let (at, items): (i64, String) = (row.get("fetched_at")?, row.get("items")?);
+            stored = serde_json::from_str::<Vec<Listed>>(&items).ok();
+            if stored.is_some() && at > now.sub(ask.max_age()).0 {
+                return Ok((stored, true));
+            }
+        }
+        let answer = match ask {
+            Ask::Like(kind, id) => self.tmdb.recommendations(*kind, *id).await,
+            Ask::Popular(kind, filter) => self.tmdb.popular(*kind, filter).await,
+        };
+        let items = match answer {
+            Ok(items) => items,
+            Err(e) if e.is_not_configured() => return Ok((None, true)),
+            // TMDB no longer has the title.
+            Err(moss_metadata::Error::NotFound(_)) => Vec::new(),
+            Err(e) => {
+                tracing::warn!(list = key, error = %e, "search: cannot fetch a TMDB list");
+                return Ok((stored, false));
+            }
+        };
+        let text = serde_json::to_string(&items).map_err(|e| crate::context("store a list", e))?;
+        self.db
+            .query(
+                "INSERT INTO discover_lists (list_key, fetched_at, items) VALUES (?, ?, ?) \
+                 ON CONFLICT (list_key) DO UPDATE SET \
+                 fetched_at = excluded.fetched_at, items = excluded.items",
+            )
+            .bind(key)
+            .bind(now.0)
+            .bind(text)
+            .execute(&self.db)
+            .await?;
+        Ok((Some(items), true))
+    }
+
+    /// Deletes the lists nothing has asked for lately.
+    pub(super) async fn drop_old_lists(&self, now: Timestamp) -> Result<()> {
+        self.db
+            .query("DELETE FROM discover_lists WHERE fetched_at < ?")
+            .bind(now.sub(LIST_KEPT).0)
+            .execute(&self.db)
+            .await?;
+        Ok(())
+    }
+}

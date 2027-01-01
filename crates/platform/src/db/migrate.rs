@@ -204,6 +204,13 @@ pub const MIGRATIONS: &[(&str, &str)] = &[
             "/../../migrations/0022_double_episodes.sql"
         )),
     ),
+    (
+        "0023_discover",
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../migrations/0023_discover.sql"
+        )),
+    ),
 ];
 
 const CREATE_MIGRATIONS_TABLE: &str = "CREATE TABLE IF NOT EXISTS schema_migrations (\n\tversion    TEXT PRIMARY KEY,\n\tapplied_at TEXT NOT NULL,\n\tchecksum   TEXT NOT NULL\n)";

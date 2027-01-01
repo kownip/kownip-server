@@ -61,7 +61,7 @@ export const PLAYER_VOLUME = defineKey<number>('kow.player.volume', 1, (raw) =>
 export const BOTTOM_BAR = defineKey<'compact' | 'full'>('kow.bottomBar', 'compact', (raw) => (raw === 'compact' || raw === 'full' ? raw : undefined))
 
 /** The pages a person can put in the phone's bottom bar, in the order they have until the person moves them. */
-export const BAR_CHOICES = ['library', 'search', 'calendar', 'watchParty'] as const
+export const BAR_CHOICES = ['library', 'search', 'discover', 'calendar', 'watchParty'] as const
 export type BarPage = (typeof BAR_CHOICES)[number]
 
 /** The pages with a tab in the phone's bottom bar, between Home and More (phone/barPages.ts). On this device. */

@@ -11,6 +11,7 @@ use base64::Engine as _;
 use http::StatusCode;
 use serde::Serialize;
 
+use super::discover::{discover, Discover};
 use super::online::{refusal, search_online, Online};
 use super::{
     fold, snippet, words, Cursor, Hit, Index, Query, Scope, Segment, KIND_EPISODE, KIND_LIBRARY,
@@ -81,6 +82,7 @@ pub struct Handler {
     pub(super) access: Option<Arc<dyn identity::Access>>,
     pub(super) titles: Option<Arc<dyn Titles>>,
     pub(super) online: Option<Arc<Online>>,
+    pub(super) discover: Option<Arc<Discover>>,
     /// Leaves the titles that no library holds out of the search.
     pub(super) held_only: bool,
     /// The user settings registry, returned as kind [`KIND_SETTING`].
@@ -103,6 +105,7 @@ impl Handler {
             access: None,
             titles: None,
             online: None,
+            discover: None,
             held_only: false,
             settings: Vec::new(),
             admin_settings: Vec::new(),
@@ -128,6 +131,14 @@ impl Handler {
     pub fn with_online(self, online: Arc<Online>) -> Handler {
         Handler {
             online: Some(online),
+            ..self
+        }
+    }
+
+    /// Serves `GET /api/v1/discover` from `discover`.
+    pub fn with_discover(self, discover: Arc<Discover>) -> Handler {
+        Handler {
+            discover: Some(discover),
             ..self
         }
     }
@@ -173,6 +184,9 @@ impl Handler {
         );
         if self.titles.is_some() {
             routes.add("GET /api/v1/metadata/{id}", Level::User, get_title);
+        }
+        if self.discover.is_some() {
+            routes.add("GET /api/v1/discover", Level::User, discover);
         }
         if let Some(online) = &self.online {
             routes.add("GET /api/v1/search/online", Level::User, search_online);
@@ -353,6 +367,27 @@ impl Handler {
         }
     }
 
+    /// `hits` as the API answers them, with the badges for `user`.
+    pub(super) async fn hits_json(
+        &self,
+        user: &str,
+        hits: &[Hit],
+    ) -> Result<Vec<HitJson>, Failure> {
+        let mut badges = self.badges(user, hits).await?;
+        Ok(hits
+            .iter()
+            .map(|hit| {
+                let mut item = to_hit_json(hit);
+                if let Some(mut found) = badges.remove(&hit.id) {
+                    item.user_state = found.user_state.take().map(Into::into);
+                    item.content_rating = found.content_rating.clone();
+                    item.badges = Some(found.into());
+                }
+                item
+            })
+            .collect())
+    }
+
     /// Matches the settings registry (name and label, then description, typos
     /// tolerated) and returns up to `limit` hits after the one named `after`,
     /// and whether more follow.
@@ -504,16 +539,7 @@ async fn search(
     let in_settings = q.after.as_ref().is_some_and(|c| c.group == SETTINGS_GROUP);
     if !in_settings {
         let page = h.index.search(&q).await.map_err(Failure::internal)?;
-        let mut badges = h.badges(&user.id, &page.hits).await?;
-        for hit in &page.hits {
-            let mut item = to_hit_json(hit);
-            if let Some(mut found) = badges.remove(&hit.id) {
-                item.user_state = found.user_state.take().map(Into::into);
-                item.content_rating = found.content_rating.clone();
-                item.badges = Some(found.into());
-            }
-            out.items.push(item);
-        }
+        out.items = h.hits_json(&user.id, &page.hits).await?;
         next = page.next;
     }
     // User settings come after every title and library (decision Q20).

@@ -38,6 +38,7 @@ use serde_json::{json, Value};
 mod catalogue;
 #[cfg(test)]
 mod catalogue_tests;
+mod lists;
 mod pictures;
 mod tvdb;
 
@@ -400,6 +401,10 @@ fn build(titles: Vec<Title>, address: std::net::SocketAddr) -> (Arc<Mutex<State_
         .route("/3/search/multi", get(search_multi))
         .route("/3/search/movie", get(search_movie))
         .route("/3/search/tv", get(search_tv))
+        .route("/3/discover/{kind}", get(lists::discover))
+        .route("/3/genre/{kind}/list", get(lists::genres))
+        .route("/3/movie/{id}/recommendations", get(lists::like_movie))
+        .route("/3/tv/{id}/recommendations", get(lists::like_tv))
         .route("/3/movie/{id}", get(movie_details))
         .route("/3/collection/{id}", get(collection))
         .route("/3/tv/{id}", get(tv_details))
@@ -561,28 +566,38 @@ fn search(
     let results: Vec<Value> = hits
         .iter()
         .map(|title| {
-            let mut item = json!({
-                "id": title.id,
-                "popularity": title.popularity,
-                "overview": title.overview,
-                "original_language": title.language,
-                "poster_path": poster_path(&state, title),
-            });
+            let mut item = list_item(&state, title);
             if kind.is_none() {
                 item["media_type"] = json!(title.kind);
-            }
-            if title.kind == "movie" {
-                item["title"] = json!(title.title);
-                item["original_title"] = json!(title.original_title);
-                item["release_date"] = json!(title.date);
-            } else {
-                item["name"] = json!(title.title);
-                item["original_name"] = json!(title.original_title);
-                item["first_air_date"] = json!(title.date);
             }
             item
         })
         .collect();
+    result_page(results)
+}
+
+/// What a list says about a title.
+fn list_item(state: &Arc<Mutex<State_>>, title: &Title) -> Value {
+    let mut item = json!({
+        "id": title.id,
+        "popularity": title.popularity,
+        "overview": title.overview,
+        "original_language": title.language,
+        "poster_path": poster_path(state, title),
+    });
+    if title.kind == "movie" {
+        item["title"] = json!(title.title);
+        item["original_title"] = json!(title.original_title);
+        item["release_date"] = json!(title.date);
+    } else {
+        item["name"] = json!(title.title);
+        item["original_name"] = json!(title.original_title);
+        item["first_air_date"] = json!(title.date);
+    }
+    item
+}
+
+fn result_page(results: Vec<Value>) -> Response {
     Json(json!({"page": 1, "results": results, "total_pages": 1, "total_results": results.len()}))
         .into_response()
 }

@@ -9,7 +9,8 @@ import { RouteScroll } from './routeScroll'
 import { AboutPage } from './about/AboutPage'
 import { DevicePage } from './preferences/DevicePage'
 import { PreferencesPage } from './preferences/PreferencesPage'
-import { DiscoverPage, SearchPage } from './search/SearchPages'
+import { DiscoverPage } from './discover/DiscoverPage'
+import { DiscoverTitlePage, SearchPage } from './search/SearchPages'
 import { LibrariesPage } from './libraries/LibrariesPage'
 import { TitlePage } from './title/TitlePages'
 import { LibraryPage } from './libraries/LibraryPage'
@@ -117,7 +118,7 @@ export function AppRoutes() {
           document.dispatchEvent(new CustomEvent('kow:go-rail', { detail: railLink }))
           return
         }
-        const destination = key === 'h' ? '/' : key === 'l' ? '/library' : key === 'c' && calendar ? '/calendar' : key === ',' ? '/preferences' : key === '.' && state.user.is_admin ? '/admin/dashboard' : undefined
+        const destination = key === 'h' ? '/' : key === 'l' ? '/library' : key === 'd' ? '/discover' : key === 'c' && calendar ? '/calendar' : key === ',' ? '/preferences' : key === '.' && state.user.is_admin ? '/admin/dashboard' : undefined
         if (destination) { event.preventDefault(); void navigate(destination) }
       } else if (key === 'l' && pathname === '/' && !document.querySelector('[role="dialog"], [role="menu"], dialog[open], .pl[data-mode="full"]')) {
         event.preventDefault()
@@ -188,7 +189,8 @@ export function AppRoutes() {
       <Route path="preferences/:section?" element={<RequireAuth><ToastProvider><PreferencesPage /></ToastProvider></RequireAuth>} />
       <Route element={<RequireAuth><ToastProvider><AppLayout /></ToastProvider></RequireAuth>}>
         <Route path="search" element={<SearchPage />} />
-        <Route path="discover/:id" element={<DiscoverPage />} />
+        <Route path="discover" element={<DiscoverPage />} />
+        <Route path="discover/:id" element={<DiscoverTitlePage />} />
         <Route path="requests" element={<MyRequestsPage />} />
         <Route path="library" element={<LibrariesPage />} />
         <Route path="library/:id" element={<LibraryPage />} />

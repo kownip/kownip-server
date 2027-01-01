@@ -15,6 +15,7 @@ import { Fragment, useEffect, useState, type CSSProperties, type MouseEvent } fr
 import { Link } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Collapse, Drawer, FoldToggle, HeroActions, HeroButton, getConfig, imageWidthFor, posterSrc, SkeletonBar, titleDetailsQuery, titleMetadataQuery, usePhoneLayout, useAcquisition, type SearchHit, type components } from '@kow/shared'
+import { becauseText } from '../discover/because'
 import { CrewFolds, EpisodeFacts, Fold } from '../title/EpisodeFacts'
 import { episodeCredits } from '../title/episodeCredits'
 import { isHeldSeason, seasonsText } from '../title/detail/model'
@@ -177,8 +178,10 @@ function Seasons({ seasons, seriesId, held }: { seasons: Season[]; seriesId?: st
   return <section className="rqc-sec" aria-label="Seasons"><h4>Seasons</h4>{list}</section>
 }
 
-export function RequestCard({ hit, libraryItem, canOpen = true, onClose, onOpen = onClose }: {
+export function RequestCard({ hit, match, libraryItem, canOpen = true, onClose, onOpen = onClose }: {
   hit: Pick<SearchHit, 'id' | 'kind' | 'title' | 'year' | 'poster_url' | 'library_namesake'>
+  /** How close the title is to what the person watches, and the watched titles that lead to it. Only Discover knows it. */
+  match?: components['schemas']['DiscoverMatch']
   /** `hit.id` is a library film or series, not a metadata row. The modal reads the row it is linked to. */
   libraryItem?: boolean
   /** A title in a library has Open, which goes to its page. The title's own page sets this to false. */
@@ -296,7 +299,13 @@ export function RequestCard({ hit, libraryItem, canOpen = true, onClose, onOpen 
           </div>
           <div className="rqc-head-txt">
             <h3 className="rqc-title">{name}{year ? <>{' '}<span className="rqc-year">({year})</span></> : null}</h3>
-            {line.length > 0 && <p className="rqc-line">{line.map((part, i) => <span key={i}>{part}</span>)}</p>}
+            {line.length > 0 && (
+              <p className="rqc-line">
+                {match && <span className="rqc-match">{match.percent}% match</span>}
+                {line.map((part, i) => <span key={i}>{part}</span>)}
+              </p>
+            )}
+            {match && match.because.length > 0 && <p className="rqc-why">{becauseText(match.because)}</p>}
           </div>
           <div className="rqc-acts-row">
             {(asks || cancels.length > 0 || opens) && (

@@ -160,3 +160,27 @@ async fn title_metadata_upsert_keeps_detailed_rows() {
     assert_eq!(got.aliases.len(), 1);
     assert_eq!(got.aliases[0].language, "de");
 }
+
+/// Two searches, or two Discover pages, can store the same new title at the
+/// same time: both get its one row.
+#[tokio::test]
+async fn a_title_stored_twice_at_once_has_one_row() {
+    let (store, _db) = store().await;
+    for n in 0..20 {
+        let title = || TitleMetadata {
+            kind: "movie".to_string(),
+            provider: "tmdb".to_string(),
+            provider_id: n.to_string(),
+            title: format!("Film {n}"),
+            ..TitleMetadata::default()
+        };
+        let (mut a, mut b, mut c) = (title(), title(), title());
+        let (x, y, z) = tokio::join!(
+            store.upsert_title_metadata(&mut a),
+            store.upsert_title_metadata(&mut b),
+            store.upsert_title_metadata(&mut c),
+        );
+        x.and(y).and(z).expect("stored");
+        assert!(a.id == b.id && b.id == c.id, "{} {} {}", a.id, b.id, c.id);
+    }
+}

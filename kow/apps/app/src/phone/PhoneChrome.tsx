@@ -1,7 +1,7 @@
 // The client's phone chrome, on a phone and a touch tablet: the floating Back button at the top left (PhoneTopBar in shared: Back), the mark on Home, and the bottom tab bar (Home, the pages the person chose, and More: three to five tabs, barPages.ts). Home, a title, More and the Shell pages (Library, Search, Preferences) all use it.
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
-import { BarsIcon, BrowseIcon, CalendarIcon, HomeIcon, KownipMark, SearchIcon, WatchPartyIcon, PHONE_QUERY, PhoneTopBar, revealFrom, usePhoneLayout, switchTab, useHideOnScroll, usePressSpring, useTabLens, useStored, scrollBehavior } from '@kow/shared'
+import { BarsIcon, BrowseIcon, CalendarIcon, DiscoverIcon, HomeIcon, KownipMark, SearchIcon, WatchPartyIcon, PHONE_QUERY, PhoneTopBar, revealFrom, usePhoneLayout, switchTab, useHideOnScroll, usePressSpring, useTabLens, useStored, scrollBehavior } from '@kow/shared'
 import type { SearchArrival } from '../search/SearchPages'
 import { BOTTOM_BAR, type BarPage } from '../storageKeys'
 import { useArrival } from '../useArrival'
@@ -11,14 +11,15 @@ import './PhoneChrome.css'
 
 export { PHONE_QUERY, PhoneTopBar, usePhoneLayout }
 
-export type PhoneTab = 'home' | 'library' | 'search' | 'calendar' | 'watchParty' | 'more'
+export type PhoneTab = 'home' | 'library' | 'search' | 'discover' | 'calendar' | 'watchParty' | 'more'
 
-/** The tab to mark for a route: Library for `library/*`, Search for `search` and `discover/*`, Calendar for `calendar`, Watch Party for `watch-party/*`, More for More and the pages under it (My Requests,
+/** The tab to mark for a route: Library for `library/*`, Search for `search` and `discover/*` (a card over it), Discover for `discover`, Calendar for `calendar`, Watch Party for `watch-party/*`, More for More and the pages under it (My Requests,
     Sign in a Device, Preferences, Server Settings, About), Home for `/`. A title marks none. */
 export function currentTab(pathname: string): PhoneTab | null {
   if (pathname === '/' || pathname === '') return 'home'
   if (pathname === '/library' || pathname.startsWith('/library/')) return 'library'
   if (pathname === '/search' || pathname.startsWith('/discover/')) return 'search'
+  if (pathname === '/discover') return 'discover'
   if (pathname === '/calendar') return 'calendar'
   if (pathname === '/watch-party' || pathname.startsWith('/watch-party/')) return 'watchParty'
   if (/^\/(more|requests|device|preferences|admin|about)\//.test(`${pathname}/`)) return 'more'
@@ -32,6 +33,7 @@ const HOME_TAB: Tab = { key: 'home', to: '/', label: 'Home', icon: <HomeIcon /> 
 export const PAGE_TABS: Record<BarPage, Tab> = {
   library: { key: 'library', to: '/library', label: 'Library', icon: <BrowseIcon /> },
   search: { key: 'search', to: '/search', label: 'Search', icon: <SearchIcon /> },
+  discover: { key: 'discover', to: '/discover', label: 'Discover', icon: <DiscoverIcon /> },
   calendar: { key: 'calendar', to: '/calendar', label: 'Calendar', icon: <CalendarIcon /> },
   watchParty: { key: 'watchParty', to: '/watch-party', label: 'Watch Party', icon: <WatchPartyIcon /> },
 }

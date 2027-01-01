@@ -5313,6 +5313,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/discover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The caller's Discover page
+         * @description Rows of titles for the caller. `taste` rows come first: each is one
+         *     taste of the caller (`Adventure anime`, `Mystery series`), made from
+         *     what they watched, with films and series like it that they have not
+         *     seen. A taste needs two watched titles, and a title is in one `taste`
+         *     row at most. One kind (anime, cartoons, series, films) has at most half
+         *     of the `taste` rows, unless the others cannot fill theirs, and the
+         *     kinds take turns. Then `service` rows: films and series that are popular on
+         *     a streaming service in the server's region, the newer ones only. The
+         *     order is TMDB's popularity and not the service's own chart, and
+         *     JustWatch tells TMDB what each service has; a client credits both.
+         *
+         *     A page is made in the background and stored. `status` is `building`
+         *     while that runs: with no rows the first time, and with the rows of the
+         *     page before when an old page is replaced (after a day, or after the
+         *     caller played something). Ask again after a few seconds while there
+         *     are no rows.
+         *
+         *     An item is a hit as in `search`: the library's title when a library the
+         *     caller can see holds it, else a `discovery` hit. On a server with
+         *     acquisition off, and for a user who may not search online
+         *     (`admin.settings.search.online_for_users`), there are no `discovery`
+         *     hits. A row with fewer than four items is left out.
+         */
+        get: operations["getDiscover"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/search/online": {
         parameters: {
             query?: never;
@@ -10466,10 +10507,12 @@ export interface components {
              *     lists and the catalog in step), `downloads.refresh` (reads the
              *     download clients' queues), `downloads.held` (looks at the releases
              *     that wait before a download) and `requests.sweep` (searches again
-             *     for wanted requests). `progress` and `result` follow the kind.
+             *     for wanted requests). `discover` makes the Discover page of one
+             *     user (`key` is the user id) and has no result. `progress` and
+             *     `result` follow the kind.
              * @enum {string}
              */
-            kind: "scan" | "metadata" | "reindex" | "title-search" | "title-move" | "request-search" | "wanted-missing" | "wanted-cutoff" | "rss-sync" | "usenet-health" | "download-client-redownload" | "export_strm" | "segments" | "segments.now" | "segments.community" | "tasks.prune" | "metadata.sweep" | "logs.purge" | "db.backup" | "usenet.layouts" | "downloads.refresh" | "downloads.held" | "requests.sweep" | "reread";
+            kind: "scan" | "metadata" | "reindex" | "title-search" | "title-move" | "request-search" | "wanted-missing" | "wanted-cutoff" | "rss-sync" | "usenet-health" | "download-client-redownload" | "export_strm" | "segments" | "segments.now" | "segments.community" | "tasks.prune" | "metadata.sweep" | "logs.purge" | "db.backup" | "usenet.layouts" | "downloads.refresh" | "downloads.held" | "requests.sweep" | "reread" | "discover";
             /**
              * @description What the job runs on: the library id for `scan` and `metadata`
              *     (`changes:<provider>` for the timed metadata refresh), `search` for
@@ -11548,6 +11591,57 @@ export interface components {
         /** @description Provider name to id, for example `tmdb`. */
         ExternalIds: {
             [key: string]: string;
+        };
+        DiscoverPage: {
+            /**
+             * @description `building`: a page is being made now. `failed`: the last try did
+             *     not work, or TMDB did not answer and there is nothing to show; a
+             *     request after five minutes tries again. `building` and `failed`
+             *     can have the rows of an older page.
+             * @enum {string}
+             */
+            status: "ready" | "building" | "failed";
+            /**
+             * Format: date-time
+             * @description When the rows were made; null when there are none yet.
+             */
+            built_at: string | null;
+            rows: components["schemas"]["DiscoverRow"][];
+        };
+        DiscoverRow: {
+            /**
+             * @example adventure-anime
+             * @example netflix
+             */
+            id: string;
+            /** @enum {string} */
+            kind: "taste" | "service";
+            /**
+             * @example Adventure anime
+             * @example Popular on Netflix
+             */
+            title: string;
+            /**
+             * @description For a `taste` row, up to three titles the caller watched that made
+             *     it; empty for a `service` row.
+             */
+            because: string[];
+            /** @description Films and series, best first. */
+            items: components["schemas"]["DiscoverItem"][];
+        };
+        DiscoverItem: components["schemas"]["SearchHit"] & {
+            match?: components["schemas"]["DiscoverMatch"];
+        };
+        /**
+         * @description How close a title is to the taste of the caller that it fits best, in
+         *     any row. It is not the chance that they will like it. Left out below
+         *     50, for a title that fits none of their tastes, and for one they have
+         *     watched.
+         */
+        DiscoverMatch: {
+            percent: number;
+            /** @description Up to two titles the caller watched that lead to this one. */
+            because: string[];
         };
         /**
          * @description One search hit. `subtitle` is a ready-made second line (year and
@@ -24968,6 +25062,27 @@ export interface operations {
                 };
             };
             503: components["responses"]["ShuttingDown"];
+        };
+    };
+    getDiscover: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The rows, in order. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiscoverPage"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
         };
     };
     searchOnline: {
