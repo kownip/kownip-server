@@ -365,6 +365,8 @@ pub trait PosterResolver: Send + Sync {
 /// The provider-neutral description of a movie.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct MovieInfo {
+    /// Trailers and teasers, the best first.
+    pub trailers: Vec<Trailer>,
     /// `None` when the provider did not supply credits.
     pub credits: Option<Vec<moss_catalog::Credit>>,
     /// The provider's name.
@@ -432,6 +434,15 @@ pub struct MovieInfo {
     pub logos: Vec<ImageRef>,
 }
 
+/// A trailer or a teaser on YouTube.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Trailer {
+    /// Its name, as the provider has it.
+    pub name: String,
+    /// The id in its YouTube address: letters, digits, `-` and `_`.
+    pub youtube_id: String,
+}
+
 /// An alternative title (country set) or a translated title (language set).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Alias {
@@ -485,6 +496,8 @@ pub struct ImageRef {
 /// The provider-neutral description of a TV series.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct SeriesInfo {
+    /// Trailers and teasers, the best first.
+    pub trailers: Vec<Trailer>,
     /// `None` when the provider did not supply credits.
     pub credits: Option<Vec<moss_catalog::Credit>>,
     /// The provider's name.

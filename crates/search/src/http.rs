@@ -826,6 +826,12 @@ struct DetailsJson {
     title: TitleJson,
     #[serde(skip_serializing_if = "String::is_empty")]
     backdrop_url: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    logo_url: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    rating: Option<RatingJson>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    trailers: Vec<TrailerJson>,
     cast: Vec<CreditJson>,
     crew: Vec<CreditJson>,
     external_ids: std::collections::BTreeMap<String, String>,
@@ -838,6 +844,24 @@ impl DetailsJson {
     fn new(title: TitleJson, details: &TitleDetails) -> DetailsJson {
         DetailsJson {
             backdrop_url: details.backdrop_url.clone(),
+            logo_url: details.logo_url.clone(),
+            rating: details
+                .rating
+                .as_ref()
+                .filter(|rating| rating.votes >= LEAST_VOTES)
+                .map(|rating| RatingJson {
+                    source: rating.source.clone(),
+                    value: rating.value,
+                    votes: rating.votes,
+                }),
+            trailers: details
+                .trailers
+                .iter()
+                .map(|trailer| TrailerJson {
+                    name: trailer.name.clone(),
+                    youtube_id: trailer.youtube_id.clone(),
+                })
+                .collect(),
             cast: provider_credits(&details.credits, "cast"),
             crew: provider_credits(&details.credits, "crew"),
             external_ids: details.external_ids.clone(),
@@ -846,6 +870,22 @@ impl DetailsJson {
             title,
         }
     }
+}
+
+/// The fewest votes that make a rating worth showing, as on Discover.
+const LEAST_VOTES: i64 = 50;
+
+#[derive(Serialize)]
+struct RatingJson {
+    source: String,
+    value: f64,
+    votes: i64,
+}
+
+#[derive(Serialize)]
+struct TrailerJson {
+    name: String,
+    youtube_id: String,
 }
 
 #[derive(Serialize)]

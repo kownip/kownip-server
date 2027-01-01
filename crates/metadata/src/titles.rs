@@ -3,7 +3,9 @@
 //! `internal/catalog/metadata/titles.go`.
 
 use super::images::ImageKinds;
-use super::{Alias, Error, ImageRef, MovieInfo, Result, SeasonInfo, SeriesInfo, Service};
+use super::{
+    Alias, Error, ImageRef, MovieInfo, Rating, Result, SeasonInfo, SeriesInfo, Service, Trailer,
+};
 use moss_catalog::{
     Credit, TitleAlias, TitleMetadata, IMAGE_BACKDROP, IMAGE_LOGO, IMAGE_POSTER, OWNER_METADATA,
 };
@@ -39,6 +41,13 @@ pub struct TitleDetails {
     /// The provider's absolute URL of the best backdrop; empty when it has
     /// none.
     pub backdrop_url: String,
+    /// The provider's absolute URL of the title as a picture; empty when it
+    /// has none.
+    pub logo_url: String,
+    /// The provider's own rating, when it has one.
+    pub rating: Option<Rating>,
+    /// Trailers and teasers, the best first.
+    pub trailers: Vec<Trailer>,
     /// The cast and crew, as the provider orders them.
     pub credits: Vec<Credit>,
     /// The title's ids, by provider name.
@@ -313,6 +322,9 @@ impl Service {
                     images: art(&info.posters, &info.backdrops, &info.logos),
                     details: TitleDetails {
                         backdrop_url: first_url(&info.backdrops),
+                        logo_url: first_url(&info.logos),
+                        rating: info.ratings.first().cloned(),
+                        trailers: info.trailers,
                         credits: info.credits.unwrap_or_default(),
                         external_ids: ids_of(row, info.other_ids),
                         seasons: Vec::new(),
@@ -332,6 +344,9 @@ impl Service {
                     images: art(&info.posters, &info.backdrops, &info.logos),
                     details: TitleDetails {
                         backdrop_url: first_url(&info.backdrops),
+                        logo_url: first_url(&info.logos),
+                        rating: info.ratings.first().cloned(),
+                        trailers: info.trailers,
                         credits: info.credits.unwrap_or_default(),
                         external_ids: ids_of(row, info.other_ids),
                         seasons: info.seasons,

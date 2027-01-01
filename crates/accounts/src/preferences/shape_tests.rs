@@ -293,6 +293,7 @@ fn cases() -> Vec<Case> {
             good: vec![
                 json!({"version": 1}),
                 json!({"version": 1, "pinned": []}),
+                json!({"version": 1, "view": "wall"}),
                 json!({"version": 1, "pinned": [
                     {"type": "films", "era": "before-1980"},
                     {"type": "series", "language": "fr", "era": "2010s", "genre": "Noir"},
@@ -300,6 +301,7 @@ fn cases() -> Vec<Case> {
             ],
             bad: vec![
                 json!({"version": 1, "pinned": "films"}),
+                json!({"version": 1, "view": "table"}),
                 json!({"version": 1, "pinned": ["films"]}),
                 json!({"version": 1, "pinned": [{"language": "fr"}]}),
                 json!({"version": 1, "pinned": [{"type": "books"}]}),

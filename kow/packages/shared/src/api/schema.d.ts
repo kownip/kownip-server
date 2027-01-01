@@ -11859,6 +11859,26 @@ export interface components {
         TitleDetails: components["schemas"]["TitleMetadata"] & {
             /** @description The provider's absolute image URL. */
             backdrop_url?: string;
+            /** @description The title as a picture with a clear background: the provider's absolute image URL. */
+            logo_url?: string;
+            /** @description The provider's mean vote. Absent with fewer than 50 votes. */
+            rating?: {
+                /** @example tmdb */
+                source: string;
+                /** @description 0 to 10. */
+                value: number;
+                votes: number;
+            };
+            /**
+             * @description At most 6, the best first: trailers before teasers, then those in
+             *     the server's language. Absent when there is none. Each one is on
+             *     YouTube, which learns who watches when a client plays it.
+             */
+            trailers?: {
+                /** @example Official Trailer */
+                name: string;
+                youtube_id: string;
+            }[];
             /** @description At most 50, first billed first. `profile_url` is the provider's absolute image URL. */
             cast: components["schemas"]["Credit"][];
             /** @description At most 50, directors and writers first. `profile_url` is the provider's absolute image URL. */
@@ -13415,12 +13435,17 @@ export interface components {
             /** @description True shows specials (season 0). Absent: hidden. */
             specials?: boolean;
         };
-        /** @description Key `discover`. What the user pinned on the Discover page. */
+        /** @description Key `discover`. What the user pinned on the Discover page, and how it shows titles. */
         DiscoverPreference: {
             /** @enum {integer} */
             version: 1;
             /** @description In the user's order, each one once. */
             pinned?: components["schemas"]["DiscoverTopic"][];
+            /**
+             * @description `bands`: staggered tiles for each row. `wall`: all titles mixed. `shelves`: a line for each row that scrolls sideways. Absent: `bands`.
+             * @enum {string}
+             */
+            view?: "bands" | "wall" | "shelves";
         };
         /**
          * @description A mix of `getDiscover`'s parameters, and the genre that the client shows

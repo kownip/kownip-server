@@ -185,6 +185,8 @@ struct SeasonSummary {
 #[derive(Debug, Default, Deserialize)]
 struct TvDetails {
     #[serde(default)]
+    videos: super::videos::Videos,
+    #[serde(default)]
     popularity: f64,
     #[serde(default)]
     aggregate_credits: Option<super::credits::CreditResponse>,
@@ -392,16 +394,21 @@ impl Client {
         values.insert("language".to_string(), self.language().to_string());
         values.insert(
             "append_to_response".to_string(),
-            "keywords,images,external_ids,content_ratings,alternative_titles,translations,aggregate_credits"
+            "keywords,images,external_ids,content_ratings,alternative_titles,translations,aggregate_credits,videos"
                 .to_string(),
         );
         values.insert("include_image_language".to_string(), format!("{lang},null"));
+        values.insert(
+            "include_video_language".to_string(),
+            super::videos::languages(&lang),
+        );
         let path = format!("/tv/{external_id}");
         let body = self.get(&path, values).await?;
         let d: TvDetails = serde_json::from_slice(&body)
             .map_err(|e| Error::Message(format!("tmdb: decode series {external_id}: {e}")))?;
 
         let mut info = SeriesInfo {
+            trailers: super::videos::trailers(&d.videos, &lang),
             credits: self.resolve_credits(d.aggregate_credits.as_ref()).await?,
             aliases: series_aliases(&d.name, &d.alternative_titles.results, &d.translations),
             provider: self.name().to_string(),

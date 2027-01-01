@@ -10,6 +10,7 @@ mod lists;
 mod movie;
 mod showcase;
 mod tv;
+mod videos;
 
 #[cfg(test)]
 mod tests;

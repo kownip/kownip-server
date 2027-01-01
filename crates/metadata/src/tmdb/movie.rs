@@ -198,6 +198,8 @@ struct SpokenLanguage {
 #[derive(Debug, Default, Deserialize)]
 struct Details {
     #[serde(default)]
+    videos: super::videos::Videos,
+    #[serde(default)]
     popularity: f64,
     #[serde(default)]
     credits: Option<super::credits::CreditResponse>,
@@ -297,16 +299,21 @@ impl Client {
         values.insert("language".to_string(), self.language().to_string());
         values.insert(
             "append_to_response".to_string(),
-            "release_dates,keywords,images,external_ids,alternative_titles,translations,credits"
+            "release_dates,keywords,images,external_ids,alternative_titles,translations,credits,videos"
                 .to_string(),
         );
         values.insert("include_image_language".to_string(), format!("{lang},null"));
+        values.insert(
+            "include_video_language".to_string(),
+            super::videos::languages(&lang),
+        );
         let path = format!("/movie/{external_id}");
         let body = self.get(&path, values).await?;
         let d: Details = serde_json::from_slice(&body)
             .map_err(|e| Error::Message(format!("tmdb: decode movie {external_id}: {e}")))?;
 
         let mut info = MovieInfo {
+            trailers: super::videos::trailers(&d.videos, &lang),
             credits: self.resolve_credits(d.credits.as_ref()).await?,
             aliases: aliases(&d.title, &d.alternative_titles.titles, &d.translations),
             provider: self.name().to_string(),

@@ -17578,6 +17578,27 @@ components:
           required: [cast, crew, external_ids]
           properties:
             backdrop_url: { type: string, description: "The provider's absolute image URL." }
+            logo_url: { type: string, description: "The title as a picture with a clear background: the provider's absolute image URL." }
+            rating:
+              type: object
+              description: The provider's mean vote. Absent with fewer than 50 votes.
+              required: [source, value, votes]
+              properties:
+                source: { type: string, examples: [tmdb] }
+                value: { type: number, description: 0 to 10. }
+                votes: { type: integer }
+            trailers:
+              type: array
+              description: |
+                At most 6, the best first: trailers before teasers, then those in
+                the server's language. Absent when there is none. Each one is on
+                YouTube, which learns who watches when a client plays it.
+              items:
+                type: object
+                required: [name, youtube_id]
+                properties:
+                  name: { type: string, examples: [Official Trailer] }
+                  youtube_id: { type: string, pattern: "^[A-Za-z0-9_-]{6,20}$" }
             cast:
               type: array
               description: At most 50, first billed first. `profile_url` is the provider's absolute image URL.
@@ -19452,7 +19473,7 @@ components:
         specials: { type: boolean, description: "True shows specials (season 0). Absent: hidden." }
     DiscoverPreference:
       type: object
-      description: Key `discover`. What the user pinned on the Discover page.
+      description: Key `discover`. What the user pinned on the Discover page, and how it shows titles.
       additionalProperties: false
       required: [version]
       properties:
@@ -19462,6 +19483,7 @@ components:
           maxItems: 20
           description: In the user's order, each one once.
           items: { $ref: "#/components/schemas/DiscoverTopic" }
+        view: { type: string, enum: [bands, wall, shelves], description: "`bands`: staggered tiles for each row. `wall`: all titles mixed. `shelves`: a line for each row that scrolls sideways. Absent: `bands`." }
     DiscoverTopic:
       type: object
       description: |
