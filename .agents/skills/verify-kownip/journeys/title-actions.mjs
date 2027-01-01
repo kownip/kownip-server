@@ -247,7 +247,7 @@ export default async function titleActions({ page, open, app, expect, step, evid
         const epEntries = await everyEntry(p, `ta-episode-${who}.more`, acts.getByRole('button', { name: 'More', exact: true }), openSheet)
         step(`ta-episode-${who}.more: ${epEntries.map((e) => `${e.entry} → ${e.opened}`).join('; ')}`)
         expect(epEntries.length, 'the episode sheet has More entries').toBeGreaterThan(0)
-        if (await sheet.count()) await sheet.getByRole('button', { name: 'Close' }).first().click()
+        if (await sheet.count()) await sheet.getByRole('button', { name: 'Back' }).first().click()
       })
     }
   }

@@ -6,7 +6,7 @@ and button of the sheet must act on a click, also in the area that takes the dra
 ## Sub-features
 
 - `sm-search` the details sheet of a search hit: every control gets its click, and Open goes to the title page.
-- `sm-episode` the sheet of an episode on a series page.
+- `sm-episode` the page of an episode on a series page. Back closes it.
 - `sm-title` a title page in a sheet, from a card on Home.
 - `sm-admin` the Add user sheet of the admin portal.
 - In each one: a drag down by the grab bar closes the sheet.

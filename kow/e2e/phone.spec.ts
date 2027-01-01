@@ -204,7 +204,7 @@ async function twoSeasonShow(page: Page, { plays = false } = {}): Promise<string
   throw new Error(`The data has no series with two seasons${plays ? ' and all its files on the disk' : ''}.`)
 }
 
-test('390 px: a show is one page; a season swaps the episodes; the episode sheet is tall, swipes away, and plays; a tap on the picture only toggles the controls', async ({ browser }) => {
+test('390 px: a show is one page; a season swaps the episodes; the episode\'s page swipes away to the right, and plays; a tap on the picture only toggles the controls', async ({ browser }) => {
   const page = await adminPhone(browser)
   const id = await twoSeasonShow(page, { plays: true })
   await page.goto(appUrl(`/title/${id}`))
@@ -228,33 +228,32 @@ test('390 px: a show is one page; a season swaps the episodes; the episode sheet
 
   const row = list.locator('.td-pep:not(.is-missing)').first()
   const name = (await row.locator('b').textContent())!
-  const openSheet = async () => {
+  const openEpisode = async () => {
     await row.locator('button').tap()
     const sheet = page.locator('.td-sheet')
     await expect(sheet.locator('.td-sheet-title')).toHaveText(name)
-    await page.waitForTimeout(600) // the sheet has slid in
+    await page.waitForTimeout(600) // the page has slid in
     return sheet
   }
   const scroller = titleSheet.locator('.drawer-body')
   await scroller.evaluate((el) => el.scrollTo(0, 120))
   const scrollBefore = await scroller.evaluate((el) => el.scrollTop)
-  let sheet = await openSheet()
-  const top = (await sheet.boundingBox())!.y
-  expect(top, 'the sheet opens just under the top').toBeLessThanOrEqual(16 + 12)
-  // The still runs to the sheet's top edge, with the round X over its top left corner.
-  const x = (await sheet.locator('.drawer-head--float').getByRole('button', { name: 'Close' }).boundingBox())!
+  let sheet = await openEpisode()
+  expect(await sheet.boundingBox(), 'an episode is a page of the whole screen').toEqual({ x: 0, y: 0, ...page.viewportSize()! })
+  // The still runs to the top edge, with a round Back over its top left corner.
+  const x = (await sheet.locator('.drawer-head--float').getByRole('button', { name: 'Back' }).boundingBox())!
   const still = (await sheet.locator('.td-sheet-still').boundingBox())!
-  expect(Math.abs(still.y - top), 'the still starts at the top of the sheet').toBeLessThanOrEqual(1)
-  expect(x.y >= still.y && x.y + x.height <= still.y + still.height && x.x + x.width < 390 / 2, 'the X is over the still, at its left').toBe(true)
-  // The page behind the sheet does not scroll: not by a swipe on the backdrop, nor by one on the sheet.
-  await swipe(page, 195, 20, 195, 10)
+  expect(Math.abs(still.y), 'the still starts at the top').toBeLessThanOrEqual(1)
+  expect(x.y >= still.y && x.y + x.height <= still.y + still.height && x.x + x.width < 390 / 2, 'Back is over the still, at its left').toBe(true)
+  // The title behind it does not scroll, a swipe down does not close the page, and a short one to the right does not either.
   await swipe(page, 195, 600, 195, 300)
+  await swipe(page, 195, 200, 195, 700)
   await expect(sheet).toBeVisible()
-  await swipeDown(page, sheet.locator('.drawer-grab'))
+  await swipe(page, 8, 500, 300, 500)
   await expect(sheet).toHaveCount(0)
   expect(await scroller.evaluate((el) => el.scrollTop), 'the title sheet is where it was').toBe(scrollBefore)
 
-  sheet = await openSheet()
+  sheet = await openEpisode()
   await sheet.getByRole('button', { name: /^(Play|Resume · .*)$/ }).tap()
   await expect(sheet).toHaveCount(0)
   const player = page.locator('.pl[data-mode="full"]')
@@ -492,7 +491,7 @@ test('390 px: a title opens as a sheet over Home: no top bar or tab strip, X and
   const page = await adminPhone(browser)
   await page.goto(appUrl('/'))
   await expect(page.locator('.hm-main > .hero')).toBeVisible()
-  // A poster of a shelf. (A Continue watching card opens the episode's drawer over the title's.)
+  // A poster of a shelf. (A Continue watching card opens the episode's page over the title.)
   const card = page.locator('.hm-shelf').filter({ hasNot: page.getByRole('heading', { name: 'Continue watching' }) }).locator('.hm-open').first()
   await card.evaluate((el) => window.scrollTo(0, window.scrollY + el.getBoundingClientRect().top - 200))
   await page.waitForTimeout(300)
@@ -542,7 +541,7 @@ test('390 px: a title opens as a sheet over Home: no top bar or tab strip, X and
   await page.context().close()
 })
 
-test('390 px: the episode drawer opens over the title sheet and closes back to it', async ({ browser }) => {
+test('390 px: the episode\'s page opens over the title sheet and closes back to it', async ({ browser }) => {
   const page = await adminPhone(browser)
   const id = await twoSeasonShow(page)
   await page.goto(appUrl('/'))
@@ -558,8 +557,8 @@ test('390 px: the episode drawer opens over the title sheet and closes back to i
   const episode = page.locator('.td-sheet')
   await expect(episode).toBeVisible()
   await page.waitForTimeout(700)
-  await page.screenshot({ path: '/tmp/kow-phone-shots/episode-drawer-390.png' })
-  await episode.locator('.drawer-head--float').getByRole('button', { name: 'Close' }).tap()
+  await page.screenshot({ path: '/tmp/kow-phone-shots/episode-page-390.png' })
+  await episode.locator('.drawer-head--float').getByRole('button', { name: 'Back' }).tap()
   await expect(episode).toHaveCount(0)
   await expect(sheet).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.hasAttribute('data-scroll-locked')), 'the title sheet still holds the lock').toBe(true)

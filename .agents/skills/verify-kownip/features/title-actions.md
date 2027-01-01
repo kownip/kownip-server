@@ -4,7 +4,7 @@ On a film's or a series' title page every button does what it names, and every e
 names: a dialog, a page, a download or a toggle. In a choice menu (Video, Audio, Subtitles, an episode's Subtitles)
 exactly one row is checked when it opens, and after each pick exactly the picked row is checked. This holds for a
 viewer and for an admin (who has more entries), on desktop and on a phone (where the title page is a sheet and an
-episode opens its own sheet).
+episode opens its own page).
 
 ## Sub-features
 
@@ -21,7 +21,7 @@ episode opens its own sheet).
 - `ta-series-<who>` the series' page (`Test Show`): Play S1·E1, Set Watched: whole show (toggle), Collapse/Expand hero, the
   season chip, and More actions (viewer: Get Info, Report a problem; admin also Manage Episodes, History,
   Intro/Credits, Edit, Delete).
-- `ta-episode-<who>` the episode row (desktop) or the episode sheet (phone): its Subtitles menu (one checked after each
+- `ta-episode-<who>` the episode row (desktop) or the episode page (phone): its Subtitles menu (one checked after each
   pick) and every entry of its menu: Play from beginning (page), Set Watched (toggle), Details, Download, Report a
   problem; admin also Intro/Credits and Delete (cancelled).
 - `ta-details-open` from search, a held title (Breaking Bad) opens the details dialog, and its Open link opens the
@@ -33,7 +33,7 @@ acquisition off, so the title page has no request entries.
 ## How to get to it (user POV)
 
 Search or browse to a title, open it (the details dialog, then Open), and use the buttons under the title and the
-More actions menu. On a phone, tap an episode to open its sheet.
+More actions menu. On a phone, tap an episode to open its page.
 
 ## Driving it with verify-kownip
 

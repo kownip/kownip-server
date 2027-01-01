@@ -79,12 +79,15 @@ export default async function sheetMouse({ open, api, app, expect, step, evidenc
   const going = episodes.find((e) => e.season_number === 1 && e.number === 2)
   await viewer.put(`/api/v1/items/${going.id}/progress`, { position_ms: 60_000, duration_ms: 1_400_000, watched: false })
 
-  step('sm-episode: the sheet of an episode')
+  step('sm-episode: the page of an episode')
   await page.goto(app(`/title/${series.id}`))
   await page.locator('.td-pep-btn').first().click()
-  await expect(page.locator('.td-sheet')).toBeVisible()
+  const title = sheet
+  sheet = page.locator('.td-sheet') // a page: it has no grab bar, and Back closes it
   await pressAll('sm-episode')
-  await dragAway()
+  await sheet.getByRole('button', { name: 'Back' }).click()
+  await expect(sheet).toHaveCount(0)
+  sheet = title
 
   step('sm-title: a title page in a sheet')
   await page.goto(app('/'))

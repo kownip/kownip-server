@@ -1,5 +1,5 @@
-// The drawers of a phone. A Continue watching card brings in one drawer, the episode's; a swipe down closes it and leaves the title's, and a
-// second one closes the title's. Edit library is a drawer with folder tabs. Set watched changes its tick. The list and the table change places.
+// The drawers and the pages of a phone. A Continue watching card brings in the title's drawer, and then the episode's page over it from the
+// right; a swipe to the right closes the page and leaves the title, and a swipe down closes that. Edit library is a drawer with folder tabs. Set watched changes its tick. The list and the table change places.
 // Sign Out asks first. A tab of the bottom bar brings its page in from its side.
 // Run: node <skill>/bin/verify-kownip.mjs drive phone-drawers
 export default async function phoneDrawers({ open, api, app, expect, step, evidence }) {
@@ -25,6 +25,17 @@ export default async function phoneDrawers({ open, api, app, expect, step, evide
     await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
     await page.waitForTimeout(700)
   }
+  /** One finger from the left edge to the right. */
+  const swipeBack = async () => {
+    const at = (x) => [{ x, y: 500 }]
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(8) })
+    for (let x = 8; x <= 308; x += 25) {
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(x) })
+      await page.waitForTimeout(12)
+    }
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await page.waitForTimeout(700)
+  }
   /** What `read` gives on each painted frame for `ms`, while `act` runs. */
   const film = async (read, act, ms = 700) => {
     await page.evaluate(([source, length]) => {
@@ -44,20 +55,20 @@ export default async function phoneDrawers({ open, api, app, expect, step, evide
   await page.waitForTimeout(1500)
   const title = page.locator('.td-sheet-page')
   const episode = page.locator('.td-sheet')
-  step('pd-open: one drawer comes in, the episode\'s')
+  step('pd-open: the title comes in, then the episode over it from the right')
   for (let round = 0; round < 2; round++) {
     const seen = await film(() => {
-      const top = (s) => { const el = document.querySelector(s); return el && getComputedStyle(el).visibility !== 'hidden' ? Math.round(el.getBoundingClientRect().top) : null }
-      return [top('.td-sheet-page'), top('.td-sheet'), document.querySelectorAll('.td-sheet').length]
-    }, () => shelf.locator('.hm-open').first().click(), 1200)
+      const box = (s) => document.querySelector(s)?.getBoundingClientRect()
+      return [Math.round(box('.td-sheet-page')?.top ?? -1), Math.round(box('.td-sheet')?.left ?? -1), document.querySelectorAll('.td-sheet').length]
+    }, () => shelf.locator('.hm-open').first().click(), 1800)
     if (!round) step(JSON.stringify(seen.filter((_, i) => i % 3 === 0)))
-    const tops = seen.map(([, top]) => top).filter((top) => top !== null)
-    expect(Math.max(...tops)).toBeGreaterThan(300) // it came from below
-    expect(tops.every((top, i) => !i || top <= tops[i - 1] + 1)).toBe(true) // and only went up, with no jump back when the list took it over
-    expect(seen.every(([under, over]) => under === null || (over !== null && over <= 60))).toBe(true) // the title's was never seen on its own
+    const lefts = seen.map(([, left]) => left).filter((left) => left >= 0)
+    expect(Math.max(...lefts)).toBeGreaterThan(200) // it came from the right
+    expect(lefts.every((left, i) => !i || left <= lefts[i - 1] + 1)).toBe(true) // and only went left, with no jump back when the list took it over
+    expect(seen.some(([under, over]) => under >= 0 && under <= 60 && over < 0)).toBe(true) // the title was seen on its own first
     expect(Math.max(...seen.map(([, , count]) => count))).toBe(1)
     if (!round) await evidence(page, 'pd-episode')
-    await swipeDown()
+    await swipeBack()
     await expect(episode).toHaveCount(0)
     await expect(title).toBeVisible()
     if (!round) await evidence(page, 'pd-title')
@@ -79,9 +90,9 @@ export default async function phoneDrawers({ open, api, app, expect, step, evide
   await evidence(page, 'pd-watched-on')
   await watched.click()
   await page.waitForTimeout(500)
-  step('pd-x: the X slides it out')
-  const out = await film(() => { const el = document.querySelector('.td-sheet'); return el ? Math.round(el.getBoundingClientRect().top) : null }, () => episode.getByRole('button', { name: 'Close' }).click())
-  expect(out.filter((top) => top > 100).length).toBeGreaterThan(3)
+  step('pd-back: Back slides it out to the right')
+  const out = await film(() => { const el = document.querySelector('.td-sheet'); return el ? Math.round(el.getBoundingClientRect().left) : null }, () => episode.getByRole('button', { name: 'Back' }).click())
+  expect(out.filter((left) => left > 30).length).toBeGreaterThan(3)
   await expect(episode).toHaveCount(0)
   step('pd-view: the switch bounces, and the parts of the table open')
   const list = title.locator('.td-lhead')
