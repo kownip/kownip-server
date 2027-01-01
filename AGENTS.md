@@ -25,7 +25,8 @@ vars, UI strings, the website) says kownip.
 | `kownip-server/crates/vod/` | VOD engine: remux (no re-encode) MP4/MKV/WebM to HLS/DASH, opt-in transcode. Goldens are the gate. | Rust |
 | `kownip-site/` | Public website for kownip.com (landing, downloads, news, later user docs). Static, deployed on its own; not served by moss. | Astro 7, Starlight |
 | `kownip-server/regression/vod/` | Black-box pytest suite for vod (in the server repo; `make vod-check`). | Python, uv |
-| `kownip-apple/` | kownip app for iPhone and iPad (Apple TV later). GitHub `kownip/kownip-apple` (private). NIP = Native Interface for Playback. Bundle ID `com.kownip.client`. | Swift, SwiftUI, XcodeGen |
+| `kownip-apple/` | kownip apps for iPhone, iPad and Apple TV. GitHub `kownip/kownip-apple` (private). NIP = Native Interface for Playback. Bundle ID `com.kownip.client`. | Swift, SwiftUI, XcodeGen |
+| `kownip-android/` | kownip apps for Android phones, tablets and Android TV. GitHub `kownip/kownip-android` (private). | Kotlin, Compose, Gradle |
 | `kownip-credits-cnn/` | Dataset builder for the credits-detection CNN (see its `README.md`; no `AGENTS.md`). | Python, uv |
 
 When the user says "work in `<name>`", read that project's `AGENTS.md` (and its `TODO.md` and `README.md` as
