@@ -50,20 +50,35 @@ the task needs), not the whole tree. Project `CLAUDE.md` files are normally just
   `main`), so a migration must run on a database that holds rows and keep them. A migration that moves or converts
   data gets a test (pattern: `a_pending_migration_runs_on_a_database_with_rows`). The SQL rules for SQLite and
   Postgres, and when a squash into a new baseline is allowed, are in the header of `migrate.rs`.
-- **One flow, every client.** The web app, the iPhone and iPad app and the Android phone and tablet app have the same
-  flows. Only the style of the controls differs, or what a platform cannot do. The TV apps have flows of their own.
-  This counts for every change to what a person can do, is asked or is told:
-  1. **Before you build,** read the same flow in the other two clients. Compare which options there are and when each
-     one shows, their names, order and defaults, the explanations, and what is sent to the server.
+- **One flow, every client.** Clients of the same size are a group, and a group has the same flows. Only the style of the
+  controls differs, or what a platform cannot do.
+
+  | Group | Clients |
+  |---|---|
+  | Phone | iPhone, Android phone, the web app at phone width |
+  | Tablet | iPad, Android tablet, the web app at tablet width |
+  | Desktop | the web app at desktop width |
+  | TV | Apple TV, Android TV |
+
+  What kind of change it is decides how far it goes:
+  - **How a screen is laid out or used** (a drawer, a swipe, where a button is): the other clients of its group.
+  - **What a viewer can set or do** (for example, turn the Discover page on or off): every group, TV too. The TV apps give
+    it a form that works with a remote. Where a remote cannot do it well, TV leaves it out, and the setting still counts there.
+  - **The care of the server** (for example indexers, download clients, quality profiles): phone, tablet and desktop. Never TV.
+
+  For every change to what a person can do, is asked or is told:
+  1. **Before you build,** read the same flow in the other clients that it reaches. Compare which options there are and
+     when each one shows, their names, order and defaults, the explanations, and what is sent to the server.
   2. **Ask the owner if the change goes to the other clients too.** Do this each time work on one client adds or changes
      a setting or a flow, as soon as you know what changes and at the latest before you report it done. Say what is new,
-     which clients do not have it, and what you recommend. Do not ask when the request already names the clients.
-     On a yes, change them in the same piece of work. A client that has to wait gets an issue in its repo that says
-     what is missing. On a no, write down the difference (step 4). With no answer, file the issue and say so.
+     which groups and clients it should reach and why, which do not have it, and what you recommend. Do not ask when the
+     request already names the clients. On a yes, change them in the same piece of work. A client that has to wait gets
+     an issue in its repo that says what is missing. On a no, write down the difference (step 4). With no answer, file
+     the issue and say so.
   3. **Where they differ already,** make them the same. The web app decides names and grouping. Ask the owner before
      you change a default that deletes something.
-  4. **In your report,** give one line per client: same, changed, or different and why. A difference that stays on
-     purpose is written down in `docs/decisions/` of the workspace.
+  4. **In your report,** give one line per client: same, changed, left out, or different and why. A difference that stays
+     on purpose is written down in `docs/decisions/` of the workspace.
 
   Do not write the same test for each client only to prove that they match. This comparison is the check.
 - **No quick fixes. Fix the root cause.** Quality is more important than speed.
