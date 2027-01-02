@@ -196,7 +196,7 @@ pub(super) fn year_of_date(date: &str) -> i64 {
 /// Keeps `ids` (provider name to id) on the guide row `meta_id`, in
 /// external_ids under the row's id. A failure is logged: the ids only help
 /// searches for requests.
-pub(super) async fn keep_title_ids(
+async fn keep_title_ids(
     service: &Service,
     owner_kind: &str,
     meta_id: &str,
@@ -220,12 +220,16 @@ pub(super) async fn keep_title_ids(
 /// metadata row's id and the id of the library row that holds the link: a
 /// movie or series whose library already holds the title merges into the
 /// older row ([`moss_catalog::Store::link_metadata`]), and the rest of a
-/// refresh goes on with that row.
+/// refresh goes on with that row. `other_ids` (provider name to id) are kept
+/// on the metadata row before the link, which compares them: the library can
+/// hold the title from another provider. They also let a request search by a
+/// TVDB or IMDb id.
 pub(super) async fn link_title(
     service: &Service,
     owner_kind: &str,
     owner_id: &str,
     mut t: TitleMetadata,
+    other_ids: &std::collections::BTreeMap<String, String>,
 ) -> Result<(String, String)> {
     let Some(titles) = service.store.titles() else {
         return Ok((String::new(), owner_id.to_string()));
@@ -236,6 +240,7 @@ pub(super) async fn link_title(
         .upsert_title_metadata(&mut t)
         .await
         .map_err(|e| Error::Catalog(e).context("metadata: store title metadata"))?;
+    keep_title_ids(service, owner_kind, &t.id, other_ids).await;
     let ids: &[(&str, &str)] = if matches!(
         owner_kind,
         moss_catalog::OWNER_MOVIE | moss_catalog::OWNER_SERIES
