@@ -3,6 +3,9 @@
    it. These rules name two classes, so they win over that sheet's whichever of the two loads first. */
 .td-details-panel.rqc-panel { --modal-w: var(--modal-w-title); --rqc-poster-w: 168px; --rqc-h: calc(min(var(--modal-h-title), 100dvh - 2 * var(--drawer-inset)) / var(--hero-scale, 1)); --rqc-head-h: calc(var(--rqc-h) * 0.64); }
 .drawer-modal.rqc-panel { height: min(var(--modal-h-title), calc(100dvh - 2 * var(--drawer-inset))); }
+/* The words keep well clear of the panel's edges. --modal-pad is the body's own padding and --td-pad is how far the art bleeds back over
+   it, so the two are one size. */
+@media (min-width: 521px) { .drawer-modal.rqc-panel { --modal-pad: clamp(32px, 3.5vw, 56px); --td-pad: var(--modal-pad); } .drawer-modal.rqc-panel .drawer-body { padding-bottom: 40px; } }
 .td-details-panel.drawer-bottom.rqc-panel { --rqc-poster-w: 112px; --rqc-h: 88dvh; --rqc-head-h: calc(var(--rqc-h) * 0.82); }
 
 /* The panel darkens from the top, fading out lower down, from its first frame: it is glass, and without this base the
@@ -29,7 +32,8 @@
 }
 .rqc-art[data-shown] { opacity: 1; }
 /* A trailer plays over it: the picture would show in strips around the video. */
-.rqc-art[data-playing] { opacity: 0; }
+.rqc-art[data-playing] { background: var(--ground); }
+.rqc-art[data-playing] > *, .rqc-art[data-playing]::after { visibility: hidden; }
 .rqc-art::after { content: ''; position: absolute; inset: 0; background:
   linear-gradient(transparent 20%, color-mix(in srgb, var(--ground) 62%, transparent) 62%, color-mix(in srgb, var(--ground) 86%, transparent) 78%),
   linear-gradient(90deg, color-mix(in srgb, var(--ground) 62%, transparent), transparent 62%); }
