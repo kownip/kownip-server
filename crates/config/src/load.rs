@@ -227,17 +227,16 @@ pub struct Config {
     /// KOWNIP_SEGMENTS_NEW_ANYTIME=false makes seasons with new episodes wait
     /// for the quiet hours too (by default they are read right away).
     pub segments_new_off: bool,
-    /// KOWNIP_SEGMENTS_INTRODB=false stops the daily IntroDB export import
-    /// (on by default when the config is loaded from the environment).
+    /// KOWNIP_SEGMENTS_INTRODB=true imports the daily IntroDB export.
     pub segments_introdb: bool,
     /// KOWNIP_SEGMENTS_THEINTRODB=true asks TheIntroDB about each episode and movie.
     pub segments_theintrodb: bool,
     /// KOWNIP_SEGMENTS_ANISKIP=true asks AniSkip about anime episodes.
     pub segments_aniskip: bool,
-    /// KOWNIP_SEGMENTS_TRUST_COMMUNITY=false reads every season. By default
-    /// (on when loaded from the environment) episodes whose community times
-    /// pass the file check are read only as a per-season sample that checks
-    /// the community intros; such a movie is not read.
+    /// KOWNIP_SEGMENTS_TRUST_COMMUNITY=true reads episodes whose community
+    /// times pass the file check only as a per-season sample that checks the
+    /// community intros, and does not read such a movie. Off: every season is
+    /// read.
     pub segments_trust_community: bool,
     /// KOWNIP_SEGMENTS_CREDITS_MODEL: the credits model file; empty = none.
     pub segments_credits_model: String,

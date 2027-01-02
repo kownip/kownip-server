@@ -11118,7 +11118,7 @@ export interface components {
              */
             KOWNIP_SEGMENTS_NEW_ANYTIME?: "true" | "false" | null;
             /**
-             * @description Whether kownip imports intro and credits times from the IntroDB daily export (ODbL). On by default. Applies after a restart.
+             * @description Whether kownip imports intro and credits times from the IntroDB daily export (ODbL). Off by default. Applies after a restart.
              * @enum {string|null}
              */
             KOWNIP_SEGMENTS_INTRODB?: "true" | "false" | null;
@@ -11133,7 +11133,7 @@ export interface components {
              */
             KOWNIP_SEGMENTS_ANISKIP?: "true" | "false" | null;
             /**
-             * @description Whether detection trusts community times that fit the file. A movie they cover is not read. In a season, the episodes they cover are read only as a sample of three that checks the community intros; if detection mostly disagrees, the whole season is read and detection wins. On by default. Applies after a restart.
+             * @description Whether detection trusts community times that fit the file. A movie they cover is not read. In a season, the episodes they cover are read only as a sample of three that checks the community intros; if detection mostly disagrees, the whole season is read and detection wins. Off by default. Applies after a restart.
              * @enum {string|null}
              */
             KOWNIP_SEGMENTS_TRUST_COMMUNITY?: "true" | "false" | null;
