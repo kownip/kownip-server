@@ -10,7 +10,7 @@ import { AboutPage } from './about/AboutPage'
 import { DevicePage } from './preferences/DevicePage'
 import { PreferencesPage } from './preferences/PreferencesPage'
 import { DiscoverPage } from './discover/DiscoverPage'
-import { DiscoverTitlePage, SearchPage } from './search/SearchPages'
+import { SearchPage } from './search/SearchPages'
 import { LibrariesPage } from './libraries/LibrariesPage'
 import { TitlePage } from './title/TitlePages'
 import { LibraryPage } from './libraries/LibraryPage'
@@ -70,7 +70,7 @@ export function AppRoutes() {
   const tablet = useTabletLayout()
   const narrow = usePhoneLayout()
   const look = tablet ? 'page' : narrow ? 'sheet' : 'route'
-  const titleOpen = !!matchPath('/title/:id', pathname)
+  const titleOpen = !!matchPath('/title/:id', pathname) || !!matchPath('/discover/:id', pathname)
   const elsewhere = !titleOpen && !matchPath('/watch/:id', pathname)
   const [opensAs, setOpensAs] = useState<'page' | 'sheet' | 'route'>(look)
   if (elsewhere && opensAs !== look) setOpensAs(look)
@@ -190,7 +190,6 @@ export function AppRoutes() {
       <Route element={<RequireAuth><ToastProvider><AppLayout /></ToastProvider></RequireAuth>}>
         <Route path="search" element={<SearchPage />} />
         <Route path="discover" element={<DiscoverPage />} />
-        <Route path="discover/:id" element={<DiscoverTitlePage />} />
         <Route path="requests" element={<MyRequestsPage />} />
         <Route path="library" element={<LibrariesPage />} />
         <Route path="library/:id" element={<LibraryPage />} />
@@ -198,6 +197,7 @@ export function AppRoutes() {
       </Route>
       <Route path="/" element={<RequireAuth><ToastProvider><HomePage chrome={tokensChrome} /></ToastProvider></RequireAuth>} />
       <Route path="title/:id" element={<RequireAuth><ToastProvider><TitlePage /></ToastProvider></RequireAuth>} />
+      <Route path="discover/:id" element={<RequireAuth><ToastProvider><TitlePage discovery /></ToastProvider></RequireAuth>} />
       <Route path="calendar" element={<RequireAuth><ToastProvider><CalendarGate><CalendarPage /></CalendarGate></ToastProvider></RequireAuth>} />
       <Route path="watch-party" element={<RequireAuth><ToastProvider><WatchPartyGate><WatchPartyPage /></WatchPartyGate></ToastProvider></RequireAuth>} />
       <Route path="watch-party/invite" element={<RequireAuth><ToastProvider><WatchPartyGate><WatchPartyInvitePage /></WatchPartyGate></ToastProvider></RequireAuth>} />
@@ -211,7 +211,9 @@ export function AppRoutes() {
     </Routes>
     {/* A phone has one sheet, which shows the title of the address. A tablet has a page for each title. */}
     {sheet && (opensAs === 'page' ? titles : titles.slice(-1)).map(({ at, placed }) => (
-      <Routes key={opensAs === 'page' ? at.key : 'sheet'} location={opensAs === 'page' ? at : location}><Route path="title/:id" element={<RequireAuth><ToastProvider><TitleSheet page={opensAs === 'page'} placed={placed} onClose={closeSheet} /></ToastProvider></RequireAuth>} /></Routes>
+      <Routes key={opensAs === 'page' ? at.key : 'sheet'} location={opensAs === 'page' ? at : location}>
+        {[false, true].map((discovery) => <Route key={String(discovery)} path={discovery ? 'discover/:id' : 'title/:id'} element={<RequireAuth><ToastProvider><TitleSheet discovery={discovery} page={opensAs === 'page'} placed={placed} onClose={closeSheet} /></ToastProvider></RequireAuth>} />)}
+      </Routes>
     ))}
     </ErrorBoundary>
     </>

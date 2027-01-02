@@ -1,6 +1,5 @@
-/* Manual Search (ReleaseSearch.tsx): a sortable table of releases in the modal panel. Tokens and material roles only.
-   Every fact has a column of a fixed width, so quality, indexer and size are read down the list; the name takes the rest, on one
-   line. In the phone layout the panel is a bottom sheet (Drawer) and a release is two or three lines, with the same columns under the same heads. */
+/* Manual Search (ReleaseSearch.tsx): a sortable table of releases in the modal panel. The whole name takes the room, with what the
+   release is in chips under it; quality, size and age are columns after it. In the phone layout the panel is a bottom sheet (Drawer). */
 
 .rs-state { display: grid; justify-items: start; gap: 12px; margin: 0; padding: 24px 0; color: var(--muted); font-size: var(--fs-sm); }
 .rs-state p { margin: 0; }
@@ -11,34 +10,23 @@
 
 .rs-failures { display: grid; gap: 4px; margin: 0 0 12px; padding: 10px 14px; border: 1px solid var(--notice-line); border-radius: var(--radius-item); background: var(--notice-tint); list-style: none; color: var(--text); font-size: var(--fs-xs); }
 
-.rs-scroll { overflow-x: auto; border-radius: var(--radius-item); overscroll-behavior-x: contain; }
-.rs-scroll:focus-visible:where([data-input-mode="keyboard"] *) { outline: 2px solid var(--accent); --focus-ring-rest: 2px; }
+.rs-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+/* The chevron of the icon set points to the side. */
+.rs-turn svg { rotate: 90deg; transition: rotate var(--dur-base) var(--ease-soft); }
+.rs-turn[data-dir='ascending'] svg { rotate: -90deg; }
 
-.rs-table { width: 100%; min-width: 1000px; border-collapse: collapse; table-layout: fixed; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
-.rs-table :is(th, td) { box-sizing: border-box; padding: 0 14px; border-bottom: 1px solid var(--surface-line); overflow: hidden; text-align: start; text-overflow: ellipsis; vertical-align: middle; white-space: nowrap; }
-.rs-table th { height: 36px; color: var(--faint); font-size: var(--fs-xs); font-weight: 500; }
-.rs-table td { height: 52px; color: var(--muted); }
+.rs-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.rs-table :is(th, td) { box-sizing: border-box; padding: 12px; border-bottom: 1px solid var(--surface-line); text-align: start; vertical-align: top; white-space: nowrap; }
+.rs-table th { padding-block: 0; height: 36px; color: var(--faint); font-size: var(--fs-xs); font-weight: 500; }
+.rs-table td { color: var(--muted); line-height: 22px; }
 .rs-table .rs-num { text-align: end; }
-.rs-table td:is(.rs-quality, .rs-title, .rs-languages, .rs-size) { color: var(--text); }
-@media (--wide) {
-  /* A line before each part: the name, what is in it, where it comes from, the verdict. */
-  .rs-table :is(.rs-title, .rs-languages, .rs-group, .rs-verdict) { border-inline-start: 1px solid var(--surface-line); }
-  .rs-table th { overflow: visible; }
-  .rs-quality { width: 140px; }
-  .rs-languages { width: 150px; }
-  .rs-size { width: 84px; }
-  .rs-group { width: 116px; }
-  .rs-source { width: 120px; }
-  [data-mixed] .rs-source { width: 172px; }
-  .rs-age { width: 66px; }
-  .rs-score { width: 74px; }
-  .rs-peers { width: 82px; }
-  .rs-verdict { width: 76px; }
-  .rs-table .rs-grab-col { width: 92px; padding-inline: 0 4px; }
-  .rs-title .rs-proto { display: none; }
-}
+.rs-quality { width: 150px; }
+.rs-size { width: 92px; }
+.rs-age { width: 76px; }
+.rs-score { width: 80px; }
+.rs-peers { width: 92px; }
 
-.rs-sort { display: inline-flex; align-items: center; gap: 4px; padding: 4px 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.rs-sort { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
 .rs-sort:hover, th[aria-sort] .rs-sort { color: var(--text); }
 .rs-num .rs-sort { flex-direction: row-reverse; }
 /* The sort arrow: a small chevron, up for ascending and down for descending; none until the column is sorted. */
@@ -46,84 +34,43 @@
 .rs-arrow[data-dir] { opacity: 1; }
 .rs-arrow[data-dir='ascending'] { transform: translateY(2px) rotate(-135deg); }
 
-/* The name without its group: one line, clipped. A press opens all of it. */
-.rs-name { display: block; max-width: 100%; margin: 0; padding: 6px 0; overflow: hidden; border: 0; background: none; color: inherit; font: inherit; text-align: start; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
-.rs-name:hover { text-decoration: underline; text-decoration-color: var(--faint); text-underline-offset: 3px; }
-.rs-name-pop p { margin: 0; overflow-wrap: anywhere; }
-.rs-name-pop .rs-dim { margin-top: 6px; color: var(--muted); }
-.rs-name-pop a { display: inline-block; margin-top: 8px; color: var(--accent); }
-.rs-proto { margin-inline-start: 8px; color: var(--faint); font-size: var(--fs-xs); }
+/* The row is one button: the name's ::after covers it. The link of the indexer stands above that. */
+.rs-table tbody tr { position: relative; }
+.rs-name { display: inline; margin: 0; padding: 0; border: 0; background: none; color: var(--text); font: inherit; font-weight: 500; text-align: start; overflow-wrap: anywhere; white-space: normal; cursor: pointer; }
+.rs-name::after { content: ''; position: absolute; inset: 0; border-radius: var(--radius-item); transition: background-color var(--dur-fast) var(--ease-soft); }
+.rs-name:disabled { cursor: default; }
+.rs-name:focus-visible:where([data-input-mode="keyboard"] *) { outline: none; }
+.rs-name:focus-visible:where([data-input-mode="keyboard"] *)::after { outline: 2px solid var(--accent); outline-offset: -2px; }
+@media (hover: hover) { .rs-name:not(:disabled):hover::after { background: var(--glass-row-hover); } }
+[data-refused] .rs-name { color: var(--muted); }
 
-/* The quality, the one badge of a row. */
-.rs-tag { display: inline-flex; align-items: center; max-width: 100%; padding: 1px 9px; border-radius: var(--radius-control); background: var(--pill-neutral-bg); color: var(--pill-neutral-ink); font-size: var(--fs-xs); font-weight: 500; white-space: nowrap; }
+.rs-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0; padding: 0; list-style: none; }
+.rs-chip { box-sizing: border-box; max-width: 100%; padding: 2px 9px; border-radius: var(--radius-control); background: var(--pill-neutral-bg); color: var(--muted); font-size: var(--fs-xs); font-weight: 500; line-height: 18px; white-space: normal; overflow-wrap: anywhere; }
+.rs-chip[data-tone='accent'] { background: var(--pill-positive-bg); color: var(--pill-positive-ink); }
+.rs-chip b { color: var(--text); font-weight: 600; }
+.rs-chip a { position: relative; z-index: 1; color: inherit; text-decoration: underline; text-decoration-color: var(--faint); text-underline-offset: 3px; }
+.rs-chip a:hover { color: var(--text); }
+td.rs-quality .rs-chip { display: inline-block; }
+.rs-refused { display: grid; gap: 2px; margin: 8px 0 0; padding: 0; list-style: none; color: var(--negative); font-size: var(--fs-xs); line-height: 18px; white-space: normal; }
+.rs-asked { overflow-wrap: anywhere; }
+.rs-reasons { display: grid; gap: 4px; margin: 8px 0 0; padding-inline-start: 18px; }
 
-.rs-verdict svg { display: block; width: 18px; height: 18px; }
-.rs-ok { display: inline-grid; color: var(--positive); }
-.rs-why { display: inline-grid; place-items: center; width: 28px; height: 28px; margin: -5px; padding: 0; border: 0; border-radius: var(--radius-control); background: none; color: var(--negative); cursor: pointer; }
-.rs-why:hover, .rs-why:focus-visible:where([data-input-mode="keyboard"] *) { background: var(--active); }
-
-/* The reasons for a refusal. Where the browser has anchor positioning it opens under its button (flipping to fit);
-   elsewhere it stays the default popover in the middle of the window. */
-.rs-pop { max-width: min(360px, calc(100vw - 32px)); margin: auto; padding: 12px 14px; border: 0; color: var(--text); font-size: var(--fs-xs); white-space: normal; }
-@supports (position-area: block-end) {
-  .rs-pop { inset: auto; margin: 4px 0; position-area: block-end span-inline-end; position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline; }
-}
-.rs-pop-head { margin: 0 0 6px; color: var(--faint); font-weight: 600; }
-.rs-pop ul, .rs-reasons { display: grid; gap: 4px; margin: 0; padding-inline-start: 18px; }
-.confirm-body .rs-reasons { margin-top: 8px; }
-
-/* The score opens the custom formats the release matches, each with its signed score. */
-.rs-cf { margin: -4px -6px; padding: 4px 6px; border: 0; border-radius: var(--radius-control); background: none; color: inherit; font: inherit; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
-.rs-cf:hover, .rs-cf:focus-visible:where([data-input-mode="keyboard"] *) { background: var(--active); }
-.rs-cf-pop { text-align: start; }
-.rs-pop.rs-cf-pop ul { padding-inline-start: 0; list-style: none; }
-.rs-cf-pop li { display: flex; justify-content: space-between; gap: 16px; }
-.rs-cf-score { font-variant-numeric: tabular-nums; }
-.rs-cf-none { margin: 0; color: var(--muted); }
-
-.rs-table .rs-grab-col { text-align: end; }
-.rs-grab { height: var(--control-height-sm); padding: 0 12px; font-size: var(--fs-xs); }
-.rs-grab:disabled { cursor: default; opacity: 0.6; }
-tr[data-grabbed] .rs-grab { color: var(--positive); opacity: 1; }
-
-/* The phone layout: the heads and the releases are grids of the same columns. On a tablet the facts are the first line and the
-   name the second. Peers are in the name's popover. */
+/* Score and peers are columns where there is room, and chips where there is not. */
 .rs { --sheet-w: 860px; --sheet-h: 100%; }
-@media (--phone) {
-  .rs-table { --rs-cols: 118px minmax(0, 1.2fr) 60px minmax(0, 1fr) minmax(0, 1fr) 44px 48px 44px 64px; --rs-heads: "quality languages size group source age score verdict grab"; --rs-areas: var(--rs-heads) "title title title title title title title verdict grab"; min-width: 0; }
-  .rs-table, .rs-table :is(thead, tbody) { display: block; }
-  .rs-table tr { display: grid; grid-template-columns: var(--rs-cols); column-gap: 10px; align-items: center; border-bottom: 1px solid var(--surface-line); }
-  .rs-table thead tr { grid-template-areas: var(--rs-heads); }
-  .rs-table tbody tr { box-sizing: border-box; grid-template-areas: var(--rs-areas); align-content: center; row-gap: 4px; height: 80px; }
-  .rs-table tr > :is(th, td) { width: auto; height: auto; padding: 0; border: 0; }
-  .rs-table tr > .rs-num { text-align: start; }
-  .rs-num .rs-sort { flex-direction: row; }
-  .rs-sort { min-height: var(--control-height); }
-  .rs-table th:is(.rs-title, .rs-grab-col), .rs-table .rs-peers { display: none; }
-  .rs-quality { grid-area: quality; }
-  .rs-languages { grid-area: languages; }
-  .rs-size { grid-area: size; }
-  .rs-group { grid-area: group; }
-  .rs-source { grid-area: source; }
-  .rs-age { grid-area: age; }
-  .rs-score { grid-area: score; }
-  .rs-title { grid-area: title; }
-  .rs-table td.rs-title { display: flex; align-items: baseline; color: var(--muted); font-size: var(--fs-xs); }
-  .rs-name { min-width: 0; }
-  .rs-source .rs-proto { display: none; }
-  .rs-table .rs-verdict { grid-area: verdict; justify-self: center; }
-  .rs-table .rs-grab-col { grid-area: grab; }
-  .rs-grab { height: var(--control-height); }
-}
-/* A phone: quality and language, then the numbers and the group, then the name and the indexer. The heads are a line of sort
-   buttons that scrolls sideways. */
-@media (max-width: 760px) {
-  .rs-table { --rs-cols: 54px 40px 38px minmax(0, 1fr) 28px 66px; --rs-areas: "quality quality quality languages verdict grab" "size age score group verdict grab" "title title title title source source"; }
-  .rs-table thead tr { display: flex; gap: var(--space-md); overflow-x: auto; scrollbar-width: none; }
-  .rs-table th { flex: none; }
-  .rs-table th.rs-title { display: block; }
-  .rs-table tbody tr { row-gap: 2px; height: 108px; }
-  .rs-table td:not(.rs-quality, .rs-grab-col, .rs-verdict) { font-size: var(--fs-xs); }
+@media (width >= 1100px) { .rs-in-column { display: none; } }
+@media (width < 1100px) { .rs-table :is(.rs-score, .rs-peers) { display: none; } }
+/* A phone: the name, then the quality, the size and the age on one line, then the chips and the reasons. The list is sorted with Sort. */
+@media (width <= 760px) {
+  .rs-table thead { display: none; }
+  .rs-table, .rs-table tbody { display: block; }
+  .rs-table tbody tr { display: grid; grid-template-columns: auto auto 1fr; align-items: center; gap: 8px 12px; padding: 14px 0; border-bottom: 1px solid var(--surface-line); }
+  .rs-table td { width: auto; padding: 0; border: 0; }
+  .rs-table td.rs-title { display: contents; }
+  .rs-table .rs-num { text-align: start; font-size: var(--fs-xs); }
+  .rs-name, .rs-chips, .rs-refused { grid-column: 1 / -1; margin: 0; }
+  .rs-name { order: -1; }
+  .rs-chips { order: 1; }
+  .rs-refused { order: 2; }
 }
 
 /* Search again, in the header before the close X, with the age of a cached answer beside it. */

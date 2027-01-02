@@ -1,0 +1,64 @@
+/* The page of an episode (EpisodePage.tsx), a drawer over the series at every width. Wide (also a tablet on its side): the words at the left, ending level with the foot of
+   the picture at the right. Upright: the picture on top, the name on its foot, and the rest under it. */
+.ep { --ep-z: 1; --z: 1; --page-x: 0px; --td-inset: 0px; --ep-x: var(--gap); --tt-x: var(--ep-x); }
+/* A drawer zooms what is in it (Drawer.css), so a length of the window is divided by the zoom. */
+@media (min-width: 521px) { .ep { --ep-z: var(--hero-scale, 1); --ep-x: 28px; } }
+@media (--beside) { .ep { --ep-x: max(56px, (100% - 1900px) / 2); } }
+.ep.drawer-float .drawer-body { padding: 0 0 calc(32px + env(safe-area-inset-bottom, 0px)); }
+/* The colours of the picture lie behind all of it. */
+.ep .drawer-body > :not(.td-wash) { position: relative; z-index: 1; }
+.ep .td-wash-img { transition: opacity var(--dur-slow) var(--ease-soft); }
+.ep .td-wash-img[data-missing] { filter: blur(3px) grayscale(1); }
+
+.ep-top { display: grid; }
+.ep-pic { --ep-foot: linear-gradient(#000 48%, transparent); position: relative; grid-area: 1 / 1; aspect-ratio: 16 / 10; width: 100%; max-height: calc(56dvh / var(--ep-z)); overflow: hidden; -webkit-mask-image: var(--ep-foot); mask-image: var(--ep-foot); }
+.ep-pic > * { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity var(--dur-slow) var(--ease-soft); }
+.ep-pic > [data-in] { opacity: 1; }
+.ep-pic > i { background: var(--skeleton); }
+.ep-pic > [data-missing] { filter: grayscale(1) brightness(0.7); }
+/* The words of the next episode fade in where the ones before stood. */
+.ep-words, .ep-story, .ep-facts { animation: tt-in var(--dur-slow) var(--ease-soft); --reduced-animation: var(--reduced-fade); }
+.ep-copy { display: contents; }
+.ep-copy > * { margin-inline: var(--gap); }
+@media (min-width: 521px) { .ep-copy > * { margin-inline: 28px; } }
+.ep-words { position: relative; grid-area: 1 / 1; align-self: end; min-width: 0; text-shadow: 0 1px 12px var(--scrim); }
+.ep-place { margin: 0; color: var(--meta); font-size: var(--fs-sm); font-weight: 600; letter-spacing: 0.02em; }
+.ep-title { display: -webkit-box; margin: 4px 0 0; overflow: hidden; font-size: var(--fs-xl); font-weight: 700; letter-spacing: -0.01em; line-height: 1.15; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; text-wrap: balance; }
+.ep-meta { margin: 6px 0 0; color: var(--meta); font-size: var(--fs-sm); }
+.ep .big-row { margin-top: 16px; }
+.ep .ep-play-sk { flex: 1 1 0; max-width: 280px; height: var(--big-h); border-radius: var(--radius-control); }
+.ep .tt-under { font-size: var(--fs-sm); }
+/* Always the height of three lines: the row under it stays where it is when another episode is chosen. */
+.ep-story { min-height: calc(3 * 1.45em); margin-top: 16px; font-size: var(--fs-md); }
+.ep-story .tt-story { --story-lines: 3; margin-top: 0; }
+@media (--beside) {
+  .ep-top { --ep-w: min(62%, 66dvh / var(--ep-z) * 16 / 9); grid-template-columns: minmax(0, 1fr) var(--ep-w); column-gap: 24px; align-items: end; padding-left: var(--ep-x); padding-right: max(0px, (100% - 1900px) / 2); }
+  .ep-pic { --ep-side: linear-gradient(90deg, transparent, #000 34%); grid-column: 2; aspect-ratio: 16 / 9; max-height: none; -webkit-mask-image: linear-gradient(#000 62%, transparent), var(--ep-side); mask-image: linear-gradient(#000 62%, transparent), var(--ep-side); -webkit-mask-composite: source-in; mask-composite: intersect; }
+  .ep-copy { display: block; grid-area: 1 / 1; min-width: 0; padding-top: 72px; }
+  .ep-copy > * { margin-inline: 0; }
+  .ep-title { margin-top: 8px; font-size: clamp(32px, 3vw / var(--ep-z), 48px); -webkit-line-clamp: 3; line-clamp: 3; }
+  .ep-meta { margin-top: 10px; }
+  .ep .big-row { margin-top: 22px; }
+  .ep-story { margin-top: 20px; }
+}
+
+/* ---- the episodes of the season ---- */
+.ep-season { margin-top: 26px; }
+.ep-season .shelf { padding-bottom: 14px; }
+/* Room for the ring of the one on the page. */
+.ep-season .shelf-row { padding-block: 4px; }
+.ep-card { display: grid; width: 200px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.ep-card[aria-current] { cursor: default; }
+.ep-card-pic { position: relative; display: block; aspect-ratio: 16 / 9; margin-bottom: 8px; overflow: hidden; border-radius: var(--radius-item); }
+.ep-card-pic[data-material='tile'] { border: 0; background: var(--skeleton); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; }
+.ep-card-pic > img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.ep-card[data-missing] .ep-card-pic > img { filter: grayscale(1) brightness(0.55); }
+.ep-card[aria-current] .ep-card-pic[data-material='tile'] { box-shadow: 0 0 0 3px var(--accent); }
+.ep-card-done { position: absolute; top: 6px; right: 6px; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--accent); color: var(--ground); }
+.ep-card-done svg { width: 13px; height: 13px; }
+.ep-card small { color: var(--muted); font-size: var(--fs-2xs); font-weight: 600; }
+.ep-card[aria-current] small { color: var(--accent); }
+.ep-card b { overflow: hidden; font-size: var(--fs-sm); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.ep-card > span:last-child:not(.ep-card-pic) { color: var(--muted); font-size: var(--fs-xs); }
+.ep-facts { padding-inline: var(--ep-x); }
+@media (--phone) { .ep-card { width: 164px; } }

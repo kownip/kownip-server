@@ -46,15 +46,11 @@ async function search() {
   fireEvent.change(await screen.findByRole('searchbox', { name: 'Search' }), { target: { value: 'dune' } })
 }
 
-test('a title that no library holds opens its request card in place, and closing it goes back to the Search button', async () => {
+test('a title that no library holds opens its page, and the search is closed', async () => {
   await search()
   fireEvent.click(await screen.findByRole('button', { name: /^Dune: Part Two/ }))
-  const card = await screen.findByRole('dialog', { name: 'Dune: Part Two' })
+  await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/discover/d1'))
   expect(screen.queryByRole('searchbox', { hidden: true })).toBeNull()
-  expect(screen.getByTestId('where')).toHaveTextContent(/^\/$/)
-  fireEvent.click(within(card).getByRole('button', { name: 'Close' }))
-  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
-  expect(screen.getByRole('button', { name: 'Search' })).toHaveFocus()
 })
 
 test('a title in a library opens its page', async () => {

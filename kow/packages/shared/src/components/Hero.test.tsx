@@ -1,6 +1,6 @@
 import { act, cleanup, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import { Hero, HeroTitle } from './Hero'
+import { Hero } from './Hero'
 
 afterEach(cleanup)
 
@@ -50,11 +50,4 @@ it('measures the text block again when only its padding changes', () => {
     act(() => paddingChanges.forEach((changed) => changed()))
     expect(screen.getByRole('region', { name: 'First' }).style.getPropertyValue('--foot')).toBe('700px')
   } finally { vi.unstubAllGlobals(); height.mockRestore() }
-})
-
-it('puts a text title in the element that is clamped, with and without a button around it', () => {
-  const { container, rerender } = render(<HeroTitle title="A very long title" />)
-  expect(container.querySelector('.hero-title-text')).toHaveTextContent('A very long title')
-  rerender(<HeroTitle title="A very long title" onOpen={() => {}} />)
-  expect(screen.getByRole('button', { name: 'A very long title' }).querySelector('.hero-title-text')).toHaveTextContent('A very long title')
 })

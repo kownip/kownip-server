@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest'
 import type { NavigateFunction } from 'react-router'
-import { TITLE_ART, arrivedByCard, closeTitle, openTitle, restoreCardFocus, toggleTitleHero } from './transition'
+import { TITLE_ART, arrivedByCard, closeTitle, openTitle, restoreCardFocus } from './transition'
 
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); document.documentElement.removeAttribute('data-opening') })
 
@@ -21,11 +21,6 @@ test('reduced motion opens immediately without a view transition', () => {
     expect(transition).not.toHaveBeenCalled()
     expect(arrivedByCard()).toBe(true) // so nothing on the page fades in
     expect(document.documentElement).not.toHaveAttribute('data-opening')
-    const toggle = vi.fn()
-    toggleTitleHero(toggle, true)
-    expect(toggle).toHaveBeenCalledOnce()
-    expect(transition).not.toHaveBeenCalled()
-    expect(document.documentElement).not.toHaveAttribute('data-title-folding')
   } finally {
     Reflect.deleteProperty(document, 'startViewTransition')
   }
@@ -33,7 +28,7 @@ test('reduced motion opens immediately without a view transition', () => {
 
 test('Back includes the hero in the page fade and preserves card focus', () => {
   const hero = document.createElement('section')
-  hero.className = 'hero'
+  hero.className = 'tt-hero'
   hero.style.viewTransitionName = TITLE_ART
   document.body.append(hero)
   const seen: string[] = []
@@ -62,7 +57,7 @@ test('closing a title that was opened by a link goes to Home, not to the site be
   expect(navigate).toHaveBeenCalledExactlyOnceWith('/', { replace: true })
 })
 
-test('phone: Back shrinks the title header into the card it was opened from, and the name lasts only for the transition', async () => {
+test('phone: Back shrinks the top of the title into the card it was opened from, and the name lasts only for the transition', async () => {
   vi.stubGlobal('matchMedia', vi.fn((query: string) => ({ matches: query.includes('max-width: 760px'), media: query })))
   let finish!: () => void
   const finished = new Promise<void>((resolve) => { finish = resolve })
@@ -72,7 +67,7 @@ test('phone: Back shrinks the title header into the card it was opened from, and
   const el = card()
   document.body.append(el)
   openTitle(navigate, el, '/title/t1', { shelf: 'Just Added', id: 't1' })
-  const top = Object.assign(document.createElement('div'), { className: 'td-ph-top' })
+  const top = Object.assign(document.createElement('div'), { className: 'tt-hero' })
   document.body.append(top)
   closeTitle(navigate)
   expect(top.style.viewTransitionName).toBe(TITLE_ART)

@@ -13,12 +13,12 @@ export { PHONE_QUERY, PhoneTopBar, usePhoneLayout }
 
 export type PhoneTab = 'home' | 'library' | 'search' | 'discover' | 'calendar' | 'watchParty' | 'more'
 
-/** The tab to mark for a route: Library for `library/*`, Search for `search` and `discover/*` (a card over it), Discover for `discover`, Calendar for `calendar`, Watch Party for `watch-party/*`, More for More and the pages under it (My Requests,
-    Sign in a Device, Preferences, Server Settings, About), Home for `/`. A title marks none. */
+/** The tab to mark for a route: Library for `library/*`, Search for `search`, Discover for `discover`, Calendar for `calendar`, Watch Party for `watch-party/*`, More for More and the pages under it (My Requests,
+    Sign in a Device, Preferences, Server Settings, About), Home for `/`. A title (`title/*`, `discover/*`) marks none. */
 export function currentTab(pathname: string): PhoneTab | null {
   if (pathname === '/' || pathname === '') return 'home'
   if (pathname === '/library' || pathname.startsWith('/library/')) return 'library'
-  if (pathname === '/search' || pathname.startsWith('/discover/')) return 'search'
+  if (pathname === '/search') return 'search'
   if (pathname === '/discover') return 'discover'
   if (pathname === '/calendar') return 'calendar'
   if (pathname === '/watch-party' || pathname.startsWith('/watch-party/')) return 'watchParty'
@@ -140,22 +140,22 @@ export function PhoneTabs({ hidden = false }: { hidden?: boolean } = {}) {
 
 /** The floating Back button and the tab strip, in the phone layout only. Home has the mark at the top left: it is part of the page, so
     it scrolls away with the artwork. */
-export function PhoneChrome({ hidden, onBack }: { hidden: boolean; onBack?: () => void }) {
+export function PhoneChrome({ hidden, onBack, actions }: { hidden: boolean; onBack?: () => void; actions?: ReactNode }) {
   const phone = usePhoneLayout()
   const { pathname } = useLocation()
   if (!phone) return null
   return (
     <>
       {pathname === '/' && <KownipMark className="ph-mark" />}
-      <PhoneTopBar hidden={hidden} onBack={onBack} />
+      <PhoneTopBar hidden={hidden} onBack={onBack} actions={actions} />
       <PhoneTabs hidden={hidden} />
     </>
   )
 }
 
 /** The phone chrome for a page that scrolls the window (Home, a title, More), with its own hide-on-scroll. */
-export function WindowPhoneChrome({ onBack }: { onBack?: () => void }) {
+export function WindowPhoneChrome({ onBack, actions }: { onBack?: () => void; actions?: ReactNode }) {
   const { pathname } = useLocation()
   const hidden = useHideOnScroll('window', pathname)
-  return <PhoneChrome hidden={hidden} onBack={onBack} />
+  return <PhoneChrome hidden={hidden} onBack={onBack} actions={actions} />
 }

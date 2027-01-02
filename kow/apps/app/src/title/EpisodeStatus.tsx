@@ -1,13 +1,10 @@
 // The status dialog of an episode (or a film) that is on the way: the download (its stage, what went wrong, the
 // release), where it is on the way to the library, and every action on it, in one place. The status pill on the selected row opens it, as does
-// Status in the row's "…" menu. On a phone it is a bottom sheet, which the status pill and the summary in the episode's
-// sheet (or a film's header) open: SheetAcquisition.
+// Status in the row's "…" menu, and the large button of an episode's page and of a title. On a phone it is a bottom sheet.
 import { useState, type CSSProperties, type ReactNode } from 'react'
-import { useNavigate } from 'react-router'
-import { ChevronIcon, DotsIcon, DownloadIcon, Drawer, ExternalIcon, FolderIcon, LibraryIcon, ReleasesIcon, RequestsIcon, SearchIcon, VerifyIcon, WarningIcon, type MenuEntry } from '@kow/shared'
-import { ActivityIcon, StatusPill, grabDownloadsPath, jobOf, jobPath, statusMenu, useAcquisitionControls, type ActionGroup, type StatusAction } from './AcquisitionStatus'
-import { ActionRow, LabelledAction, LabelledMenu } from './LabelledActions'
-import { activityLabel, ago, barMode, detailLine, downloadedLine, etaLine, requestedLine, scopeLine, speedLine, statusSteps, statusTone, until, type AcquisitionActions, type EpisodeActivity } from './acquisition'
+import { DownloadIcon, Drawer, FolderIcon, LibraryIcon, ReleasesIcon, RequestsIcon, SearchIcon, VerifyIcon, WarningIcon, type MenuEntry } from '@kow/shared'
+import { ActivityIcon, statusMenu, useAcquisitionControls, type ActionGroup, type StatusAction } from './AcquisitionStatus'
+import { problemOf, activityLabel, ago, barMode, detailLine, downloadedLine, etaLine, requestedLine, scopeLine, speedLine, statusSteps, statusTone, until, type AcquisitionActions, type EpisodeActivity } from './acquisition'
 import './EpisodeStatus.css'
 
 /** The icon in each stage's node. */
@@ -15,9 +12,6 @@ const STEP_ICON: Record<string, ReactNode> = {
   requested: <RequestsIcon />, searched: <SearchIcon />, grabbed: <ReleasesIcon />, downloaded: <DownloadIcon />,
   verified: <VerifyIcon />, imported: <FolderIcon />, library: <LibraryIcon />,
 }
-
-/** What went wrong, when something did: the client's or moss's own words. */
-const problemOf = (a: EpisodeActivity) => (a.kind === 'failed' || a.kind === 'import_failed' || a.kind === 'stalled' || (a.kind === 'queued' && !!a.message) ? a.message : a.failure)
 
 /** A menu entry with an action: the searches that the dialog and the menu list with the status actions. */
 const actionOf = (e: MenuEntry) => (typeof e === 'object' && 'onSelect' in e ? e : null)
@@ -198,73 +192,4 @@ export function useEpisodeStatus({ a, admin, actions, onChoose, searches = [], t
     </>
   )
   return { active: live, controls, menu, onStatus, dialogs }
-}
-
-/* ---- the phone ---- */
-
-/** The words of the summary: the release and its facts (or what went wrong), else what moss waits for and who asked.
-    `named`: the button above is an action and does not say the state, so the summary does. */
-function summaryOf(a: EpisodeActivity, named: boolean): [title: string, sub: string] {
-  const grab = a.grab
-  if (grab && a.upgrading) return [activityLabel(a), problemOf(a) ?? grab.release_title]
-  if (grab) return [grab.release_title, problemOf(a) ?? [grab.quality_name ?? grab.quality, downloadedLine(a), grab.indexer_name].filter((t) => t && t !== '—').join(' · ')]
-  if (named) return [activityLabel(a), detailLine(a)]
-  const asked = `Requested ${requestedLine(a)}`
-  return a.kind === 'requested' ? [asked, scopeLine(a.item, a.series)] : [a.failure ?? detailLine(a), asked]
-}
-
-/** The phone's part while something is on the way, in the episode's sheet and a film's header: the status pill across
-    it (or the action moss waits for: Search now, Approve), the labelled actions (More holds an administrator's
-    searches), then a short summary. The pill and the summary open the status in a sheet of its own on top. An upgrade
-    shows only the summary: Play has the place of the pill. */
-export function SheetAcquisition({ a, title, admin, actions, onChoose, searches = [], others }: {
-  a: EpisodeActivity; /** What the status is about. */ title: string; admin: boolean; actions: AcquisitionActions; onChoose?: () => void; searches?: MenuEntry[]
-  /** The title's own actions, in the same row after the download's. `links` go first in their More menu: the link to the
-      download or the job, when the row has no room for it. */
-  others?: (links: MenuEntry[]) => ReactNode
-}) {
-  const { controls, onStatus, dialogs } = useEpisodeStatus({ a, admin, actions, onChoose, searches, title, phone: true })
-  const navigate = useNavigate()
-  const lead = controls.find((c) => c.lead)
-  const row = controls.filter((c) => c.row)
-  const job = jobOf(a, admin)
-  const grab = admin ? a.grab : null
-  // Search and Manual Search belong to a request with no download yet; once moss has one, Cancel download's dialog
-  // offers the search for another release.
-  const more = a.grab ? [] : searches
-  const [name, sub] = summaryOf(a, !!lead)
-  const tone = statusTone(a.kind)
-  const summary = (
-    <button type="button" className="acq-sum" data-material="well" aria-haspopup="dialog" onClick={onStatus}>
-      <span className="acq-sum-txt">
-        <span className="acq-sum-title">{name}</span>
-        {sub && <span className="acq-sum-sub" data-tone={problemOf(a) ? tone : undefined}>{sub}</span>}
-      </span>
-      <ChevronIcon className="acq-pchev" />
-    </button>
-  )
-  if (a.upgrading && !others) return <>{summary}{dialogs}</>
-  const link = grab ? { label: 'Downloads', name: 'Open in Downloads', go: () => void navigate(grabDownloadsPath(grab.id)) }
-    : job ? { label: 'Job', name: 'View Job', go: () => void navigate(jobPath(job)) } : undefined
-  // Five round buttons fit a phone: three of the download's and the title's two leave no room for the link.
-  const tucked = !!others && row.length >= 3
-  return (
-    <>
-      <div className="acq-sheet-main">
-        {lead
-          ? <button type="button" className={`btn acq-primary is-wide ${lead.busy ? 'acq-pill' : 'primary'}`} data-material={lead.busy ? 'control' : undefined} disabled={lead.busy} onClick={lead.run}>{lead.icon}{lead.label}</button>
-          : <StatusPill a={a} onOpen={onStatus} wide />}
-      </div>
-      {(row.length > 0 || link || more.length > 0 || others) && (
-        <ActionRow label={others ? 'Title Actions' : 'Download Actions'}>
-          {row.map((c) => <LabelledAction key={c.key} label={c.short} name={c.label} icon={c.icon} onClick={c.run} />)}
-          {link && !tucked && <LabelledAction label={link.label} name={link.name} icon={<ExternalIcon />} onClick={link.go} />}
-          {more.length > 0 && <LabelledMenu label="More" menuLabel="More for This Episode" items={more} icon={<DotsIcon />} />}
-          {others?.(link && tucked ? [{ label: link.name, icon: <ExternalIcon />, onSelect: link.go }] : [])}
-        </ActionRow>
-      )}
-      {summary}
-      {dialogs}
-    </>
-  )
 }

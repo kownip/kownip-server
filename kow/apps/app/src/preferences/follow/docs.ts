@@ -28,7 +28,7 @@ const MAX_PINS = 100
 const browse = followDoc<Schemas['BrowsePreference']>('browse', { version: 1 }, [
   scalar('pinnedLibraries', PINS, (ids) => ids.filter((id) => LIBRARY_ID.test(id)).slice(0, MAX_PINS),
     (stored) => (Array.isArray(stored) && stored.every((id): id is string => typeof id === 'string') ? stored : undefined)),
-  scalar('searchView', SEARCH_VIEW, (view) => view, (stored) => (stored === 'list' || stored === 'cards' ? stored : undefined)),
+  scalar('searchView', SEARCH_VIEW, (view) => view ?? undefined, (stored) => (stored === 'list' || stored === 'cards' ? stored : undefined)),
 ])
 
 const SLOT_FIELDS = { 'left-short': 'leftShort', 'left-long': 'leftLong', 'right-short': 'rightShort', 'right-long': 'rightLong' } as const satisfies Record<SwipeSlot, string>

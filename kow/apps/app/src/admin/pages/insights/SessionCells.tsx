@@ -55,7 +55,7 @@ export function PlayedCell({ item }: { item: Pick<InsightsHistoryItem, 'title' |
       mainTitle={item.title ? titleText(item.title) : played.name}
       sub={played.episode && (href ? (
         // The show's page opens with the hero folded, so the episode is in view (as from the Download queue).
-        <AppLink className="ins-link ins-sub-link" to={href} state={{ collapseHero: true }}>{played.episode}</AppLink>
+        <AppLink className="ins-link ins-sub-link" to={href}>{played.episode}</AppLink>
       ) : played.episode)}
       subTitle={played.episode ?? undefined}
     />

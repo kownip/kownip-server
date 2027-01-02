@@ -6,6 +6,9 @@
 .ph-bar .ph-back { justify-content: center; width: var(--control-height); height: var(--control-height); margin-left: 0; padding: 0; border: 0; pointer-events: auto; }
 .ph-back svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 
+/* What the page puts at the end of the row: its "…". */
+.ph-bar-end { display: flex; margin-left: auto; pointer-events: auto; }
+
 /* A page with no Back starts here: its title is on the line where Back would be. */
 :root { --phone-lift: calc(env(safe-area-inset-top, 0px) + (var(--phone-bar-h) - var(--control-height)) / 2); }
 @media (--phone) {

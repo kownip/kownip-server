@@ -5,12 +5,12 @@ import { Glass, SkeletonBar } from '@kow/shared'
 import { Popover } from '../home/Popover'
 import { chipsShown } from './chips'
 import { dayOfMonth, longDay, monthName, monthOf, releaseCode, releaseName, releasePath, shortDay, VIEWS, weekdayName, weeksOf, type Day, type Release, type Weekday } from './model'
-import { Art, OPEN_EPISODE, StateMark } from './parts'
+import { Art, StateMark } from './parts'
 import { ReleaseRows } from './ReleaseRow'
 
 function Chip({ release }: { release: Release }) {
   return (
-    <Link className="cal-chip" to={releasePath(release)} state={OPEN_EPISODE} aria-label={releaseName(release)} title={release.seriesTitle}>
+    <Link className="cal-chip" to={releasePath(release)} aria-label={releaseName(release)} title={release.seriesTitle}>
       <Art url={release.poster} width={20} />
       <span className="cal-chip-text">
         <span className="cal-chip-title">{release.seriesTitle}</span>

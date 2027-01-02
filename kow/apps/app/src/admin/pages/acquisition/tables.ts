@@ -1,6 +1,9 @@
 import { localStorageTablePrefs } from '../../components/tablePrefs'
 import { ADMIN_TABLES } from '../../storageKeys'
 
+/** The rows a list of this page starts with, before Show More. */
+export const FIRST_ROWS = 10
+
 export const QUEUE_TABLE = localStorageTablePrefs(ADMIN_TABLES.downloadQueue)
 
 export const HELD_TABLE = localStorageTablePrefs(ADMIN_TABLES.heldReleases)

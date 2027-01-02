@@ -20,6 +20,9 @@ export const WIDE_QUERY = above(761)
 export const RAIL_QUERY = above(861)
 export const COLUMNS_QUERY = above(1321)
 
+/** Room for a picture beside its words: a window wider than high, a tablet on its side too. */
+export const BESIDE_QUERY = '(min-width: 761px) and (orientation: landscape)'
+
 /** The names for `@media`. */
 export const LAYOUT_MEDIA: Record<string, string> = {
   '--phone': PHONE_QUERY,
@@ -29,4 +32,5 @@ export const LAYOUT_MEDIA: Record<string, string> = {
   '--rail': RAIL_QUERY,
   '--cards': CARDS_QUERY,
   '--columns': COLUMNS_QUERY,
+  '--beside': BESIDE_QUERY,
 }

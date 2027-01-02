@@ -76,3 +76,14 @@ test('a link that says so starts at the top although only the query changes, and
   await waitFor(() => expect(location.hash).toBe('#/discover'))
   await waitFor(() => expect(y).toBe(900))
 })
+
+test('Back puts the focus on the tile that was pressed, also when its title is there twice', async () => {
+  const List = () => { const navigate = useNavigate(); return <main>{[1, 2].map((n) => <button key={n} data-place="t1" onClick={() => void navigate('/title')}>Tile {n}</button>)}</main> }
+  const Routed = () => { const at = useLocation(); const navigate = useNavigate(); return <><RouteScroll at={at} /><Routes><Route path="/" element={<List />} /><Route path="/title" element={<button onClick={() => void navigate(-1)}>Leave</button>} /></Routes></> }
+  vi.stubGlobal('scrollTo', vi.fn())
+  location.hash = '#/'
+  render(<HashRouter useTransitions={false}><Routed /></HashRouter>)
+  fireEvent.click(await screen.findByText('Tile 2'))
+  fireEvent.click(await screen.findByText('Leave'))
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByText('Tile 2')))
+})

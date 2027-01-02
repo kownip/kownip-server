@@ -1,5 +1,5 @@
 // A title's More menu (⋯): the admin title actions at the top, the general items below, and the dialogs they open.
-// The title page and the library's poster cards show the same menu, so both build it here.
+// The title page and the library's poster cards show the same entries, so both build them here.
 import { useEffect, useState, type ReactNode } from 'react'
 import {
   CalendarIcon, DownloadIcon, InfoIcon, MinusIcon, UserIcon, WarningIcon,
@@ -13,7 +13,7 @@ import { continueQuery } from '../queries/titles'
 import { downloadFile } from './playback'
 import { fileRows } from './EpisodeFacts'
 import { useTitleActionEntries, type TitleAction } from './TitleActions'
-import { RequestCard } from '../search/RequestCard'
+import { menuGroups } from './detail/episodeSearches'
 import { useSeriesCalendar } from '../calendar/useCalendarToggle'
 import { useRemoveFromContinue } from './useRemoveFromContinue'
 import { MovieMonitoringDialog, SeriesMonitoringDialog } from './MonitoringDialog'
@@ -62,25 +62,28 @@ export function FileInfoDialog({ file, pending, label, what, onClose }: { file?:
     the entries are all there, File info shows Loading…, and Manual Search and the Monitoring dialog wait for it, and Download (which
     needs the file) appears once it has loaded. `fileId` is the movie version to download (the Version menu's pick);
     without it, the one Play starts with. */
-export function useTitleMore({ kind, id, name, title, fileId, canOpenInfo = true, onDeleted }: {
+export function useTitleMore({ kind, id, name, title, fileId, onDeleted }: {
   kind: 'movie' | 'series'
   id: string
   name: string
   title?: LoadedTitle
   fileId?: string
-  /** Whether Get Info has an Open button for a title in a library. The title's own page turns it off. */
-  canOpenInfo?: boolean
   onDeleted: () => void
-}): { more: MenuEntry[]; dialogs: ReactNode; /** Opens the title's information modal (Get Info). */ openInfo: () => void } {
+}): {
+  /** All of them, as a poster card shows them. */
+  more: MenuEntry[]
+  /** The same by what they are for. The title page puts its own between them. */
+  watching: MenuEntry[]; managing: MenuEntry[]; about: MenuEntry[]
+  dialogs: ReactNode
+} {
   const download = useDownload()
   const movie = title?.kind === 'movie' ? title.movie : undefined
   const movieFile = movie ? movie.files.find((f) => f.id === fileId) ?? mainFile(movie.files) : undefined
   const downloadMovie = movie ? download(movieFile) : undefined
   const [showInfo, setShowInfo] = useState(false)
-  const [titleInfo, setTitleInfo] = useState(false)
   const startSearch = useTitleSearch()
   const onSearchMonitored = () => void startSearch(kind, id)
-  const wanted = useWantedCount(kind === 'series' ? id : undefined)
+  const wanted = useWantedCount(kind === 'series' && id ? id : undefined)
   const [manualMovie, setManualMovie] = useState(false)
   // The title editing dialog that is open (Manage files, History, Intro and credits, Monitoring, Edit, Delete).
   const [dialog, setDialog] = useState<TitleAction | null>(null)
@@ -90,27 +93,27 @@ export function useTitleMore({ kind, id, name, title, fileId, canOpenInfo = true
   }
   const ref = { kind, id, title: name }
   const [reporting, setReporting] = useState(false)
-  const reportEntry: MenuEntry = { label: 'Report a Problem', icon: <WarningIcon />, onSelect: () => setReporting(true) }
   const calendar = useSeriesCalendar(title?.kind === 'series' ? title.series : undefined)
   const onContinue = useQuery({ ...continueQuery(), enabled: !!title, select: (list) => continueEntryOf(list, { kind, id }) }).data
   const removeFromContinue = useRemoveFromContinue()
-  const continueEntries: MenuEntry[] = onContinue ? [{ label: 'Remove From Continue Watching', icon: <MinusIcon />, onSelect: () => removeFromContinue({ itemId: onContinue.item_id, title: name }) }] : []
-  const baseMore: MenuEntry[] = kind === 'movie'
-    ? [...continueEntries, { label: 'File Info', icon: <InfoIcon />, onSelect: () => setShowInfo(true) }, ...(downloadMovie ? [{ label: 'Download', icon: <DownloadIcon />, onSelect: downloadMovie }] : []), reportEntry]
-    : [...continueEntries, ...(calendar ? [{ label: calendar.on ? 'Remove From Calendar' : 'Add to Calendar', icon: <CalendarIcon />, onSelect: calendar.toggle }] : []), reportEntry]
+  const watching: MenuEntry[] = [
+    ...(onContinue ? [{ label: 'Remove From Continue Watching', icon: <MinusIcon />, onSelect: () => removeFromContinue({ itemId: onContinue.item_id, title: name }) }] : []),
+    ...(calendar ? [{ label: calendar.on ? 'Remove From Calendar' : 'Add to Calendar', icon: <CalendarIcon />, onSelect: calendar.toggle }] : []),
+    ...(downloadMovie ? [{ label: 'Download', icon: <DownloadIcon />, onSelect: downloadMovie }] : []),
+  ]
+  const about: MenuEntry[] = [
+    ...(kind === 'movie' ? [{ label: 'File Info', icon: <InfoIcon />, onSelect: () => setShowInfo(true) }] : []),
+    { label: 'Report a Problem', icon: <WarningIcon />, onSelect: () => setReporting(true) },
+  ]
   const manualMovieEntry: MenuEntry = { label: 'Manual Search', icon: <UserIcon />, onSelect: () => setManualMovie(true) }
   // An administrator finds the title actions at the top, with the general items below them. Search Movie there is the
   // film's one automatic search, with Manual Search after it.
   const adminMenu = useTitleActionEntries({ kind, onSearchMonitored, wanted, open: openAction, searchExtras: kind === 'movie' ? [manualMovieEntry] : [] })
-  const rest = adminMenu.entries.length ? [...adminMenu.entries.slice(1), ...(baseMore.length ? ['separator' as const, ...baseMore] : [])] : baseMore
-  // Get Info is first, for everyone: the same modal as a search result's.
-  const infoEntry: MenuEntry = { label: 'Get Info', icon: <InfoIcon />, onSelect: () => setTitleInfo(true) }
-  const more: MenuEntry[] = [infoEntry, ...(rest.length ? ['separator' as const, ...rest] : [])]
+  const managing = adminMenu.entries.slice(1)
+  const more = menuGroups(managing, [...watching, ...about])
   const movieName = movie ? (movie.year ? `${movie.title} (${movie.year})` : movie.title) : name
 
-  const poster = title ? (title.kind === 'movie' ? title.movie : title.series).poster_url : undefined
   const dialogs = <>
-    {titleInfo && <RequestCard hit={{ id, kind, title: name, poster_url: poster }} libraryItem canOpen={canOpenInfo} onClose={() => setTitleInfo(false)} />}
     {showInfo && <FileInfoDialog file={movieFile} pending={!title} label={movieName} what="movie" onClose={() => setShowInfo(false)} />}
     {manualMovie && movie && <ReleaseSearch what={movieName} queryKey={['movie', id]}
       load={(refresh) => searchMovieReleases(id, refresh)} target={movieTarget(movie)} onClose={() => setManualMovie(false)} />}
@@ -125,5 +128,5 @@ export function useTitleMore({ kind, id, name, title, fileId, canOpenInfo = true
     {dialog === 'edit' && <EditTitleDialog title={ref} onClose={closeDialog} />}
     {dialog === 'delete' && <DeleteTitleDialog title={ref} onClose={closeDialog} onDone={() => { closeDialog(); onDeleted() }} />}
   </>
-  return { more, dialogs, openInfo: () => setTitleInfo(true) }
+  return { more, watching, managing, about, dialogs }
 }

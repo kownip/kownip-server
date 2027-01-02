@@ -85,7 +85,7 @@ test.each([['available', false], ['missing', true]] as const)('a link to an epis
     </QueryClientProvider>,
   )
   const page = (await screen.findByRole('dialog', { name: 'S1 · E2' })).querySelector('.drawer-page')!
-  expect(page.querySelector('.td-sheet-still')!.hasAttribute('data-missing')).toBe(grey)
-  expect(page.querySelector('.td-sheet-play') === null).toBe(grey)
+  expect(page.querySelector('.td-wash-img')!.hasAttribute('data-missing')).toBe(grey)
+  expect([...page.querySelectorAll('.big')].some((b) => b.textContent === 'Play')).toBe(!grey)
   expect([...page.querySelectorAll('button')].map((b) => b.getAttribute('aria-label') ?? b.textContent)[0]).toBe('Back')
 })

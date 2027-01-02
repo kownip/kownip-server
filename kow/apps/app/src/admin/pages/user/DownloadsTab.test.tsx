@@ -99,13 +99,12 @@ test('the table lists each request, the newest change first, with what was asked
   expect(screen.getByRole('button', { name: '25 per Page' })).toBeInTheDocument()
 })
 
-test('a title that a library holds links to its page, one that no library holds is text, and no other read is made', async () => {
+test('a title that a library holds links to its page, one that no library holds to the page of its metadata, and no other read is made', async () => {
   const moss = stub(ok)
   renderTab()
   const table = await screen.findByRole('table', { name: 'Requests of Ada' })
   expect(within(table).getByRole('link', { name: 'Heat (1995)' })).toHaveAttribute('href', '/title/m1')
-  expect(within(table).queryByRole('link', { name: 'Dune (2021)' })).toBeNull()
-  expect(within(table).getByText('Dune (2021)')).toBeInTheDocument()
+  expect(within(table).getByRole('link', { name: 'Dune (2021)' })).toHaveAttribute('href', expect.stringMatching(/^\/discover\/./))
   expect(moss.asked.map((u) => u.pathname).filter((p) => p.startsWith('/api/v1/metadata/'))).toEqual([])
 })
 

@@ -3,10 +3,10 @@
 // (GET /api/v1/discover). A tile opens the title's details over the page, so that closing them leads back to the same place.
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { useSearchParams } from 'react-router'
+import { useNavigate, useSearchParams } from 'react-router'
 import { Chips, ChevronIcon, DiscoverIcon, EmptyState, ErrorPanel, Menu, PinIcon, tabPanelId, useAcquisition, ViewSwitch, type DiscoverAnswer, type DiscoverTopic, type MenuEntry } from '@kow/shared'
 import { discoverQuery, useGenres, useStudios, waiting } from '../queries/discover'
-import { RequestCard } from '../search/RequestCard'
+import { openFound } from '../title/found'
 import { Frame } from '../search/SearchPages'
 import { Band, RowsSkeleton, Shelf } from './Band'
 import { DaysDialog } from './DaysDialog'
@@ -82,7 +82,8 @@ export function DiscoverPage() {
   const studios = useStudios(topic, page.data)
   const acquisition = useAcquisition()
   const { pins, view, show: showView } = useChoices()
-  const [open, setOpen] = useState<Item | null>(null)
+  const navigate = useNavigate()
+  const open = (item: Item) => openFound(navigate, item)
   const [box, width] = useWidth(1200)
 
   const show = (next: DiscoverTopic | undefined) => setParams(topicSearch(next))
@@ -119,16 +120,15 @@ export function DiscoverPage() {
                 : acquisition ? 'Watch a few films or series, and titles like them show here.' : 'Watch a few films or series, and titles like them from your libraries show here.'}
             </EmptyState>
           )}
-          {rows.length > 0 && view === 'shelves' && <div className="dv-rows">{rows.map((row) => <Shelf key={row.id} row={row} more={more(row)} onOpen={setOpen} />)}</div>}
+          {rows.length > 0 && view === 'shelves' && <div className="dv-rows">{rows.map((row) => <Shelf key={row.id} row={row} more={more(row)} onOpen={open} />)}</div>}
           {rows.length > 0 && view === 'bands' && (
             <div className="dv-rows" data-columns={columns}>
-              {rows.map((row) => <Band key={row.id} row={row} more={more(row)} width={bandWidth} seed={page.data?.built_at ?? ''} onOpen={setOpen} />)}
+              {rows.map((row) => <Band key={row.id} row={row} more={more(row)} width={bandWidth} seed={page.data?.built_at ?? ''} onOpen={open} />)}
             </div>
           )}
           {services && <p className="sr-hint">Popularity from TMDB. What each service has comes from JustWatch.</p>}
         </div>
       </div>
-      {open && <RequestCard key={open.id} hit={open} match={open.match} libraryItem={!open.discovery} onClose={() => setOpen(null)} />}
     </Frame>
   )
 }

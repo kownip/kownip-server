@@ -105,7 +105,7 @@ export function useRecentTitles(libraryId: string, limit: number, enabled = true
     enabled,
     select: (page): RecentTitle[] => page.items.map((t) => ({
       id: t.id, title: t.title, detail: t.year ? String(t.year) : undefined, posterUrl: t.poster_url, flag: t.available === false ? 'Requested' : undefined, href: `/title/${t.id}`,
-      state: t.kind === 'series' ? { collapseHero: true } : undefined, facts: { ...t.badges, content_rating: t.content_rating },
+      facts: { ...t.badges, content_rating: t.content_rating },
     })),
   })
 }

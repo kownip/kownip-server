@@ -1,5 +1,6 @@
+import type { ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { AudioIcon, Select, SubtitlesIcon, useToast } from '@kow/shared'
+import { AudioIcon, SubtitlesIcon, useToast, type MenuEntry } from '@kow/shared'
 import { loadPreference, savePreference, seriesLanguagesQuery } from '../queries/preferences'
 
 type SeriesLanguagesDoc = { version: 1; audioLanguage?: string; subtitleLanguage?: string }
@@ -17,12 +18,13 @@ async function load(id: string): Promise<SeriesLanguagesDoc> {
   return (await loadPreference<SeriesLanguagesDoc>(docKey(id))) ?? { version: 1 }
 }
 
-/** Per-user defaults for every episode of this series. */
-export function SeriesLanguages({ id }: { id: string }) {
+/** Per-user defaults for every episode of this series, as two choices for the title's "…". None without a series, and while they are read. */
+export function useSeriesLanguages(id: string | undefined): MenuEntry[] {
   const client = useQueryClient()
   const toast = useToast()
-  const doc = useQuery({ queryKey: key(id), queryFn: () => load(id), staleTime: Infinity })
-  const inventory = useQuery(seriesLanguagesQuery(id))
+  const doc = useQuery({ queryKey: key(id ?? ''), queryFn: () => load(id ?? ''), staleTime: Infinity, enabled: !!id })
+  const inventory = useQuery({ ...seriesLanguagesQuery(id ?? ''), enabled: !!id })
+  if (!id || !doc.data || !inventory.data) return []
   const save = (field: 'audioLanguage' | 'subtitleLanguage', value?: string) => {
     const next: SeriesLanguagesDoc = { ...(client.getQueryData<SeriesLanguagesDoc>(key(id)) ?? { version: 1 }), [field]: value }
     void client.cancelQueries({ queryKey: key(id) })
@@ -31,24 +33,20 @@ export function SeriesLanguages({ id }: { id: string }) {
     pending.set(id, write)
     void write.catch(() => { toast("Couldn't save series language defaults"); void client.invalidateQueries({ queryKey: key(id) }) }).finally(() => { if (pending.get(id) === write) pending.delete(id) })
   }
-  const selector = (name: string, field: 'audioLanguage' | 'subtitleLanguage') => {
-    const saved = doc.data?.[field]
+  const choice = (name: string, icon: ReactNode, field: 'audioLanguage' | 'subtitleLanguage'): MenuEntry => {
+    const saved = doc.data[field]
     let selected = saved
     if (saved) { try { selected = new Intl.Locale(saved.replaceAll('_', '-')).language } catch { selected = saved.toLowerCase().split(/[-_]/)[0] } }
-    const available = inventory.data?.[field === 'audioLanguage' ? 'audio' : 'subtitle'] ?? []
+    const available = inventory.data[field === 'audioLanguage' ? 'audio' : 'subtitle']
     const missing = !!selected && !available.includes(selected)
-    const loading = doc.isPending || inventory.isPending
-    const failed = doc.isError || inventory.isError
     const rest = available.filter((code) => code !== 'en').map((code) => ({ code, name: label(code) })).sort((a, b) => a.name.localeCompare(b.name))
-    return <Select name={name} className="hero-sel td-series-language" menuClassName="td-series-language-menu" glass
-      compactIcon={field === 'audioLanguage' ? <AudioIcon /> : <SubtitlesIcon />}
-      value={loading ? 'Loading…' : failed ? 'Unavailable' : `${label(selected)}${missing ? ' (unavailable)' : ''}`} items={loading || failed ? [] : [
+    return { label: name, icon, value: selected ? `${label(selected)}${missing ? ' (unavailable)' : ''}` : 'Default', items: [
       { label: 'Use Account Default', checked: !selected, onSelect: () => save(field) },
       ...(missing ? [{ label: `${label(selected)} (unavailable)`, checked: true, onSelect: () => {} }] : []),
       ...(available.includes('en') ? [{ label: 'English', checked: selected === 'en', onSelect: () => save(field, 'en') }] : []),
       ...(rest.length ? ['separator' as const] : []),
       ...rest.map(({ code, name: language }) => ({ label: language, checked: selected === code, onSelect: () => save(field, code) })),
-    ]} />
+    ] }
   }
-  return <div className="td-series-languages">{selector('Default Audio Language', 'audioLanguage')}{selector('Default Subtitle Language', 'subtitleLanguage')}</div>
+  return [choice('Default Audio Language', <AudioIcon />, 'audioLanguage'), choice('Default Subtitle Language', <SubtitlesIcon />, 'subtitleLanguage')]
 }

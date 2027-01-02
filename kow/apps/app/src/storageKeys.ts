@@ -9,8 +9,8 @@ import { isRowKey, type RowKey, type ShownRows } from './home/rowOrder'
 export const PINS = defineKey<string[]>('kow.pins', [], (raw) =>
   Array.isArray(raw) ? raw.filter((id): id is string => typeof id === 'string') : undefined)
 
-/** How the search results show: a list or cards. */
-export const SEARCH_VIEW = defineKey<'list' | 'cards'>('kow.search.view', 'list', (raw) => (raw === 'list' || raw === 'cards' ? raw : undefined))
+/** How the search results show: a list or cards. null is no choice yet: a tablet then has the cards, a wider window the list. */
+export const SEARCH_VIEW = defineKey<'list' | 'cards' | null>('kow.search.view', null, (raw) => (raw === 'list' || raw === 'cards' ? raw : undefined))
 
 const onOff = (raw: unknown) => (typeof raw === 'boolean' ? raw : undefined)
 

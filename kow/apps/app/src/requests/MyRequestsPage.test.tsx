@@ -25,7 +25,7 @@ const request = (id: string, extra: object = {}) => ({
   created_at: '2026-12-20T10:00:00Z', updated_at: '2026-12-20T10:00:00Z', options: {}, searching: false, job_id: null, episodes_total: null, episodes_covered: null, next_search_at: null, ...extra,
 })
 
-/** The title's facts, for its card. */
+/** The title's facts, for its page. */
 const META = {
   id: 'meta-b', kind: 'movie', provider: 'tmdb', provider_id: '1', title: 'Film b', year: 2020, genres: [], keywords: [], production_companies: [], networks: [],
   detailed: true, fetched_at: '2026-11-01T00:00:00Z', aliases: [], library_items: [], cast: [], crew: [], external_ids: {},
@@ -90,12 +90,12 @@ test('the open requests come before the finished ones, and a row opens the title
   expect(within(finished).getByRole('link', { name: 'Film a (2020)' })).toHaveAttribute('href', '/title/t1')
 })
 
-test('a row whose title no library has opens the title\'s card', async () => {
+test('a row whose title no library has opens the page of its metadata', async () => {
   moss({ items: [request('b')] })
   mount()
-  fireEvent.click(await screen.findByRole('button', { name: 'Film b (2020)' }))
-  expect(await screen.findByRole('dialog', { name: 'Film b' })).toBeInTheDocument()
-  expect(where()).toBe('/requests')
+  fireEvent.click(await screen.findByRole('link', { name: 'Film b (2020)' }))
+  expect(await screen.findByRole('heading', { level: 1, name: 'Film b' })).toBeInTheDocument()
+  expect(where()).toBe('/discover/meta-b')
 })
 
 test('Cancel asks first; then it cancels every season of the row, and the row moves to Finished', async () => {

@@ -8,7 +8,7 @@ import { OpenItemContext, PlayContext, type PlayFn } from '../player/context'
 import { SessionContext, type WatchPartySession } from '../watch-party/session'
 import { WatchPartyContext, type WatchParty } from '../watch-party/useWatchParty'
 import { expectWire, makeWatchParty, makeMember, makeRoom } from '../watch-party/testing'
-import { TitleDetail } from './TitleDetail'
+import { LibraryTitle } from './testTitle'
 import { type LoadedTitle, loadContinue, loadEpisode, loadMore, loadSeason, loadSeriesEpisodes, loadSeriesProgress, removeFromContinue } from '../queries/titleCalls'
 import { progressQuery, seriesProgressQuery } from '../queries/titles'
 import { acquisitionClient } from '../testAcquisition'
@@ -46,7 +46,7 @@ const sam = makeMember({ id: 'u2:d2', user_id: 'u2', name: 'Sam' })
 const inRoom = (room = {}, me = makeMember()) => makeWatchParty({ room: makeRoom(room), memberId: me.id, members: [me, sam], send: vi.fn(expectWire) })
 
 const noRetry = { defaultOptions: { queries: { retry: false } } }
-function mount(title: LoadedTitle, watchParty: WatchParty | null, play: PlayFn = vi.fn(), { startCollapsed = false, path = '/', acquisition = true, client = acquisition ? acquisitionClient(noRetry) : new QueryClient(noRetry), page }: { page?: ReactNode; startCollapsed?: boolean; path?: string; acquisition?: boolean; client?: QueryClient } = {}) {
+function mount(title: LoadedTitle, watchParty: WatchParty | null, play: PlayFn = vi.fn(), { path = '/', acquisition = true, client = acquisition ? acquisitionClient(noRetry) : new QueryClient(noRetry), page }: { page?: ReactNode; path?: string; acquisition?: boolean; client?: QueryClient } = {}) {
   const session: WatchPartySession = { entered: watchParty ? { id: 'r1' } : null, enter: vi.fn(), claim: vi.fn(), release: vi.fn(), exit: vi.fn(), farewell: null, clearFarewell: vi.fn() }
   render(
     <QueryClientProvider client={client}>
@@ -55,7 +55,7 @@ function mount(title: LoadedTitle, watchParty: WatchParty | null, play: PlayFn =
           <ToastProvider>
             <SessionContext.Provider value={session}>
               <PlayContext.Provider value={play}>
-                <WatchPartyContext.Provider value={watchParty}>{page ?? <TitleDetail title={title} startCollapsed={startCollapsed} />}</WatchPartyContext.Provider>
+                <WatchPartyContext.Provider value={watchParty}>{page ?? <LibraryTitle title={title} />}</WatchPartyContext.Provider>
               </PlayContext.Provider>
             </SessionContext.Provider>
           </ToastProvider>
@@ -74,7 +74,7 @@ test("on the room's title the host's primary button is a plain Play and opens th
   expect(l.send).not.toHaveBeenCalled()
 })
 
-/* ---- the admin actions in More ---- */
+/* ---- the "…" ---- */
 
 /** Switches the episodes to the table, as an administrator does, and gives the table. */
 const openTable = async () => {
@@ -86,9 +86,9 @@ const signedInAs = (is_admin: boolean) => vi.stubGlobal('fetch', vi.fn(async (ur
   ? new Response(JSON.stringify({ id: 'u1', username: 'ada', display_name: 'Ada', is_admin }), { status: 200 })
   : new Response(JSON.stringify({ error: { code: 'not_found', message: 'no' } }), { status: 404 })))
 
-/** Opens the More menu (the hero's, or the collapsed header's) and returns it. */
+/** Opens the "…" at the end of the large buttons and returns it. */
 const openDesktopMore = async () => {
-  fireEvent.click(await screen.findByRole('button', { name: 'More Actions' }))
+  fireEvent.click((await screen.findAllByRole('button', { name: 'More Actions' })).at(-1)!)
   return screen.findByRole('menu', { name: 'More Actions' })
 }
 const itemLabels = (menu: HTMLElement) => within(menu).getAllByRole('menuitem').map((item) => item.textContent?.trim())
@@ -107,21 +107,20 @@ test('More takes a title off Continue watching, only while it is there', async (
   } finally { vi.mocked(loadContinue).mockResolvedValue({ items: [] }) }
 })
 
-test('the collapsed header has a More menu on the right with the same entries as the hero', async () => {
+test('the "…" in the bar at the top has the same entries as the one beside Play', async () => {
   signedInAs(true)
   mount(series, null)
-  await waitFor(() => expect(fetch).toHaveBeenCalled())
-  const hero = await openDesktopMore()
-  await waitFor(() => expect(itemLabels(hero)).toContain('Delete'))
-  const expected = itemLabels(hero)
-  fireEvent.keyDown(hero, { key: 'Escape' })
+  const row = await openDesktopMore()
+  await waitFor(() => expect(itemLabels(row)).toContain('Delete'))
+  const expected = itemLabels(row)
+  fireEvent.keyDown(row, { key: 'Escape' })
   await waitFor(() => expect(screen.queryByRole('menu', { name: 'More Actions' })).toBeNull())
-  fireEvent.click(screen.getByRole('button', { name: 'Collapse Hero' }))
-  const header = await waitFor(() => { const el = document.querySelector<HTMLElement>('.td-hero-summary'); expect(el).not.toBeNull(); return el! })
-  fireEvent.click(within(header).getByRole('button', { name: 'More Actions' }))
-  const menu = await screen.findByRole('menu', { name: 'More Actions' })
-  expect(itemLabels(menu)).toEqual(expected)
-  fireEvent.click(within(menu).getByRole('menuitem', { name: 'History' }))
+  const buttons = screen.getAllByRole('button', { name: 'More Actions' })
+  expect(buttons).toHaveLength(2)
+  fireEvent.click(buttons[0]!)
+  const bar = await screen.findByRole('menu', { name: 'More Actions' })
+  expect(itemLabels(bar)).toEqual(expected)
+  fireEvent.click(within(bar).getByRole('menuitem', { name: 'History' }))
   expect(await screen.findByRole('dialog', { name: 'History' })).toBeInTheDocument()
 })
 
@@ -187,7 +186,7 @@ test('a series opens on the season of its episode in Continue watching, not on t
   vi.mocked(loadContinue).mockResolvedValueOnce({ items: [{ item_id: 's1e2', kind: 'episode', series_id: 's1', season_number: 1, episode_number: 2, next_episode: { id: 's2e1', series_id: 's1', season_id: 'se2' } }] } as never)
   vi.mocked(loadSeriesProgress).mockResolvedValueOnce({ items: [{ episode_id: 's1e2', position_ms: 600_000, duration_ms: 2_000_000, watched: false }], next_episode_id: 's1e2', skipped: [] })
   mount(holds(1, 2), null)
-  expect(await screen.findByRole('button', { name: 'Resume S1·E2' })).toBeInTheDocument()
+  expect(await screen.findByRole('button', { name: /^Resume S1·E2/ })).toBeInTheDocument()
   expect(await chosenSeason('Season 1')).toBeInTheDocument()
 })
 
@@ -205,11 +204,11 @@ test('phone: tapping the chosen season chip again opens the season details', asy
   mount(twoSeasons, null)
   await screen.findByRole('button', { name: /Pilot/ })
   // A chip that is not chosen only chooses its season.
-  fireEvent.click(screen.getByRole('button', { name: /^Season 2\b/ }))
+  fireEvent.click(screen.getAllByRole('button', { name: /^Season 2\b/ })[0]!)
   await screen.findByRole('button', { name: /Return/ })
   expect(screen.queryByRole('dialog')).toBeNull()
   // The chosen one opens its details.
-  fireEvent.click(screen.getByRole('button', { name: /^Season 2\b/ }))
+  fireEvent.click(screen.getByRole('button', { name: /^Season 2\b/, pressed: true }))
   expect(await screen.findByRole('dialog', { name: 'Ashfall · Season 2' })).toBeInTheDocument()
 })
 
@@ -225,7 +224,7 @@ test('phone: in a room, the host plays an episode from the sheet through the roo
   expect(play).not.toHaveBeenCalled()
 })
 
-test('phone: a part watched episode shows its progress and time left once, inside Resume', async () => {
+test('phone: the page of a part watched episode has the time left in Resume, and the rest in its two "…"', async () => {
   phoneWidth()
   vi.mocked(loadSeriesEpisodes).mockResolvedValue({ ...guide, items: guide.items.map((e) => e.id === 'e1' ? { ...e, files: [{ id: 'f1', playable: true, tracks: [{ type: 'video', codec: 'h264', width: 3840, height: 2160 }, { type: 'audio', codec: 'aac', channels: 2, default: true }] }] } : e) } as never)
   vi.mocked(loadSeriesProgress).mockResolvedValueOnce({ items: [{ episode_id: 'e1', position_ms: 1_200_000, duration_ms: 2_700_000, watched: false }], next_episode_id: 'e1' } as never)
@@ -233,16 +232,15 @@ test('phone: a part watched episode shows its progress and time left once, insid
   fireEvent.click(await screen.findByRole('button', { name: /Pilot/ }))
   const sheet = await screen.findByRole('dialog', { name: 'S1 · E1' })
   await waitFor(() => expect(within(sheet).getByRole('button', { name: 'Resume 25 min left' })).toBeInTheDocument())
-  expect(sheet.textContent!.match(/left/g)).toHaveLength(1)
-  expect(sheet.querySelectorAll('.td-prog')).toHaveLength(0) // no bar of its own: the one in Resume
-  const bar = within(sheet).getByRole('button', { name: /^Resume/ }).querySelector<HTMLElement>('.la-bar > i')
-  expect(bar?.style.width).toBe(`${(1_200_000 / 2_700_000) * 100}%`)
-  expect(within(sheet).getByRole('button', { name: 'Play From Beginning' })).toHaveClass('la-act') // in the icon row, beside Watched
-  // The file's facts are in the sheet's File section, not behind More.
   expect(within(sheet).getByRole('region', { name: 'File' })).toHaveTextContent('h264')
-  fireEvent.click(within(sheet).getByRole('button', { name: 'More' }))
-  const menu = await screen.findByRole('menu', { name: 'More for This Episode' })
-  expect(within(menu).queryByRole('menuitem', { name: /Details|File info/ })).toBeNull()
+  // The same entries in the bar and beside Resume.
+  for (const button of within(sheet).getAllByRole('button', { name: 'More for This Episode' })) {
+    fireEvent.click(button)
+    const menu = await screen.findByRole('menu', { name: 'More for This Episode' })
+    expect(itemLabels(menu).slice(0, 2)).toEqual(['Play From Beginning', 'Set Watched'])
+    fireEvent.keyDown(menu, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
+  }
 })
 
 /* ---- episode details ---- */
@@ -254,26 +252,27 @@ const fullPilot = {
   crew: [credit('Dee Rector', { department: 'Directing', job: 'Director' }), credit('Wren Writer', { department: 'Writing', job: 'Writer' })],
 }
 
-test('wide: a title opens the details panel with the credits; Next steps to the next episode; the row has no description toggle', async () => {
+test('wide: the title of an episode opens its page with the credits; another one of the season takes its place, and Back leads to the series', async () => {
   vi.mocked(loadSeriesEpisodes).mockResolvedValue(guide as never)
   vi.mocked(loadEpisode).mockImplementation(async (id) => (id === 'e1' ? fullPilot : { ...fullPilot, id, title: 'Second', cast: [], crew: [] }) as never)
   mount(twoSeasons, null)
   const pilot = await waitFor(() => { const r = document.querySelector<HTMLElement>('[data-ep="e1"]'); expect(r).toHaveClass('is-sel'); return r! })
-  expect(within(pilot).queryByRole('button', { name: /^Details/ })).toBeNull()
   fireEvent.click(pilot.querySelector('.td-title')!)
-  expect(screen.queryByRole('button', { name: /description/ })).toBeNull()
-  const panel = await screen.findByRole('dialog', { name: 'S1 · E1 · Pilot' })
+  const panel = await screen.findByRole('dialog', { name: 'S1 · E1' })
   expect(within(panel).getByText('It starts.')).toBeInTheDocument()
   await waitFor(() => expect(within(panel).getByText('Directed By').nextElementSibling).toHaveTextContent('Dee Rector'))
   expect(within(panel).getByText('Written By').nextElementSibling).toHaveTextContent('Wren Writer')
   expect(within(within(panel).getByRole('region', { name: 'Guest Stars' })).getByText('Gus Guest')).toBeInTheDocument()
   expect(within(within(panel).getByRole('region', { name: 'Cast' })).getByText('Ana Lead')).toBeInTheDocument()
   expect(within(panel).getByRole('link', { name: 'IMDb' })).toHaveAttribute('href', 'https://www.imdb.com/title/tt123/')
-  expect(within(panel).getByRole('button', { name: 'Previous Episode' })).toBeDisabled()
-  fireEvent.click(within(panel).getByRole('button', { name: 'Next Episode' }))
-  const next = await screen.findByRole('dialog', { name: 'S1 · E2 · Second' })
+  const season = within(panel).getByRole('region', { name: 'Season 1' })
+  fireEvent.click(within(season).getByRole('button', { name: /Second/ }))
+  const next = await screen.findByRole('dialog', { name: 'S1 · E2' })
+  expect(within(next).getByRole('heading', { name: 'Second' })).toBeInTheDocument()
   await waitFor(() => expect(within(next).getByText('No cast or crew is known for this episode.')).toBeInTheDocument())
-  expect(within(next).getByRole('button', { name: 'Next Episode' })).toBeDisabled()
+  fireEvent.click(within(next).getByRole('button', { name: 'Back' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  await waitFor(() => expect(document.querySelector('[data-ep="e2"]')).toHaveClass('is-sel'))
 })
 
 /* ---- season details ---- */
@@ -326,12 +325,12 @@ test('wide: a missing episode fetches its full details, shows the air date and N
   await waitFor(() => expect(row).toHaveClass('is-sel'))
   expect(within(row).getAllByText('Not Downloaded')).toHaveLength(1)
   fireEvent.click(row.querySelector('.td-title')!)
-  const panel = await screen.findByRole('dialog', { name: 'S1 · E9 · Lost' })
+  const panel = await screen.findByRole('dialog', { name: 'S1 · E9' })
   expect(loadEpisode).toHaveBeenCalledWith('e9')
   await waitFor(() => expect(within(panel).getByText('Directed By').nextElementSibling).toHaveTextContent('Dee Rector'))
   expect(within(within(panel).getByRole('region', { name: 'Guest Stars' })).getByText('Gus Guest')).toBeInTheDocument()
   expect(within(panel).getByRole('link', { name: 'IMDb' })).toHaveAttribute('href', 'https://www.imdb.com/title/tt999/')
-  expect(panel.querySelector('.td-hero-meta')).toHaveTextContent(/2024.*· 30 min · Not Downloaded|Feb.*Not Downloaded/)
+  expect(panel.querySelector('.ep-meta')).toHaveTextContent(/2024.*· 30 min · Not Downloaded|Feb.*Not Downloaded/)
   expect(within(panel).queryByRole('button', { name: /Set Watched|Play/ })).toBeNull()
 })
 
@@ -421,14 +420,14 @@ test('without acquisition a title has no search and no monitoring, and moss is a
   mount(movie, null, undefined, { acquisition: false })
   await waitFor(() => expect(server.calls.some((c) => c.path.endsWith('/auth/me'))).toBe(true))
   let menu = await openDesktopMore()
-  await waitFor(() => expect(itemLabels(menu).slice(0, 5)).toEqual(['Get Info', 'Manage Files', 'History', 'Edit', 'Delete']))
+  await waitFor(() => expect(itemLabels(menu)).toEqual(['Set Watched', 'Download', 'Manage Files', 'History', 'Edit', 'Delete', 'File Info', 'Report a Problem']))
   for (const name of ['Search Movie', 'Manual Search', 'Monitoring']) expect(itemLabels(menu)).not.toContain(name)
   expect(menu.firstElementChild).not.toHaveAttribute('role', 'separator')
   cleanup()
   mount(twoSeasons, null, undefined, { acquisition: false })
   await screen.findByRole('button', { name: 'Play Pilot' })
   menu = await openDesktopMore()
-  await waitFor(() => expect(itemLabels(menu)).toEqual(['Get Info', 'Manage Episodes', 'History', 'Intro/Credits', 'Edit', 'Delete', 'Report a Problem']))
+  await waitFor(() => expect(itemLabels(menu)).toEqual(['Set Watched: whole show', 'Manage Episodes', 'History', 'Intro/Credits', 'Edit', 'Delete', 'Report a Problem']))
   // Without acquisition Report a problem is the series' one general item: no divider starts or ends the menu.
   expect(menu.firstElementChild).not.toHaveAttribute('role', 'separator')
   expect(menu.lastElementChild).not.toHaveAttribute('role', 'separator')
@@ -436,23 +435,15 @@ test('without acquisition a title has no search and no monitoring, and moss is a
   expect(server.calls.map((c) => c.path).filter((path) => /acquisition|monitoring|wanted/.test(path))).toEqual([])
 })
 
-/* ---- the title actions in the phone's More menu ---- */
-
-const openMore = async () => {
-  fireEvent.click(within(screen.getByRole('group', { name: 'Title Actions' })).getByRole('button', { name: 'More' }))
-  return screen.findByRole('menu', { name: 'More Actions' })
-}
-const menuLabels = (menu: HTMLElement) => within(menu).getAllByRole('menuitem').map((item) => item.textContent?.trim())
-
-test('phone: a film gets the film actions in More', async () => {
+test('phone: a film gets the film actions in its "…"', async () => {
   phoneWidth()
   signedInAs(true)
   mount(movie, null)
   await waitFor(() => expect(fetch).toHaveBeenCalled())
-  const menu = await openMore()
-  await waitFor(() => expect(menuLabels(menu).slice(0, 8)).toEqual(['Get Info', 'Search Movie', 'Manual Search', 'Manage Files', 'History', 'Monitoring', 'Edit', 'Delete']))
+  const menu = await openDesktopMore()
+  await waitFor(() => expect(itemLabels(menu)).toEqual(['Set Watched', 'Download', 'Search Movie', 'Manual Search', 'Manage Files', 'History', 'Monitoring', 'Edit', 'Delete', 'File Info', 'Report a Problem']))
   // One way to delete a film, and nothing about episodes.
-  expect(menuLabels(menu).filter((label) => /delete/i.test(label ?? ''))).toEqual(['Delete'])
+  expect(itemLabels(menu).filter((label) => /delete/i.test(label ?? ''))).toEqual(['Delete'])
   expect(menu).not.toHaveTextContent(/episode/i)
   fireEvent.click(within(menu).getByRole('menuitem', { name: 'Search Movie' }))
   expect(await screen.findByRole('alertdialog', { name: 'Search Movie' })).toHaveTextContent('Search for this movie?')
@@ -559,7 +550,7 @@ test('table: a click on the bookmark turns the episode over, and on in a season 
   expect(within(table).getByRole('button', { name: 'Search for Pilot' })).not.toHaveAttribute('data-shown')
   // The step under the table goes to the next season.
   fireEvent.click(within(screen.getByRole('navigation', { name: 'Seasons' })).getByRole('button', { name: 'Season 2' }))
-  fireEvent.click(await within(await screen.findByRole('table')).findByRole('button', { name: 'Monitor Return', pressed: false }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Monitor Return', pressed: false }))
   await waitFor(() => expect(screen.getByRole('button', { name: 'Monitor Return' })).toHaveAttribute('aria-pressed', 'true'))
   expect(moss.calls.filter((c) => c.method !== 'GET')).toEqual([
     { method: 'PUT', path: '/api/v1/admin/episodes/monitored', body: { ids: ['e1'], monitored: false } },
@@ -619,43 +610,6 @@ test('table: with the series not monitored there is no Monitored column and no r
   expect(within(table).queryByRole('button', { name: /^Monitor / })).toBeNull()
   // Nothing says why, so no row is greyed out.
   expect(table.querySelectorAll('.is-unmonitored')).toHaveLength(0)
-})
-
-test('wide: a click on an episode brings the chips and the list to its resting place; a focus does not', async () => {
-  const scrolled: Element[] = []
-  Element.prototype.scrollIntoView = function () { scrolled.push(this) }
-  onTestFinished(() => { delete (Element.prototype as Partial<Element>).scrollIntoView })
-  const episode = (n: number) => ({ id: `e${n}`, series_id: 's1', season_number: 1, number: n, title: `Part ${n}`, availability: 'available', playable: true, files: [] })
-  vi.mocked(loadSeriesEpisodes).mockResolvedValue({ seasons: [{ number: 1, title: 'Season 1', episode_count: 3, available_count: 3 }], items: [1, 2, 3].map(episode) } as never)
-  mount(series, null)
-  const title = await screen.findByRole('button', { name: 'Part 3' })
-  const list = title.closest<HTMLElement>('.td-scroll')!
-  // The clicked row rests with the two episodes before it showing: the first row is the one at the top.
-  const twoAbove = list.querySelector<HTMLElement>('[data-ep="e1"]')!
-  // jsdom has no layout. The row moves up while the rows above it settle.
-  let top = 400
-  Object.defineProperty(twoAbove, 'offsetTop', { get: () => top })
-  Object.defineProperty(list, 'scrollHeight', { value: 1000 })
-  Object.defineProperty(list, 'clientHeight', { value: 300 })
-
-  act(() => title.focus())
-  await act(() => new Promise((done) => setTimeout(done, 100)))
-  expect(list.scrollTop).toBe(0)
-  expect(scrolled).toEqual([])
-
-  // A mouse click on another row presses first, then focuses, then clicks.
-  const other = list.querySelector<HTMLElement>('[data-ep="e1"] .td-pick')!
-  act(() => other.focus())
-  scrolled.length = 0
-  act(() => title.blur())
-  fireEvent.mouseDown(title)
-  act(() => title.focus())
-  fireEvent.click(title)
-  expect(scrolled).toEqual([document.querySelector('.td-lhead')])
-  await waitFor(() => expect(list.scrollTop).toBeGreaterThan(50))
-  top = 100
-  // The first row rests 12px below the top of the list.
-  await waitFor(() => expect(Math.abs(list.scrollTop - 88)).toBeLessThan(1), { timeout: 2000 })
 })
 
 const threeEpisodes = () => {
@@ -736,7 +690,7 @@ test('wide: the list is the default and the episode in the address is selected i
   localStorage.setItem('kow.episodes.view', '"table"')
   vi.mocked(loadEpisode).mockResolvedValueOnce({ id: 'e2', series_id: 's1', season_id: 'se1', number: 2, title: 'Part 2' } as never)
   threeEpisodes()
-  mount(series, null, vi.fn(), { startCollapsed: true, path: '/?episode=e2' })
+  mount(series, null, vi.fn(), { path: '/?episode=e2' })
   await screen.findByRole('button', { name: 'Part 3' })
   expect(screen.queryByRole('table')).toBeNull()
   await waitFor(() => expect(document.querySelector('[data-ep="e2"]')).toHaveClass('is-sel'))
@@ -751,13 +705,13 @@ test('wide: a click on the title of any episode opens its details and selects th
   // The press does not focus the row: the list would move under the pointer before the release.
   expect(fireEvent.mouseDown(title(3))).toBe(false)
   fireEvent.click(title(3))
-  expect(await screen.findByRole('dialog', { name: /Part 3/ })).toBeInTheDocument()
+  expect(await screen.findByRole('dialog', { name: 'S1 · E3' })).toBeInTheDocument()
   expect(row(3)).toHaveClass('is-sel')
   fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
   expect(fireEvent.mouseDown(title(2), { metaKey: true })).toBe(true)
   fireEvent.click(title(2), { metaKey: true })
   expect(row(2)).toHaveClass('is-marked')
-  expect(screen.queryByRole('dialog', { name: /Part 2/ })).toBeNull()
+  expect(screen.queryByRole('dialog', { name: 'S1 · E2' })).toBeNull()
 })
 
 test('wide: in the table view a click on the title opens the details and does not mark the row; with shift or cmd it marks', async () => {
@@ -767,7 +721,7 @@ test('wide: in the table view a click on the title opens the details and does no
   const table = await openTable()
   const title = (n: number) => within(table).getByRole('button', { name: `Part ${n}` })
   fireEvent.click(title(2))
-  expect(await screen.findByRole('dialog', { name: /Part 2/ })).toBeInTheDocument()
+  expect(await screen.findByRole('dialog', { name: 'S1 · E2' })).toBeInTheDocument()
   expect(title(2).closest('tr')).not.toHaveClass('is-marked')
   fireEvent.click(title(3), { metaKey: true })
   fireEvent.click(title(4), { shiftKey: true })
@@ -793,37 +747,10 @@ test('wide: in the table view a click on a row marks it, and a double click open
   fireEvent.doubleClick(four)
   expect(row(4)).not.toHaveClass('is-marked')
   expect(row(2)).toHaveClass('is-marked')
-  expect(await screen.findByRole('dialog', { name: /Part 4/ })).toBeInTheDocument()
+  expect(await screen.findByRole('dialog', { name: 'S1 · E4' })).toBeInTheDocument()
   // The row's menu button does not mark the row.
   fireEvent.click(within(table).getByRole('button', { name: 'Actions for Part 3' }))
   expect(row(3)).not.toHaveClass('is-marked')
-})
-
-test('wide: a wheel over the episodes moves the page first after each change of view', async () => {
-  signedInAs(true)
-  const page = document.documentElement
-  const scrollBy = vi.fn()
-  // A page with 500px left to scroll.
-  Object.defineProperty(page, 'scrollHeight', { configurable: true, value: 1500 })
-  Object.defineProperty(page, 'clientHeight', { configurable: true, value: 1000 })
-  Object.defineProperty(page, 'scrollBy', { configurable: true, value: scrollBy })
-  onTestFinished(() => { for (const name of ['scrollHeight', 'clientHeight', 'scrollBy']) Reflect.deleteProperty(page, name) })
-  threeEpisodes()
-  mount(series, null)
-  await screen.findByRole('button', { name: 'Part 3' })
-  const wheelMovesPage = () => {
-    scrollBy.mockClear()
-    // fireEvent answers false when the event's default (the browser scrolls the list) was prevented.
-    expect(fireEvent.wheel(document.querySelector('.td-scroll')!, { deltaY: 100 })).toBe(false)
-    expect(scrollBy).toHaveBeenCalledWith({ top: 100, behavior: 'instant' })
-  }
-  wheelMovesPage()
-  fireEvent.click(await screen.findByRole('radio', { name: 'Table' }))
-  await screen.findByRole('table')
-  wheelMovesPage()
-  fireEvent.click(screen.getByRole('radio', { name: 'List' }))
-  await waitFor(() => expect(screen.queryByRole('table')).toBeNull())
-  wheelMovesPage()
 })
 
 test('wide: the table view is an administrator\'s: a viewer gets no switch and the list, whatever was kept before', async () => {
@@ -835,24 +762,6 @@ test('wide: the table view is an administrator\'s: a viewer gets no switch and t
   await screen.findByRole('button', { name: 'Part 3' })
   expect(screen.queryByRole('radio', { name: 'Table' })).toBeNull()
   expect(screen.queryByRole('table')).toBeNull()
-})
-
-test('wide: the collapsed header shows clear art beside the facts and falls back to the title on error', async () => {
-  const withLogo = {
-    kind: 'series',
-    series: { ...(series as { series: object }).series, logo_url: '/api/v1/images/s1-logo.png' },
-  } as unknown as LoadedTitle
-  mount(withLogo, null, vi.fn(), { startCollapsed: true })
-  const header = document.querySelector<HTMLElement>('.td-hero-summary')!
-  const img = within(header).getByRole('img', { name: 'Ashfall' })
-  expect(img).toHaveAttribute('src', expect.stringContaining('/api/v1/images/s1-logo.png'))
-  expect(await within(header).findByText('Films')).toBeInTheDocument()
-  expect(within(header).getByText('2024')).toBeInTheDocument()
-  expect(within(header).getByText('1 season')).toBeInTheDocument()
-
-  fireEvent.error(img)
-  expect(within(header).queryByRole('img', { name: 'Ashfall' })).toBeNull()
-  expect(within(header).getByRole('heading', { name: 'Ashfall', level: 1 })).toHaveTextContent('Ashfall')
 })
 
 test("the other titles of a film's library show their posters, in Home's poster frame; one without a poster shows its name", async () => {
@@ -889,16 +798,20 @@ function preferenceServer() {
   }))
   return saved
 }
+/** Opens one of the film's choices in the "…" and returns the menu with its list. */
+const openChoice = async (name: RegExp) => {
+  const menu = await openDesktopMore()
+  fireEvent.click(await within(menu).findByRole('menuitem', { name }))
+  await within(menu).findAllByRole('menuitemradio')
+  return menu
+}
 const checks = (menu: HTMLElement) => within(menu).getAllByRole('menuitemradio').map((item) => [item.textContent?.trim(), item.getAttribute('aria-checked')])
 
 test('phone: two English tracks are two rows; the default is ticked, and a pick ticks only that track and saves it with its file', async () => {
   phoneWidth()
   const saved = preferenceServer()
   mount(twoEnglish, null)
-  const open = async () => {
-    fireEvent.click(within(screen.getByRole('group', { name: 'Title Actions' })).getByRole('button', { name: /^Audio/ }))
-    return screen.findByRole('menu', { name: 'Audio' })
-  }
+  const open = () => openChoice(/^Audio/)
   let menu = await open()
   await waitFor(() => expect(checks(menu)).toEqual([['English · E-AC-3 5.1', 'true'], ['English · AC-3 2.0', 'false']]))
   fireEvent.click(within(menu).getByRole('menuitemradio', { name: 'English · AC-3 2.0' }))
@@ -911,10 +824,12 @@ test('desktop: the Audio selector lists both English tracks and ticks only the s
   const saved = preferenceServer()
   saved.push({ version: 1, audioLanguage: 'en', audioTrack: 2, audioFileId: 'f1' })
   mount(twoEnglish, null)
-  const button = await screen.findByRole('button', { name: /Audio/ })
-  await waitFor(() => expect(button).toHaveTextContent('English AC-3 2.0'))
-  fireEvent.click(button)
-  const menu = await screen.findByRole('menu')
+  const all = await openDesktopMore()
+  const audio = await within(all).findByRole('menuitem', { name: /^Audio/ })
+  await waitFor(() => expect(audio).toHaveTextContent('English AC-3 2.0'))
+  fireEvent.keyDown(all, { key: 'Escape' })
+  await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
+  const menu = await openChoice(/^Audio/)
   expect(checks(menu)).toEqual([['English · E-AC-3 5.1', 'false'], ['English · AC-3 2.0', 'true']])
 })
 
@@ -938,11 +853,12 @@ test('desktop: Play sends the file picked in Video, with the audio and subtitle 
   saved.push({ version: 1, audioLanguage: 'ja', audioTrack: 3, audioFileId: 'f2' })
   const play = vi.fn<PlayFn>()
   mount(twoFiles, null, play)
-  fireEvent.click(await screen.findByRole('button', { name: /Video/ }))
-  fireEvent.click(within(await screen.findByRole('menu')).getByRole('menuitemradio', { name: /4K/ }))
-  fireEvent.click(await screen.findByRole('button', { name: /Subtitles/ }))
-  fireEvent.click(within(await screen.findByRole('menu')).getByRole('menuitemradio', { name: /Spanish/ }))
-  await waitFor(() => expect(screen.getByRole('button', { name: /Audio/ })).toHaveTextContent('Japanese'))
+  const pick = async (what: RegExp, which: RegExp) => {
+    fireEvent.click(within(await openChoice(what)).getByRole('menuitemradio', { name: which }))
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
+  }
+  await pick(/^Video/, /4K/)
+  await pick(/^Subtitles/, /Spanish/)
   fireEvent.click(screen.getByRole('button', { name: /^Play/ }))
   expect(play).toHaveBeenCalledWith(expect.objectContaining({ id: 'm1', fileId: 'f2', audio: { track: 3, fileId: 'f2' }, subtitle: { track: 4, fileId: 'f2' } }))
 })
@@ -951,8 +867,7 @@ test('desktop: without a Video pick, Play names no file, and moss picks it', asy
   preferenceServer()
   const play = vi.fn<PlayFn>()
   mount(twoFiles, null, play)
-  await screen.findByRole('button', { name: /Video/ })
-  fireEvent.click(screen.getByRole('button', { name: /^Play/ }))
+  fireEvent.click(await screen.findByRole('button', { name: /^Play/ }))
   expect(play.mock.lastCall?.[0].fileId).toBeUndefined()
   expect(play.mock.lastCall?.[0].subtitle).toBeUndefined()
 })
@@ -989,40 +904,24 @@ function calendarMoss(mine: string[]) {
   return sent
 }
 
-test('a series goes into the calendar and out of it from its page, and from its More menu', async () => {
+test('a series goes into the calendar and out of it from its "…"', async () => {
   const sent = calendarMoss([])
   mount(series, null)
-  const add = await screen.findByRole('button', { name: 'Add to Calendar' })
-  expect(add).toHaveAttribute('aria-pressed', 'false')
-  fireEvent.click(add)
-  expect(await screen.findByRole('button', { name: 'Remove From Calendar' })).toHaveAttribute('aria-pressed', 'true')
+  fireEvent.click(await within(await openDesktopMore()).findByRole('menuitem', { name: 'Add to Calendar' }))
   expect(await screen.findByText('Ashfall is in your calendar.')).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'View Calendar' })).toBeInTheDocument()
-  const menu = await openDesktopMore()
-  fireEvent.click(within(menu).getByRole('menuitem', { name: 'Remove From Calendar' }))
-  expect(await screen.findByRole('button', { name: 'Add to Calendar' })).toBeInTheDocument()
-  expect(sent).toEqual(['PUT s1', 'DELETE s1'])
+  fireEvent.click(await within(await openDesktopMore()).findByRole('menuitem', { name: 'Remove From Calendar' }))
+  await waitFor(() => expect(sent).toEqual(['PUT s1', 'DELETE s1']))
 })
 
-test('phone: the calendar is one of the labelled actions of a series', async () => {
-  phoneWidth()
-  calendarMoss(['s1'])
-  mount(series, null)
-  const actions = await screen.findByRole('group', { name: 'Title Actions' })
-  expect(await within(actions).findByRole('button', { name: 'Remove From Calendar' })).toHaveTextContent('Calendar')
-})
-
-test('a movie has no calendar button, and no title has one while the calendar is off', async () => {
+test('a film has no calendar entry, and no title has one while the calendar is off', async () => {
   calendarMoss([])
   mount(movie, null)
-  expect(await screen.findByRole('button', { name: 'More Actions' })).toBeInTheDocument()
-  expect(screen.queryByRole('button', { name: /calendar/ })).toBeNull()
+  expect(within(await openDesktopMore()).queryByRole('menuitem', { name: /calendar/i })).toBeNull()
   cleanup()
   localStorage.setItem('kow.calendar.enabled', 'false')
   mount(series, null)
-  const menu = await openDesktopMore()
-  expect(within(menu).queryByRole('menuitem', { name: /calendar/ })).toBeNull()
-  expect(screen.queryByRole('button', { name: /calendar/ })).toBeNull()
+  expect(within(await openDesktopMore()).queryByRole('menuitem', { name: /calendar/i })).toBeNull()
   expect(vi.mocked(fetch).mock.calls.filter(([url]) => String(url).includes('/me/calendar'))).toEqual([])
   localStorage.removeItem('kow.calendar.enabled')
 })
@@ -1036,56 +935,51 @@ test('a link to an episode that has not aired opens its season at it', async () 
     ],
   } as never)
   vi.mocked(loadEpisode).mockResolvedValueOnce({ id: 'e2', season_id: 'se1', number: 2, title: 'Later' } as never)
-  mount(series, null, vi.fn(), { startCollapsed: true, path: '/?episode=e2' })
+  mount(series, null, vi.fn(), { path: '/?episode=e2' })
   await waitFor(() => expect(document.querySelector('[data-ep="1-2"]')).toHaveClass('is-sel'))
   expect(document.querySelector('[data-ep="e1"]')).not.toHaveClass('is-sel')
 })
 
-test.each([['phone', true], ['desktop', false]])('%s: a title that is open in the player offers the player, not Resume or From start', async (_, phone) => {
+test.each([['phone', true], ['desktop', false]])('%s: a title that is open in the player offers the player, not Resume', async (_, phone) => {
   if (phone) phoneWidth()
   const play = vi.fn<PlayFn>()
   const client = acquisitionClient(noRetry)
   const { queryKey } = progressQuery('m1')
   client.setQueryDefaults(queryKey, { staleTime: Infinity })
   client.setQueryData(queryKey, { position_ms: 1_200_000, duration_ms: 7_000_000, watched: false } as never)
-  const tree = (open: string | null) => <OpenItemContext.Provider value={open}><TitleDetail title={movie} startCollapsed={false} /></OpenItemContext.Provider>
+  const tree = (open: string | null) => <OpenItemContext.Provider value={open}><LibraryTitle title={movie} /></OpenItemContext.Provider>
   mount(movie, null, play, { client, page: tree('m1') })
   fireEvent.click(await screen.findByRole('button', { name: 'Open Player' }))
   expect(play).toHaveBeenCalledWith(expect.objectContaining({ id: 'm1' }))
   expect(screen.queryByRole('button', { name: /^Resume/ })).toBeNull()
-  expect(screen.queryByRole('button', { name: 'Play From Beginning' })).toBeNull()
   cleanup()
   mount(movie, null, play, { client, page: tree('m2') }) // another title plays
-  expect(await screen.findByRole('button', { name: phone ? /^Resume/ : /^Play.*left/ })).toBeInTheDocument()
+  expect(await screen.findByRole('button', { name: /^Resume.*left/ })).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Open Player' })).toBeNull()
 })
 
-test("wide: a film that is partly watched has Play from beginning beside Play, and an unwatched film has not", async () => {
+test('a film that is partly watched has Play From Beginning in its "…", and an unwatched film has not', async () => {
   const play = vi.fn<PlayFn>()
   const client = acquisitionClient(noRetry)
   const { queryKey } = progressQuery('m1')
   client.setQueryDefaults(queryKey, { staleTime: Infinity })
   client.setQueryData(queryKey, { position_ms: 1_200_000, duration_ms: 7_000_000, watched: false } as never)
   mount(movie, null, play, { client })
-  const fromStart = await screen.findByRole('button', { name: 'Play From Beginning' })
-  expect(fromStart.previousElementSibling).toBe(screen.getByRole('button', { name: /^Play.*left/ }))
-  fireEvent.click(fromStart)
+  fireEvent.click(within(await openDesktopMore()).getByRole('menuitem', { name: 'Play From Beginning' }))
   expect(play).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'm1', startMs: 0 }))
   cleanup()
   client.setQueryData(queryKey, null as never)
   mount(movie, null, play, { client })
   await screen.findByRole('button', { name: /^Play/ })
-  expect(screen.queryByRole('button', { name: 'Play From Beginning' })).toBeNull()
+  expect(itemLabels(await openDesktopMore())).not.toContain('Play From Beginning')
 })
 
-test("wide: a series' next episode that is partly watched has Play from beginning beside Resume", async () => {
+test("a series' next episode that is partly watched has Resume, and Play From Beginning in the \"…\"", async () => {
   vi.mocked(loadSeriesProgress).mockResolvedValueOnce({ items: [{ episode_id: 'e1', position_ms: 1_200_000, duration_ms: 2_700_000, watched: false }], next_episode_id: 'e1' } as never)
   const play = vi.fn<PlayFn>()
   mount(series, null, play)
-  const resume = await screen.findByRole('button', { name: 'Resume S1·E1' })
-  const fromStart = resume.nextElementSibling as HTMLElement
-  expect(fromStart).toHaveAccessibleName('Play From Beginning')
-  fireEvent.click(fromStart)
+  await screen.findByRole('button', { name: /^Resume S1·E1/ })
+  fireEvent.click(within(await openDesktopMore()).getByRole('menuitem', { name: 'Play From Beginning' }))
   expect(play).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'e1', startMs: 0 }))
 })
 

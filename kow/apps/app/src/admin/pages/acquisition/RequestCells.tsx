@@ -1,11 +1,11 @@
-/* The cells of a request in the admin tables: the stage pill, the title (a link to its page
-   when a library holds it, else a button that opens its card) and the links to the request's job and downloads. */
-import { useState, type ReactNode } from 'react'
+/* The cells of a request in the admin tables: the stage pill, the title (a link to its page)
+   and the links to the request's job and downloads. */
+import type { ReactNode } from 'react'
 import { Pill } from '@kow/shared'
 import type { TitleRequest } from '../../api/queries/requests'
 import { requestDownloadsPath } from '../../components/navItems'
 import { AppLink, Link } from '../../router'
-import { RequestCard } from '../../../search/RequestCard'
+import { foundPath, foundState } from '../../../title/found'
 import { requestLabel, requestTitle, requestTone } from './requestModel'
 import './RequestCells.css'
 
@@ -18,30 +18,14 @@ export function RequestStatePill({ r }: { r: TitleRequest }) {
   return <Pill tone={requestTone(r)}>{requestLabel(r)}</Pill>
 }
 
-/** The card of a request's title, over the page: what the title is, and how to ask for it again (RequestCard). */
-export function RequestedCard({ r, onClose }: { r: TitleRequest; onClose: () => void }) {
-  return (
-    <RequestCard onClose={onClose}
-      hit={{ id: r.metadata_id, kind: r.kind === 'movie' ? 'movie' : 'series', title: r.title ?? r.metadata_id, year: r.year ?? undefined, poster_url: r.poster_url ?? undefined }} />
-  )
-}
+/** Where a request's title is: the page of the film or series in a library (`title_id`), else its page by its metadata id. */
+export const requestedPath = (r: TitleRequest) => (r.title_id ? titlePath(r.title_id) : foundPath(r.metadata_id))
+export const requestedState = (r: TitleRequest) => (r.title_id ? undefined : foundState({ kind: r.kind === 'movie' ? 'movie' : 'series', title: r.title ?? r.metadata_id, year: r.year ?? undefined, poster_url: r.poster_url ?? undefined }))
 
-/** The title: `text`, by default its name and year. When a library holds the film or series (`title_id`), it links to
-    the title's page in the app; else it opens the title's card. `onOpen` lets the page hold the card, so that it stays
-    when the request leaves the list it was opened from. */
-export function RequestTitleLink({ r, className, text, children, onOpen }: {
-  r: TitleRequest; className?: string; text?: string; children?: ReactNode; onOpen?: (r: TitleRequest) => void
-}) {
-  const [open, setOpen] = useState(false)
+/** The title, as a link to its page in the app: `text`, by default its name and year. */
+export function RequestTitleLink({ r, className, text, children }: { r: TitleRequest; className?: string; text?: string; children?: ReactNode }) {
   const name = children ?? text ?? (r.title ? `${r.title}${r.year ? ` (${r.year})` : ''}` : r.metadata_id)
-  const classes = className ? `request-title ${className}` : 'request-title'
-  if (r.title_id) return <AppLink className={classes} to={titlePath(r.title_id)}>{name}</AppLink>
-  return (
-    <>
-      <button type="button" className={classes} aria-haspopup="dialog" onClick={() => (onOpen ? onOpen(r) : setOpen(true))}>{name}</button>
-      {open && <RequestedCard r={r} onClose={() => setOpen(false)} />}
-    </>
-  )
+  return <AppLink className={className ? `request-title ${className}` : 'request-title'} to={requestedPath(r)} state={requestedState(r)}>{name}</AppLink>
 }
 
 /** View job (the search that ran last, or runs now) and View downloads (when the request has one). */

@@ -1,6 +1,5 @@
 import { useState } from 'react'
-import { getConfig, posterSrc } from '@kow/shared'
-import { sceneWidth } from '../../title/titleImages'
+import { backdropImageWidth, getConfig, posterSrc } from '@kow/shared'
 import type { Reel } from './useReel'
 import './Reel.css'
 
@@ -10,11 +9,11 @@ const isEnd = (name: string) => (e: { animationName: string }) => e.animationNam
 export function ReelScenes({ reel, paused }: { reel: Reel; paused: boolean }) {
   const { shown, under, next } = reel
   const layers = [...new Set([under, shown, next])].filter((url): url is string => !!url)
-  const faded = isEnd('rqr-in')
+  const faded = isEnd('reel-in')
   // One width while the window is open: a resize must not load the scenes again.
-  const [width] = useState(sceneWidth)
+  const [width] = useState(backdropImageWidth)
   return (
-    <div className="rqr" aria-hidden="true" data-paused={paused || undefined}>
+    <div className="reel" aria-hidden="true" data-paused={paused || undefined}>
       {layers.map((url) => (
         <img
           key={url} src={posterSrc(url, getConfig().apiBase, width)} alt="" decoding="async"
@@ -32,9 +31,9 @@ export function ReelBars({ reel, paused }: { reel: Reel; paused: boolean }) {
   const { scenes, shown, held } = reel
   if (scenes.length < 2) return null
   const at = scenes.indexOf(shown ?? '')
-  const over = isEnd('rqr-fill')
+  const over = isEnd('reel-fill')
   return (
-    <div className="rqr-bars" role="group" aria-label="Scenes" data-paused={paused || undefined}>
+    <div className="reel-bars" role="group" aria-label="Scenes" data-paused={paused || undefined}>
       {scenes.map((url, i) => (
         <button key={url} type="button" aria-label={`Scene ${i + 1}`} aria-pressed={i === at} onClick={() => reel.choose(url)}>
           <i data-fill={i < at || (held && i === at) ? 'full' : i === at ? 'runs' : undefined} onAnimationEnd={(e) => { if (over(e)) reel.onOver() }} />

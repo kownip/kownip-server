@@ -4,7 +4,7 @@ import { Link } from 'react-router'
 import { DotsIcon, Menu, MinusIcon, PlayIcon } from '@kow/shared'
 import { useRoomPlay } from '../watch-party/roomPlay'
 import { episodeTitle, nextToPlay, releaseCode, releaseName, releasePath, stateText, type Release } from './model'
-import { Art, OPEN_EPISODE, StateMark } from './parts'
+import { Art, StateMark } from './parts'
 import { useCalendarToggle } from './useCalendarToggle'
 
 export function ReleaseRow({ release, past }: { release: Release; past?: boolean }) {
@@ -17,7 +17,7 @@ export function ReleaseRow({ release, past }: { release: Release; past?: boolean
   const next = nextToPlay(release)
   return (
     <li className="cal-row" data-past={past || undefined}>
-      <Link className="cal-row-open" to={releasePath(release)} state={OPEN_EPISODE} aria-label={releaseName(release)}>
+      <Link className="cal-row-open" to={releasePath(release)} aria-label={releaseName(release)}>
         <Art url={release.poster} width={44} />
         <span className="cal-row-text">
           <span className="cal-row-title">{seriesTitle}</span>

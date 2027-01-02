@@ -88,7 +88,7 @@ export function TitleTile({ item, wide, large, bestOf, requested, onOpen }: {
     <>
       {bestOf && <Shimmer />}
       <button
-        type="button" className="dv-tile" data-press="parent"
+        type="button" className="dv-tile" data-press="parent" data-place={item.id}
         onClick={() => onOpen(item)}
       >
         <TileArt item={item} wide={wide} tag={state ?? (like ? `Like ${like}` : undefined)} />

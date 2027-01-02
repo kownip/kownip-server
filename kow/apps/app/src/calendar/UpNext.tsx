@@ -2,7 +2,7 @@
 import { Link } from 'react-router'
 import { SkeletonBar } from '@kow/shared'
 import { episodePath, nextDay, relativeDay, releaseCode, type Day, type UpcomingSeries } from './model'
-import { Art, OPEN_EPISODE } from './parts'
+import { Art } from './parts'
 
 const MOST = 8
 
@@ -18,7 +18,7 @@ export function UpNext({ series, today }: { series: readonly UpcomingSeries[] | 
             const { id, title, poster_url, next_episode: next } = entry
             return (
             <li key={id}>
-              <Link className="cal-next-row" to={episodePath(next)} state={OPEN_EPISODE}>
+              <Link className="cal-next-row" to={episodePath(next)}>
                 <Art url={poster_url} width={36} />
                 <span className="cal-row-text">
                   <span className="cal-row-title">{title}</span>

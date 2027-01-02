@@ -290,25 +290,7 @@ test('Enter on the focused Home hero activates its play action', async () => {
   expect(where()).not.toMatch(/^\/title\//)
 })
 
-test('keyboard navigation enters the movie hero after clicking its background', async () => {
-  const scrollHeight = vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockReturnValue(100)
-  const clientHeight = vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(50)
-  try {
-    const shelf = await home()
-    fireEvent.click(await waitFor(() => shelf('Continue Watching').getByRole('button', { name: /^Saltmarsh/ })))
-    const hero = await screen.findByRole('region', { name: 'Saltmarsh' })
-    const stop = await waitFor(() => hero.querySelector<HTMLElement>('.hero-stop')!)
-    fireEvent.pointerMove(hero, { pointerType: 'mouse' })
-    fireEvent.pointerDown(hero, { pointerType: 'mouse' })
-    hero.focus()
-    fireEvent.keyDown(hero, { key: 'ArrowDown' })
-    expect(stop).toHaveFocus()
-    fireEvent.keyDown(stop, { key: 'ArrowDown' })
-    expect(hero.querySelector('.hero-actions button')).toHaveFocus()
-  } finally { scrollHeight.mockRestore(); clientHeight.mockRestore() }
-})
-
-test.each([['mobile', true], ['desktop', false]])('on %s Space on the selected episode opens its details, and Close closes them', async (_device, mobile) => {
+test.each([['mobile', true], ['desktop', false]])('on %s Space on the selected episode opens its page, and Back leads to the list', async (_device, mobile) => {
   // The old narrow list (821px and below), not the phone layout (760px and below), which has its own rows.
   vi.stubGlobal('matchMedia', vi.fn().mockImplementation((query: string) => ({ matches: mobile && query.includes('max-width') && !query.includes('760px'), media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() })))
   const shelf = await home()
@@ -317,11 +299,11 @@ test.each([['mobile', true], ['desktop', false]])('on %s Space on the selected e
   const first = document.querySelector<HTMLElement>('.td-pick')!
   first.focus()
   await waitFor(() => expect(first).toHaveAttribute('aria-expanded', 'true'))
-  expect(document.querySelector('.td-details-panel')).toBeNull()
+  expect(document.querySelector('.ep')).toBeNull()
   fireEvent.keyDown(first, { key: ' ' })
-  const panel = await waitFor(() => { const el = document.querySelector<HTMLElement>('.td-details-panel'); expect(el).not.toBeNull(); return el! })
-  fireEvent.click(within(panel).getByRole('button', { name: 'Close' }))
-  await waitFor(() => expect(document.querySelector('.td-details-panel')).toBeNull())
+  const panel = await waitFor(() => { const el = document.querySelector<HTMLElement>('.ep'); expect(el).not.toBeNull(); return el! })
+  fireEvent.click(within(panel).getByRole('button', { name: 'Back' }))
+  await waitFor(() => expect(document.querySelector('.ep')).toBeNull())
   vi.unstubAllGlobals()
 })
 
@@ -660,13 +642,11 @@ test('at phone width the hero Resume button has a dot before the episode, and a 
   expect(lede).toHaveAttribute('aria-expanded', 'false')
 })
 
-test('at phone width the title page has no hero: a header, then the season chips and the episodes in one list', async () => {
+test('at phone width a title opens in a sheet over Home, with the same top as on a wide window', async () => {
   phoneWidth()
   const shelf = await home()
   fireEvent.click(await waitFor(() => shelf('Just Added').getByRole('button', { name: /^Ashfall Tapes/ })))
-  const header = await screen.findByRole('banner', { name: 'Ashfall Tapes' })
-  expect(header).toHaveClass('td-ph')
-  expect(document.querySelector('.td .hero')).toBeNull()
+  await waitFor(() => expect(document.querySelector('.td-sheet-page .tt-hero h1')).toHaveAccessibleName('Ashfall Tapes'))
   // A sheet over Home: its round X closes it, and Home stays underneath.
   const sheet = screen.getByRole('dialog', { name: 'Ashfall Tapes' })
   expect(within(sheet).getByRole('button', { name: 'Close' })).toBeInTheDocument()

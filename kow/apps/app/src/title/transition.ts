@@ -1,6 +1,6 @@
 import { PHONE_QUERY, TABLET_QUERY, goBack, reducedMotion } from '@kow/shared'
 import { flushSync } from 'react-dom'
-import type { NavigateFunction } from 'react-router'
+import type { NavigateFunction, NavigateOptions } from 'react-router'
 
 /** The view-transition name the clicked card and the title page's hero share, so the card grows into the hero. */
 export const TITLE_ART = 'title-art'
@@ -64,23 +64,17 @@ const settled = (ready: Promise<unknown>) => Promise.race([ready, new Promise((r
 /** Counts the clicks on cards, so that a click that still waits for `ready` gives way to a later one. */
 let clicks = 0
 
-let heroFold: ReturnType<typeof inTransition>
-
-function finishHeroFold() {
-  heroFold = undefined
-  document.documentElement.removeAttribute('data-title-folding')
-}
-
-/** Reflow the real page in one commit while the browser moves the hero and episode snapshots. */
-export function toggleTitleHero(go: () => void, animate: boolean) {
-  heroFold?.skipTransition()
-  if (!animate || !canMorph()) { finishHeroFold(); go(); return }
-
-  document.documentElement.setAttribute('data-title-folding', '')
-  const transition = inTransition(go)
-  heroFold = transition
-  const finish = () => { if (heroFold === transition) finishHeroFold() }
-  void transition?.finished.then(finish, finish)
+/** Open a title from a list whose pictures do not grow into it (Discover, a search, a request): on a wide screen the pages fade, and on a touch
+    screen the title comes in by itself. */
+export function showTitle(navigate: NavigateFunction, to: string, options?: NavigateOptions) {
+  clicks++
+  opened = null
+  lastOpened = null
+  peek = null
+  left = undefined
+  const go = () => navigate(to, options)
+  if (tablet() || phoneWidth()) flushSync(go)
+  else inTransition(go)
 }
 
 /** Open a title from a card using either a picture morph or a page fade. On a wide screen `ready` holds navigation back
@@ -128,7 +122,6 @@ export function openTitle(navigate: NavigateFunction, card: HTMLElement, to: str
 /** Back from a title page (`goBack`: the app's previous page, else `to`): fade the whole page, including the hero, into the previous page. On a phone, a title opened
     from a card shrinks its header back into that card instead (the card takes the name again: `shrinkName`). */
 export function closeTitle(navigate: NavigateFunction, to = '/') {
-  if (heroFold) { heroFold.skipTransition(); finishHeroFold() }
   const leave = () => goBack(navigate, to)
   // The title slid out already (a swipe, or the Back of a page): there is nothing left to morph.
   if (document.querySelector('.td-sheet-page[data-closing]')) { lastOpened = null; opened = null; leave(); return }
@@ -139,11 +132,11 @@ export function closeTitle(navigate: NavigateFunction, to = '/') {
   // Back (navigate(-1)) removes the sheet later, on popstate. The sheet must give up its name in the new state now:
   // a named element that leaves while the transition runs ends it at once.
   const change = layer ? () => { leave(); layer.style.viewTransitionName = 'none' } : leave
-  if (phoneWidth() && lastOpened && canMorph() && document.querySelector('.td-ph-top')) {
+  if (phoneWidth() && lastOpened && canMorph() && document.querySelector('.tt-hero')) {
     shrinkTo = lastOpened
     lastOpened = null
     opened = null
-    const top = document.querySelector<HTMLElement>('.td-ph-top')!
+    const top = document.querySelector<HTMLElement>('.tt-hero')!
     top.style.viewTransitionName = TITLE_ART
     document.documentElement.setAttribute('data-closing-title', '')
     // At phone width the page under the title sheet stays mounted: its card takes the name in the same update.
@@ -156,7 +149,7 @@ export function closeTitle(navigate: NavigateFunction, to = '/') {
     return
   }
   // Remove the hero's separate snapshot before the browser captures the outgoing page.
-  document.querySelectorAll<HTMLElement>('.hero').forEach((hero) => {
+  document.querySelectorAll<HTMLElement>('.tt-hero').forEach((hero) => {
     if (hero.style.viewTransitionName === TITLE_ART) hero.style.viewTransitionName = 'none'
   })
   opened = null

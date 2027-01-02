@@ -4,9 +4,8 @@ import { useDownloadQueue, type QueueEntry } from '../../api/queries/downloads'
 import { useDownloaderIds } from '../../api/queries/downloader'
 import { DataTable, type DataTableColumn } from '../../components/DataTable'
 import { useTablePrefs } from '../../components/tablePrefs'
-import { PageSizeMenu, rowsPerPage, usePageSize } from '../../components/PageSizeMenu'
 import { HeldReleases } from './HeldReleases'
-import { QUEUE_TABLE } from './tables'
+import { FIRST_ROWS, QUEUE_TABLE } from './tables'
 import { useQueueRemove } from './useQueueRemove'
 import { episodeLabel, episodeSort, queueSummary, statusWord, targetTitle } from './queueModel'
 import { ACT_COLUMN, EPISODE_COLUMN, EpisodeCell, FORMATS_COLUMN, FormatsCell, Part, QUALITY_COLUMN, QualityCell, STATUS_COLUMN, QueueActions, QueueStatusCell, Summary, TITLE_COLUMN, TitleCell, actionsWidth, formatScore, formatsTitle } from './DownloadCells'
@@ -22,7 +21,6 @@ export function QueuePanel() {
   const builtin = useDownloaderIds()
   const items = queueQ.data?.items ?? []
   const sum = queueSummary(items)
-  const [size, setSize] = usePageSize(50)
 
   const columns: DataTableColumn<QueueEntry, QueueColumn>[] = [
     { ...TITLE_COLUMN, render: (e) => <TitleCell g={e} />, cellTitle: (e) => e.release_title, sortValue: (e) => targetTitle(e).toLowerCase() },
@@ -54,7 +52,7 @@ export function QueuePanel() {
               {sum.bytesLeft > 0 && <Part n={formatBytes(sum.bytesLeft)}> left</Part>}
             </Summary>
           )}
-          <DataTable className="dl-table dt-flat" rows={items} columns={columns} rowKey={(e) => e.id} label="Queue" prefs={prefs} fit pageSize={rowsPerPage(size)} pagerExtra={<PageSizeMenu noun="Downloads" size={size} onChange={setSize} />} loading={queueQ.isPending} />
+          <DataTable className="dl-table dt-flat" rows={items} columns={columns} rowKey={(e) => e.id} label="Queue" prefs={prefs} fit firstRows={FIRST_ROWS} loading={queueQ.isPending} />
         </>
       )}
       <HeldReleases items={queueQ.data?.held ?? []} />

@@ -1,0 +1,49 @@
+/* The large button (LargeButton.tsx): coloured glass. The picture under it shows through a little, a light line runs inside its rim and a thin
+   dark one outside it. */
+.big { --big-tint: var(--accent); --big-ink: var(--surface); position: relative; display: grid; flex: 0 0 auto; min-width: 280px; height: var(--big-h, 54px); padding: 0; overflow: hidden; border: 0; border-radius: var(--radius-control);
+  background: linear-gradient(color-mix(in srgb, var(--big-tint) 82%, transparent), color-mix(in srgb, var(--big-tint) 92%, transparent)); color: var(--big-ink);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ground) 45%, transparent), 0 8px 24px color-mix(in srgb, var(--ground) 40%, transparent);
+  font: inherit; font-size: var(--fs-base); font-weight: 700; font-variant-numeric: tabular-nums; cursor: pointer; transition: background-color var(--dur-slow) var(--ease-out), color var(--dur-slow) var(--ease-out); }
+.big[data-tone='white'] { --big-tint: var(--text); --big-ink: var(--ground); }
+.big[aria-disabled] { cursor: default; }
+.big[data-waits] { visibility: hidden; }
+/* The light inside the rim: one sharp line, and a soft one under it. */
+.big::before { content: ''; position: absolute; z-index: 2; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px color-mix(in srgb, #fff 34%, transparent), inset 0 1px 3px color-mix(in srgb, #fff 60%, transparent); pointer-events: none; }
+@media (hover: hover) { .big:not([aria-disabled]):hover { background: var(--big-tint); } }
+
+.big-words { display: flex; grid-area: 1 / 1; align-items: center; justify-content: center; gap: 9px; min-width: 0; padding: 0 20px; white-space: nowrap; animation: big-in var(--dur-slow) var(--ease-out); --reduced-animation: var(--reduced-fade); }
+.big-words > span:not(.big-aside) { overflow: hidden; text-overflow: ellipsis; }
+.big-words svg { flex: none; width: 20px; height: 20px; }
+/* Where both do not fit, the time left is cut first. */
+.big-aside { flex: 0 1000 auto; overflow: hidden; text-overflow: ellipsis; padding-left: 10px; border-left: 1px solid color-mix(in srgb, currentColor 30%, transparent); font-weight: 500; opacity: 0.8; }
+@keyframes big-in { from { opacity: 0; translate: 0 14px; } }
+
+/* A download: the empty part is a thin tint with light words. The full part lies over it with dark words, cut at the progress. */
+.big[data-fills] { background: color-mix(in srgb, var(--big-tint) 26%, color-mix(in srgb, var(--ground) 62%, transparent)); color: var(--text); }
+.big-full { display: grid; grid-area: 1 / 1; border-radius: inherit; background: linear-gradient(color-mix(in srgb, var(--big-tint) 88%, transparent), var(--big-tint)); color: var(--big-ink); clip-path: inset(0 calc(100% - var(--big-fill, 0%)) 0 0); transition: clip-path var(--dur-slow) var(--ease-out); }
+.big[data-fills] .big-words { animation: none; }
+
+/* One light goes over it when the request is made. */
+.big::after { content: ''; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 35%, color-mix(in srgb, var(--text) 85%, transparent) 50%, transparent 65%); translate: -110% 0; pointer-events: none; }
+.big[data-sweep]::after { animation: big-sweep var(--dur-wash) var(--ease-out); }
+@keyframes big-sweep { to { translate: 110% 0; } }
+
+/* The row of buttons: the large one, what stands beside it, and "…" at the far end. */
+.big-row { --hero-btn-h: 54px; --big-h: 54px; --hero-radius: var(--radius-control); display: flex; align-items: center; gap: 12px; }
+.big-row .btn.hero-btn:not(.hero-icon) { padding: 0 24px; }
+.big-row > .big-end { margin-left: auto; }
+@media (max-width: 820px) {
+  /* The large one takes the room, and the others are round. */
+  .big-row { gap: 10px; }
+  .big-row > .big { flex: 1 1 0; width: auto; min-width: 0; max-width: 420px; }
+  .big-row .btn.hero-btn:not(.hero-icon) { width: var(--hero-btn-h); min-width: var(--hero-btn-h); padding: 0; }
+  .big-row .btn.hero-btn > span { display: none; }
+  .big-words { padding: 0 14px; }
+}
+/* A phone has no room for both on one line: the time left stands under the words. */
+@media (max-width: 500px) {
+  .big-words:has(.big-aside) { display: grid; grid-template-columns: auto minmax(0, auto); gap: 0; align-content: center; line-height: 1.25; }
+  .big-words:has(.big-aside) > svg { grid-row: 1 / 3; align-self: center; margin-inline-end: 9px; }
+  .big-words:has(.big-aside) > span { grid-column: 2; text-align: center; }
+  .big-words > .big-aside { padding: 0; border: 0; font-size: var(--fs-xs); }
+}

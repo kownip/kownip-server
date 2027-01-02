@@ -10,9 +10,9 @@ import {
 } from '@kow/shared'
 import { AppShell } from '../AppShell'
 import { cancelRequest, myRequestsQuery, type TitleRequest } from '../queries/requests'
-import { RequestCard } from '../search/RequestCard'
 import { RequestDialog } from '../search/RequestDialog'
 import { refreshAcquisition } from '../title/acquisition'
+import { foundPath, foundState } from '../title/found'
 import { requestEntries, type RequestEntry } from './model'
 import './MyRequests.css'
 
@@ -33,7 +33,7 @@ const STATE_ICON: Record<TitleRequest['state'], ReactNode> = {
 /** "Ashfall, Season 2", or a film's name. */
 const nameOf = (e: RequestEntry) => (e.kind === 'movie' ? e.title ?? 'This Movie' : `${e.title ?? 'This Series'}, ${e.scope}`)
 
-function Row({ entry: e, onOpen, onCancel, onAgain }: { entry: RequestEntry; onOpen: () => void; onCancel: () => void; onAgain: () => void }) {
+function Row({ entry: e, onCancel, onAgain }: { entry: RequestEntry; onCancel: () => void; onAgain: () => void }) {
   const name = <>{e.title ?? 'Removed Title'}{e.year ? <>{' '}<span className="mr-year">({e.year})</span></> : null}</>
   return (
     <li className="mr-row">
@@ -41,7 +41,7 @@ function Row({ entry: e, onOpen, onCancel, onAgain }: { entry: RequestEntry; onO
       <div className="mr-text">
         <h3>
           {e.titleId ? <Link className="mr-open" to={`/title/${encodeURIComponent(e.titleId)}`}>{name}</Link>
-            : e.title ? <button type="button" className="mr-open" aria-haspopup="dialog" onClick={onOpen}>{name}</button> : name}
+            : e.title ? <Link className="mr-open" to={foundPath(e.metadataId)} state={foundState({ kind: e.kind, title: e.title, year: e.year ?? undefined, poster_url: e.posterUrl })}>{name}</Link> : name}
         </h3>
         <p className="mr-scope">{e.scope}</p>
         <p className="mr-state" data-state={e.state}><span aria-hidden="true">{STATE_ICON[e.state]}</span>{e.text}</p>
@@ -91,7 +91,7 @@ function CancelDialog({ entry, onClose, returnFocus }: { entry: RequestEntry; on
 }
 
 /** The dialog over the page, and the entry it is for. */
-type Over = { what: 'card' | 'cancel' | 'again'; entry: RequestEntry }
+type Over = { what: 'cancel' | 'again'; entry: RequestEntry }
 
 export function MyRequestsPage() {
   // Without acquisition nobody can request a title: nothing links here, and an old link opens Home.
@@ -109,7 +109,7 @@ export function MyRequestsPage() {
       <h2>{title} <span className="mr-count">{entries.length}</span></h2>
       <ul className="mr-list">
         {entries.map((entry) => (
-          <Row key={entry.key} entry={entry} onOpen={() => setOver({ what: 'card', entry })} onCancel={() => setOver({ what: 'cancel', entry })} onAgain={() => setOver({ what: 'again', entry })} />
+          <Row key={entry.key} entry={entry} onCancel={() => setOver({ what: 'cancel', entry })} onAgain={() => setOver({ what: 'again', entry })} />
         ))}
       </ul>
     </section>
@@ -125,7 +125,6 @@ export function MyRequestsPage() {
           : list.isError ? <ErrorPanel error={list.error} title="Couldn't load your requests" onRetry={() => void list.refetch()} />
             : <Loading />}
       </div>
-      {over?.what === 'card' && e && <RequestCard hit={{ id: e.metadataId, kind: e.kind, title: e.title ?? '', year: e.year ?? undefined, poster_url: e.posterUrl }} onClose={close} />}
       {over?.what === 'again' && e && <RequestDialog metadataId={e.metadataId} title={e.title ?? ''} onClose={close} />}
       {over?.what === 'cancel' && e && <CancelDialog entry={e} onClose={close} returnFocus={heading} />}
     </AppShell>

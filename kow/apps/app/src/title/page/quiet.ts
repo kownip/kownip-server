@@ -1,11 +1,10 @@
-// The one quiet line under the buttons: what happens next. It says only what is known to be true.
-import type { RequestGroup } from '../requests'
+// The one quiet line under the buttons of a title that no library holds: what happens next. It says only what is known to be true.
+import type { RequestGroup } from '../../search/requests'
 
-/** The one large button: `checking` holds its place unseen; null is none. */
-export type Main = 'open' | 'request' | 'more' | 'requested' | 'checking' | null
+/** The large button of a title that does not play: `checking` holds its place unseen; null is none. */
+export type Main = 'request' | 'more' | 'requested' | 'checking' | null
 
-export function quietLines({ playable, checking, groups, others, noLibrary, asks, needsApproval }: {
-  playable: boolean
+export function quietLines({ checking, groups, others, noLibrary, asks, needsApproval }: {
   checking: boolean
   groups: RequestGroup[]
   /** What other users asked for, in words. */
@@ -18,7 +17,6 @@ export function quietLines({ playable, checking, groups, others, noLibrary, asks
   needsApproval: boolean | undefined
 }): string[] {
   const said = (lines: (string | null)[]) => lines.filter((line): line is string => !!line)
-  if (playable) return said(['In your library.', ...groups.map((g) => g.text), others])
   // The button says "Requested" already.
   if (groups.length > 0) return said([...groups.map((g) => g.text.replace(/^Requested\. /, '')), others])
   if (checking) return ['Checking your library…']

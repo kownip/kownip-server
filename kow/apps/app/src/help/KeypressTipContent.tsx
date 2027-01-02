@@ -3,9 +3,9 @@ import './KeyboardTip.css'
 
 export const TIP_VISIBLE_MS = 8000
 
-export type TipKind = 'poster' | 'episode' | 'summary'
+export type TipKind = 'poster' | 'episode'
 
 /** The same example and formatting are used by the live tip and its preferences preview. */
 export function KeypressTipContent({ kind }: { kind: TipKind }) {
-  return <>{kind === 'poster' && <><Keycap>Space</Keycap> opens the title <b aria-hidden="true">·</b> </>}{(kind === 'episode' || kind === 'summary') && <><Keycap>Space</Keycap> expands text{kind === 'episode' && <> <b aria-hidden="true">·</b> </>}</>}{kind !== 'summary' && <><Keycap>Enter</Keycap> plays</>}</>
+  return <>{kind === 'poster' && <><Keycap>Space</Keycap> opens the title <b aria-hidden="true">·</b> </>}{kind === 'episode' && <><Keycap>Space</Keycap> opens the episode <b aria-hidden="true">·</b> </>}<Keycap>Enter</Keycap> plays</>
 }

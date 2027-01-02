@@ -27,7 +27,7 @@ describe('PersonTitleLinks', () => {
   })
 
   it('links an episode to its show at that episode', () => {
-    expect(itemHref({ id: 'e9', kind: 'episode', series_id: 's 1' })).toEqual({ to: '/title/s%201?episode=e9', state: { collapseHero: true } })
+    expect(itemHref({ id: 'e9', kind: 'episode', series_id: 's 1' })).toEqual({ to: '/title/s%201?episode=e9' })
     row(ann, { id: 'e9', kind: 'episode', series_id: 's1' }, 'Lost S1E1')
     expect(screen.getByRole('link', { name: 'Lost S1E1' })).toHaveAttribute('href', '/title/s1?episode=e9')
   })

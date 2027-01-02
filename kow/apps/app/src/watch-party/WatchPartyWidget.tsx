@@ -3,7 +3,7 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { useLocation, useNavigate } from 'react-router'
-import { Avatar, BackIcon, CloseIcon, Drawer, Glass, SlidersIcon, WatchPartyIcon, PauseIcon, growFrom, slideTo, useMenuEntry, usePhone, usePhoneLayout, usePop } from '@kow/shared'
+import { Avatar, BackIcon, CloseIcon, Drawer, Glass, SlidersIcon, WatchPartyIcon, PauseIcon, growFrom, slideTo, useMenuEntry, usePhone, usePhoneLayout, usePop, useTabletLayout } from '@kow/shared'
 import { useJoinNotice } from './WatchPartyBridge'
 import { readHeroScale } from '../cardSize'
 import { WatchPartyPanel } from './WatchPartyViews'
@@ -40,9 +40,10 @@ function Widget({ variant, onOpenChange }: { variant: 'header' | 'player'; onOpe
   const glass = useRef<HTMLElement>(null)
   const { present } = usePop(open, () => glass.current)
   // On a phone the panel is the shared bottom sheet, also in the player (a modal dialog: it draws over the player, and
-  // over a player in fullscreen).
+  // over a player in fullscreen). On a tablet it stands beside its button, where the hand is, as the other lists of the player do.
   const phoneLayout = usePhoneLayout()
-  const narrow = variant === 'player' && phoneLayout
+  const tablet = useTabletLayout()
+  const narrow = variant === 'player' && phoneLayout && !tablet
   // An open one keeps its shape when the phone turns, and with it its page and what is typed there.
   const [sheet, setSheet] = useState(narrow)
   if (!open && sheet !== narrow) setSheet(narrow)

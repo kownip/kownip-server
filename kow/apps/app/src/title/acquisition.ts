@@ -190,6 +190,26 @@ export function barMode(a: EpisodeActivity): BarMode {
   return hasProgress(a) ? 'progress' : 'none'
 }
 
+/* ---- the whole title ---- */
+
+/** The stages, the one that is said for the whole title first: what moves before what waits. */
+const STAGES: readonly ActivityKind[] = ['downloading', 'verifying', 'importing', 'adding', 'queued', 'paused', 'stalled', 'failed', 'import_failed', 'searching', 'requested', 'not_found']
+
+/** What moss does to fetch a title, for its large button: the furthest stage of its requests and downloads, and how many are in it. Several
+    downloads in one stage count as their average. */
+export function titleArrival(items: readonly TitleAcquisition[]): { a: EpisodeActivity; count: number } | null {
+  const all = items.flatMap((item) => episodeActivity([item], item.season, null, false) ?? [])
+  const stage = STAGES.find((kind) => all.some((a) => a.kind === kind))
+  const there = all.filter((a) => a.kind === stage)
+  const first = there[0]
+  if (!first) return null
+  const known = there.flatMap((a) => a.progress ?? [])
+  return { a: { ...first, progress: known.length ? known.reduce((sum, p) => sum + p, 0) / known.length : undefined, ...(there.length > 1 ? { etaSeconds: undefined } : {}) }, count: there.length }
+}
+
+/** What went wrong, when something did: the client's or moss's own words. */
+export const problemOf = (a: EpisodeActivity) => (a.kind === 'failed' || a.kind === 'import_failed' || a.kind === 'stalled' || (a.kind === 'queued' && !!a.message) ? a.message : a.failure)
+
 /* ---- words ---- */
 
 /** "4 min", "1 h 5 min", "under 1 min". */

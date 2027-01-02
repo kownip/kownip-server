@@ -1,0 +1,105 @@
+/* The top of a title's page (TitleTop.tsx): its pictures from edge to edge, with the words and the buttons low on them. It runs under the top
+   bar, and is as tall as the window less the head of what comes first under it. */
+.tt-hero { --tt-over: calc(var(--bar-h) + var(--gap)); position: relative; isolation: isolate; display: flex; align-items: flex-end; box-sizing: border-box; min-height: clamp(520px, 100dvh - 150px, 190vw); margin: calc(-1 * var(--tt-over)) calc(-1 * var(--page-x)) 30px; padding: calc(var(--tt-over) + 60px) var(--tt-x) 0; overflow: clip; }
+.tt-hero[hidden] { display: none; }
+.td--phone .tt-hero { --tt-over: 0px; }
+/* A page of its own at phone width: under the floating Back button. */
+@media (--phone) { .td--phone:not(.td--sheet) .tt-hero { --tt-over: calc(var(--phone-bar-h) + env(safe-area-inset-top, 0px) + 8px); } }
+.tt-hero > .reel, .tt-shade, .tt-ambient { position: absolute; inset: 0; z-index: -1; }
+/* The pictures end in the page's own ground, whatever colour it has. */
+.tt-hero > .reel, .tt-ambient { --bd-h: 420px; isolation: isolate; -webkit-mask-image: linear-gradient(#000 54%, transparent); mask-image: linear-gradient(#000 54%, transparent); }
+@supports (animation-timeline: scroll()) {
+  .tt-hero > .reel { will-change: opacity; animation: bd-dim linear both; animation-timeline: scroll(nearest); animation-range: 0 calc(var(--bd-h) / 2); }
+}
+.tt-ambient { overflow: hidden; }
+.tt-ambient > i { position: absolute; inset: 0; background-position: center; background-size: cover; filter: blur(28px) saturate(1.3); scale: 1.25; animation: tt-in var(--dur-slow) var(--ease-soft); --reduced-animation: var(--reduced-fade); }
+/* A card that grew into the page brought its picture: nothing fades in over it. */
+.tt-hero[data-still] .tt-ambient > i { animation: none; }
+@keyframes tt-in { from { opacity: 0; } }
+/* Clear at the top, where little stands on it. Dark at the foot and the lower left, so that the words read over a bright picture. */
+.tt-shade { pointer-events: none; background:
+  radial-gradient(520px 220px at 0 calc(var(--tt-over) + 20px), color-mix(in srgb, var(--ground) 62%, transparent), transparent),
+  linear-gradient(transparent 40%, color-mix(in srgb, var(--ground) 62%, transparent) 78%, transparent),
+  radial-gradient(70% 78% at 0 100%, color-mix(in srgb, var(--ground) 80%, transparent) 16%, color-mix(in srgb, var(--ground) 46%, transparent) 55%, transparent);
+  -webkit-mask-image: linear-gradient(#000 82%, transparent); mask-image: linear-gradient(#000 82%, transparent); }
+
+.tt-back { position: absolute; top: calc((var(--tt-over) + 14px) / var(--z)); left: calc(var(--tt-x) / var(--z) - 14px); display: flex; align-items: center; gap: 4px; text-shadow: 0 1px 8px color-mix(in srgb, var(--ground) 60%, transparent); }
+
+/* The name at the left and the bars of the pictures at the right, on one line. Under them the words, with who is in it beside them. */
+.tt-copy { position: relative; display: grid; flex: 1 1 auto; grid-template-columns: minmax(0, 1fr) auto; column-gap: 32px; min-width: 0; }
+.tt-copy h1 { grid-area: 1 / 1; max-width: 760px; margin: 0; outline: 0; font-size: clamp(38px, 4.2vw / var(--z), 64px); font-weight: 750; letter-spacing: -0.02em; line-height: 1.06; overflow-wrap: anywhere; text-wrap: balance; text-shadow: 0 2px 24px color-mix(in srgb, var(--ground) 50%, transparent); }
+.tt-copy h1[data-long] { font-size: clamp(28px, 2.9vw / var(--z), 44px); line-height: 1.12; }
+.tt-copy h1 img { display: block; max-width: min(520px, 100%); max-height: 190px; filter: drop-shadow(0 3px 18px color-mix(in srgb, var(--ground) 60%, transparent)); }
+.tt-copy h1, .tt-poster { opacity: 0; transition: opacity var(--dur-slow) var(--ease-soft); }
+.tt-hero[data-ready] :is(h1, .tt-poster) { opacity: 1; }
+.tt-hero[data-still] :is(h1, .tt-poster) { transition: none; }
+.tt-bars { grid-area: 1 / 2; align-self: end; justify-self: end; }
+.tt-words { grid-area: 2 / 1; max-width: 620px; margin-top: 18px; }
+.tt-stars { grid-area: 2 / 2; align-self: end; max-width: 250px; margin: 0; color: var(--meta); font-size: var(--fs-sm); line-height: 1.45; text-align: right; }
+.tt-stars b { color: var(--text); font-weight: 500; }
+.tt-acts { grid-area: 3 / 1 / 3 / -1; min-width: 0; margin-top: 22px; }
+
+.tt-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 0; margin: 0; font-size: var(--fs-md); font-weight: 600; }
+.tt-line span:has(+ span:not(.tt-rated))::after { content: '·'; margin: 0 var(--tt-dot, 9px); color: var(--text); opacity: 0.5; }
+.tt-rating { color: var(--gold); }
+.tt-line span:has(+ .tt-rated) { margin-right: var(--tt-dot, 9px); }
+.tt-rated { padding: 0 5px; border: 1px solid color-mix(in srgb, var(--text) 50%, transparent); border-radius: 4px; font-size: var(--fs-2xs); line-height: 17px; }
+.tt-match { margin: 6px 0 0; color: var(--meta); font-size: var(--fs-sm); }
+.tt-match > b { margin-right: 7px; color: var(--accent); font-weight: 700; }
+.tt-match strong { color: var(--text); font-weight: 600; }
+
+/* What it is about, cut to --story-lines. */
+.tt-story { --story-lines: 2; position: relative; margin-top: 10px; color: var(--meta); font-size: var(--fs-md); line-height: 1.45; }
+.tt-story p { display: -webkit-box; overflow: hidden; margin: 0; -webkit-box-orient: vertical; -webkit-line-clamp: var(--story-lines); line-clamp: var(--story-lines); }
+.tt-story p[data-open] { display: block; }
+/* More stands at the end of the last line, and the line fades out before it. */
+.tt-story[data-cut] p { --tt-last: 1.45em; --tt-mask: linear-gradient(#000 0 0) top / 100% calc(100% - var(--tt-last)) no-repeat, linear-gradient(90deg, #000 calc(100% - 100px), transparent calc(100% - 50px)) bottom / 100% var(--tt-last) no-repeat; -webkit-mask: var(--tt-mask); mask: var(--tt-mask); }
+.tt-story[data-cut] button { position: absolute; right: 0; bottom: 0; padding: 0; line-height: 1.45em; }
+.tt-story button { padding: 2px 0; border: 0; background: none; color: var(--text); font: inherit; font-size: var(--fs-sm); font-weight: 600; cursor: pointer; }
+/* A finger needs more than the word. */
+@media (pointer: coarse) { .tt-story button::after { content: ''; position: absolute; inset: -12px; } .tt-story button { position: relative; } }
+
+/* What the buttons do not say: a problem, or what this server does with the title. */
+.tt-under { display: grid; justify-items: start; gap: 8px; max-width: 720px; color: var(--meta); font-size: var(--fs-sm); line-height: 1.45; }
+.tt-under > :first-child { margin-top: 14px; }
+.tt-under p { margin: 0; }
+.tt-error { color: var(--negative); }
+.tt-error[data-tone='quiet'] { color: var(--meta); }
+
+/* No picture: the poster beside the words, over itself blurred, and the top is as tall as what is in it. */
+.tt-hero[data-plain] { align-items: center; gap: 36px; min-height: 0; }
+.tt-hero[data-plain] .tt-bars { display: none; }
+.tt-hero[data-plain] .tt-shade { background: color-mix(in srgb, var(--ground) 50%, transparent); -webkit-mask-image: linear-gradient(#000 54%, transparent); mask-image: linear-gradient(#000 54%, transparent); }
+.tt-poster { position: relative; display: grid; flex: none; place-items: center; width: 220px; aspect-ratio: 2 / 3; overflow: hidden; border-radius: var(--radius-nested); background: var(--surface); box-shadow: var(--shadow-float); }
+.tt-poster img { width: 100%; height: 100%; object-fit: cover; }
+.tt-poster::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--surface-line); }
+.tt-poster span { padding: 12px; color: var(--muted); font-weight: 600; text-align: center; overflow-wrap: anywhere; }
+
+.tt-none { margin: 0 0 24px; color: var(--muted); font-size: var(--fs-sm); }
+.tt-facts { margin: 0; padding: 4px calc(var(--td-inset) / var(--z)) 34px; }
+.tt-facts h3 { margin: 0 0 14px; font-size: 19px; font-weight: 700; letter-spacing: -0.01em; }
+.tt-facts dl { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 18px 30px; margin: 0; padding-top: 18px; border-top: 1px solid var(--surface-line); font-size: var(--fs-sm); }
+.tt-facts dt { color: var(--muted); }
+.tt-facts dd { margin: 1px 0 0; font-weight: 500; line-height: 1.45; overflow-wrap: anywhere; }
+
+.tt-facts .ef-links { margin: 18px 0 0; }
+
+/* Upright and narrow: the words take the whole width, and the picture stands over them. */
+@media (max-width: 820px) {
+  .tt-hero { padding-top: calc(var(--tt-over) + 48px); margin-bottom: 24px; }
+  .tt-copy { column-gap: 16px; }
+  .tt-copy h1:not([data-long]) { font-size: clamp(32px, 6vw, 48px); }
+  .tt-copy h1 img { max-width: min(440px, 100%); max-height: 136px; }
+  .tt-words { grid-column: 1 / -1; max-width: none; margin-top: 14px; }
+  .tt-stars { display: none; }
+  .tt-acts { margin-top: 18px; }
+}
+@media (--phone) {
+  .tt-line { --tt-dot: 6px; font-size: var(--fs-sm); }
+  .tt-match { font-size: var(--fs-xs); }
+  .tt-story { font-size: var(--fs-sm); }
+  .tt-copy h1 img { max-height: 104px; }
+  .tt-facts dl { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 20px; }
+  .tt-hero[data-plain] { flex-direction: column; align-items: stretch; gap: 20px; }
+  .tt-poster { width: 148px; }
+}

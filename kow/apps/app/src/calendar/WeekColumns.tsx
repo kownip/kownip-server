@@ -2,7 +2,7 @@
 import { Link } from 'react-router'
 import { SkeletonBar } from '@kow/shared'
 import { daysOf, dayOfMonth, episodeTitle, longDay, releaseCode, releaseName, releasePath, VIEWS, weekdayName, type Day, type Release, type Weekday } from './model'
-import { Art, OPEN_EPISODE, StateMark } from './parts'
+import { Art, StateMark } from './parts'
 
 /** The picture of a release: the still of its first episode, else the art of the series. */
 const still = ({ episodes, backdrop, poster }: Release) => episodes[0]!.still_url ?? backdrop ?? poster
@@ -10,7 +10,7 @@ const still = ({ episodes, backdrop, poster }: Release) => episodes[0]!.still_ur
 function Card({ release }: { release: Release }) {
   const title = episodeTitle(release)
   return (
-    <Link className="cal-card" to={releasePath(release)} state={OPEN_EPISODE} aria-label={releaseName(release)} title={release.seriesTitle}>
+    <Link className="cal-card" to={releasePath(release)} aria-label={releaseName(release)} title={release.seriesTitle}>
       <Art wide url={still(release)} width={280} />
       <span className="cal-card-title">{release.seriesTitle}</span>
       <span className="cal-chip-code"><span className="cal-code">{releaseCode(release)}</span><StateMark release={release} /></span>

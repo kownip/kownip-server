@@ -106,6 +106,9 @@ html[data-reduced-motion] .drawer.drawer-bottom { scale: none; }
    are not cut by the button. Not glass, and nothing at rest, where the picture runs to the edge. */
 :is(.drawer-bottom, .drawer-page) .drawer-head--float::before { content: ''; position: absolute; z-index: -1; top: -10px; left: -10px; width: 100vw; height: 76px; background: linear-gradient(180deg, var(--ground) 30%, color-mix(in srgb, var(--ground) 80%, transparent) 65%, transparent); opacity: 0; pointer-events: none; transition: opacity var(--dur-fast) var(--ease-soft); }
 :is(.drawer-bottom, .drawer-page) .drawer-head--float[data-scrolled]::before { opacity: 1; }
+/* The view's actions, level with the X at the other side. The head is only as wide as its button, so they are placed from the sheet's own edge. */
+.drawer-float-end { position: fixed; top: 10px; right: 10px; display: flex; gap: 8px; }
+.drawer-page .drawer-float-end { top: calc(env(safe-area-inset-top, 0px) + (var(--phone-bar-h) - var(--control-height)) / 2); right: max(12px, env(safe-area-inset-right, 0px)); }
 .drawer .drawer-float-x[data-material] { margin: 0; border-radius: var(--radius-control); color: var(--text); }
 /* Float: the body starts at the panel's top edge (the content runs under the floating buttons); each variant keeps its own
    side and bottom padding, so content can bleed to the edges with a negative margin of that padding. */

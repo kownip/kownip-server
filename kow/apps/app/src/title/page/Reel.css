@@ -1,0 +1,21 @@
+/* The scenes of the hero (Reel.tsx). The next one lies there unseen until it has loaded, and then fades in over the one before. */
+.reel, .reel img { position: absolute; inset: 0; }
+.reel img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 20%; opacity: 0; }
+.reel img:is([data-scene='shown'], [data-scene='under']) { opacity: 1; animation: reel-in var(--dur-scene-fade) var(--ease-turn), reel-drift var(--dur-scene-drift) var(--ease-turn) both; --reduced-animation: var(--reduced-fade); }
+.reel img[data-scene='shown'] { z-index: 1; }
+.reel[data-paused] img { animation-play-state: paused; }
+@keyframes reel-in { from { opacity: 0; } }
+@keyframes reel-drift { from { scale: 1.02; } to { scale: 1.11; } }
+
+/* Thin to look at, tall enough to press. */
+.reel-bars { display: flex; gap: 7px; }
+.reel-bars button { position: relative; display: block; width: 34px; padding: 8px 0; border: 0; background: none; cursor: pointer; }
+/* Short on a phone: the name beside them keeps its size. */
+@media (--phone) { .reel-bars { gap: 5px; } .reel-bars button { width: 18px; } }
+.reel-bars i { display: block; height: 4px; overflow: hidden; border-radius: var(--radius-control); background: color-mix(in srgb, var(--text) 28%, transparent); transition: background-color var(--dur-fast) var(--ease-soft); }
+.reel-bars button:hover i { background: color-mix(in srgb, var(--text) 50%, transparent); }
+.reel-bars i::after { content: ''; display: block; height: 100%; border-radius: inherit; background: var(--text); translate: -101% 0; }
+.reel-bars i[data-fill]::after { translate: none; }
+.reel-bars i[data-fill='runs']::after { animation: reel-fill var(--dur-scene) var(--ease-turn); }
+.reel-bars[data-paused] i::after { animation-play-state: paused; }
+@keyframes reel-fill { from { translate: -101% 0; } }
