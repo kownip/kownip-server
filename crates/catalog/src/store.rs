@@ -2935,7 +2935,7 @@ pub(crate) fn rating_score(raw: &str) -> db::Value {
     db::Value::F64(chosen.value)
 }
 
-fn escape_like(value: &str) -> String {
+pub(crate) fn escape_like(value: &str) -> String {
     let mut out = String::with_capacity(value.len() + 8);
     for c in value.chars() {
         if matches!(c, '\\' | '%' | '_') {
