@@ -1004,7 +1004,12 @@ async fn series_episodes_merge_the_guide() {
         .get(&format!("/api/v1/series/{}/episodes", series.id))
         .await;
     assert_eq!(deferred.json()["items"][1]["still_url"], large);
-    assert_eq!(env.get(&large).await.body, b"still");
+    let stand_in = env.get(&large).await;
+    assert_eq!(stand_in.body, b"still");
+    assert_eq!(
+        stand_in.headers["cache-control"], "no-store",
+        "a client must not keep the small one"
+    );
     env.store
         .replace_images(OWNER_METADATA, &row, IMAGE_STILL, &[])
         .await
