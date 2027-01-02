@@ -61,7 +61,7 @@ export type DiscoverTopic = components['schemas']['DiscoverTopic']
 /** The person's Discover page: rows of titles like what they watch, then what is popular on streaming services. With a topic, a
     row for each genre of its type, or the titles of its one genre in a few rows. */
 export const getDiscover = (topic?: DiscoverTopic) =>
-  api.get('/api/v1/discover', { query: topic ? { type: topic.type, genre: topic.genre, language: topic.language, era: topic.era } : {} })
+  api.get('/api/v1/discover', { query: topic ? { type: topic.type, genre: topic.genre, studio: topic.studio, language: topic.language, era: topic.era } : {} })
 
 export const getTitleMetadata = (id: string) => api.get('/api/v1/metadata/{id}', { path: { id } })
 

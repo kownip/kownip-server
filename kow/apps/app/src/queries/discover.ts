@@ -1,11 +1,12 @@
 import { queryOptions, useQueryClient } from '@tanstack/react-query'
 import { POLL, getDiscover, type DiscoverAnswer, type DiscoverTopic } from '@kow/shared'
+import { sameStudios } from '../discover/topics'
 
 /** The rows of the Discover page, or of one topic of it. Asked again while moss makes the first page. Rows that are on the screen
     stay as they are while moss makes newer ones: those come the next time the page opens. */
 export const discoverQuery = (topic?: DiscoverTopic) =>
   queryOptions({
-    queryKey: ['discover', topic?.type ?? '', topic?.genre ?? '', topic?.language ?? '', topic?.era ?? ''],
+    queryKey: ['discover', topic?.type ?? '', topic?.genre ?? '', topic?.language ?? '', topic?.era ?? '', topic?.studio ?? ''],
     queryFn: () => getDiscover(topic),
     refetchInterval: (query) => (waiting(query.state.data) ? POLL.live : false),
   })
@@ -18,4 +19,12 @@ export function useGenres(type: DiscoverTopic['type'] | undefined, page: Discove
   const client = useQueryClient()
   if (page) return page.genres
   return client.getQueriesData<DiscoverAnswer>({ queryKey: ['discover', type] }).find(([, known]) => known)?.[1]?.genres ?? []
+}
+
+/** The studios of a genre, in the same way: those of another genre with the same ones, until the page is here. */
+export function useStudios(topic: DiscoverTopic | undefined, page: DiscoverAnswer | undefined): DiscoverAnswer['studios'] {
+  const client = useQueryClient()
+  if (page) return page.studios
+  const known = client.getQueriesData<DiscoverAnswer>({ queryKey: ['discover', topic?.type ?? ''] })
+  return known.find(([key, answer]) => answer && sameStudios(topic?.genre, String(key[2]) || undefined))?.[1]?.studios ?? []
 }

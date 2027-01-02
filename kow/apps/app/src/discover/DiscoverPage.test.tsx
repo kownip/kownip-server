@@ -19,7 +19,7 @@ const hit = (id: string, title: string, extra: Partial<SearchHit> = {}): SearchH
 const held = hit('t1', 'Foundation', { discovery: undefined, library_id: 'tv', library_name: 'TV' })
 
 const PAGE: DiscoverAnswer = {
-  status: 'ready', built_at: '2027-01-01T00:00:00Z', genres: [], languages: [], eras: [],
+  status: 'ready', built_at: '2027-01-01T00:00:00Z', genres: [], studios: [], languages: [], eras: [],
   rows: [
     { id: 'mystery-shows', kind: 'taste', title: 'Mystery Shows', topic: { type: 'shows', genre: 'mystery' }, because: ['Silo', 'Severance', 'Lost'], best: 'd1', items: [{ ...hit('d1', 'Dark Matter'), match: { percent: 87, because: ['Silo', 'Severance'] }, showcase: { genres: ['Drama'], rating: { source: 'tmdb', value: 8.24, votes: 900 } } }, held] },
     { id: 'netflix', kind: 'service', title: 'Popular on Netflix', because: [], items: [hit('d2', 'Night Train', { kind: 'movie' })] },
@@ -31,21 +31,25 @@ const TOPIC: DiscoverAnswer = {
   ...PAGE, genres: GENRES, languages: [{ code: 'fr', name: 'French' }, { code: 'ko', name: 'Korean' }], eras: [{ id: 'before-1980', name: 'Before 1980' }],
   rows: GENRES.slice(1).map(({ id, name }) => ({ id, kind: 'genre' as const, title: name, topic: { type: 'movies', genre: id }, because: [], items: [hit(`g-${id}`, `${name} Film`, { kind: 'movie' })] })),
 }
-/** What moss answers for one genre: its own titles, in groups. */
-const genrePage = (genre: string): DiscoverAnswer =>
-  ({ ...TOPIC, rows: [{ id: 'popular', kind: 'group', title: 'Most Popular', because: [], items: [hit(`o-${genre}`, `Only ${genre}`, { kind: 'movie' })] }] })
+const STUDIOS = [{ id: 'a24', name: 'A24' }, { id: 'new-line-cinema', name: 'New Line Cinema' }]
+/** What moss answers for one genre: its own titles in groups, and a row of a studio unless it is of one. */
+const genrePage = (type: 'movies' | 'shows', genre: string, studio: string | null): DiscoverAnswer => {
+  const of = studio ?? genre
+  const studioRow = { id: 'a24', kind: 'studio' as const, title: 'A24', topic: { type, genre, studio: 'a24' }, because: [], items: [hit(`s-${genre}`, `A24 ${genre}`, { kind: 'movie' })] }
+  return { ...TOPIC, studios: STUDIOS, rows: [{ id: 'popular', kind: 'group', title: 'Most Popular', because: [], items: [hit(`o-${of}`, `Only ${of}`, { kind: 'movie' })] }, ...(studio ? [] : [studioRow])] }
+}
 
 function Back() {
   const navigate = useNavigate()
   return <button type="button" onClick={() => void navigate(-1)}>Browser Back</button>
 }
 
-function mount(answer: DiscoverAnswer, at = '/discover', pinned: unknown[] = []) {
+function mount(answer: DiscoverAnswer, at = '/discover', pinned: unknown[] = [], view?: string) {
   writeStored(BADGE_CHOICES, {})
-  localStorage.setItem(DISCOVER_CHOICES.key, JSON.stringify({ pinned }))
+  localStorage.setItem(DISCOVER_CHOICES.key, JSON.stringify({ pinned, view }))
   vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL) => {
     const url = input instanceof Request ? input.url : String(input)
-    if (url.includes('/api/v1/discover')) { asked.push(new URL(url, 'http://x').search); const genre = new URL(url, 'http://x').searchParams.get('genre'); return Promise.resolve(Response.json(genre ? genrePage(genre) : url.includes('type=') ? TOPIC : answer)) }
+    if (url.includes('/api/v1/discover')) { const { search, searchParams: of } = new URL(url, 'http://x'); asked.push(search); const genre = of.get('genre'); return Promise.resolve(Response.json(genre ? genrePage(of.get('type') as 'movies', genre, of.get('studio')) : url.includes('type=') ? TOPIC : answer)) }
     if (url.includes('/api/v1/auth/me')) return Promise.resolve(Response.json({ id: 'u1', username: 'ann', display_name: 'Ann', is_admin: false }))
     if (url.includes('/api/v1/requests?') || url.endsWith('/api/v1/requests')) return Promise.resolve(Response.json({ items: [], others: [{ metadata_id: 'd2' }], next_cursor: null }))
     return Promise.resolve(Response.json({ error: { code: 'not_found', message: '' } }, { status: 404 }))
@@ -101,14 +105,31 @@ test('a chosen genre shows only its own titles, in every view', async () => {
   await chooseGenre('All Genres', 'Noir')
   await screen.findByRole('region', { name: 'Most Popular' })
   expect(asked).toEqual(['?type=movies', '?type=movies&genre=noir'])
-  expect(headings()).toEqual(['Most Popular'])
+  expect(headings()).toEqual(['Most Popular', 'A24'])
   expect(await genreButton('Noir')).toBeInTheDocument()
-  for (const view of ['Wall', 'Shelves']) {
-    fireEvent.click(screen.getByRole('radio', { name: view }))
-    await vi.waitFor(() => expect(screen.getByRole('radio', { name: view })).toBeChecked())
-    expect(screen.getByRole('button', { name: /Only noir/ })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /Crime Film/ })).toBeNull()
-  }
+  fireEvent.click(screen.getByRole('radio', { name: 'Shelves' }))
+  await vi.waitFor(() => expect(screen.getByRole('radio', { name: 'Shelves' })).toBeChecked())
+  expect(screen.getByRole('button', { name: /Only noir/ })).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /Crime Film/ })).toBeNull()
+})
+
+test('the name of a studio opens only its titles, and the menu leads back to the whole genre', async () => {
+  mount(PAGE, '/discover?type=movies&genre=noir&language=fr')
+  await screen.findByRole('region', { name: 'A24' })
+  fireEvent.click(rowLink('A24'))
+  await screen.findByRole('button', { name: /Only a24/ })
+  expect(asked.at(-1)).toBe('?type=movies&genre=noir&studio=a24&language=fr')
+  // A genre with the same studios keeps it, and one without drops it.
+  await chooseGenre('Noir', 'Crime')
+  await vi.waitFor(() => expect(asked.at(-1)).toBe('?type=movies&genre=crime&studio=a24&language=fr'))
+  fireEvent.click(await screen.findByRole('button', { name: 'Studio: A24' }))
+  fireEvent.click(screen.getByRole('menuitemradio', { name: 'All Studios' }))
+  await vi.waitFor(() => expect(asked.at(-1)).toBe('?type=movies&genre=crime&language=fr'))
+  fireEvent.click(await screen.findByRole('button', { name: 'Studio: All Studios' }))
+  fireEvent.click(screen.getByRole('menuitemradio', { name: 'New Line Cinema' }))
+  await vi.waitFor(() => expect(asked.at(-1)).toContain('studio=new-line-cinema'))
+  await chooseGenre('Crime', 'Anime')
+  await vi.waitFor(() => expect(asked.at(-1)).toBe('?type=movies&genre=anime'))
 })
 
 test('the name of a row opens its genre with the language and years that are set, and Back returns', async () => {
@@ -181,6 +202,7 @@ test('pins of an older kownip become the same topics, and no tab is there twice'
 })
 
 test('a topic has a name', () => {
+  expect(topicName({ type: 'shows', genre: 'anime', studio: 'mappa' })).toBe('MAPPA Anime Shows')
   expect(topicName({ type: 'shows', language: 'fr', genre: 'noir' })).toBe('French Noir Shows')
   expect(topicName({ type: 'movies', era: '1980s', language: 'zh' })).toBe('1980s Chinese Movies')
   expect(['sci-fi-fantasy-anime', 'slice-of-life-anime', 'high-school', 'cartoons'].map(genreName)).toEqual(['Sci-Fi & Fantasy Anime', 'Slice of Life Anime', 'High School', 'Cartoons'])
@@ -192,6 +214,8 @@ test('an old address opens the same page', () => {
   expect(parseTopic({ type: 'films', genre: 'Sci-Fi & Fantasy', era: '1800s', language: 'French' })).toEqual({ type: 'movies', genre: 'sci-fi-fantasy' })
   expect(parseTopic({ type: 'cartoons' })).toEqual({ type: 'shows', genre: 'cartoons' })
   expect(parseTopic({ language: 'fr' })).toBeUndefined()
+  // A studio needs a genre.
+  expect(parseTopic({ type: 'movies', studio: 'a24' })).toEqual({ type: 'movies' })
 })
 
 test('the card says how close the title is to what the person watches, and the posters do not', async () => {
@@ -227,15 +251,16 @@ test('it asks again only while there is nothing to show', () => {
   expect(waiting({ ...PAGE, rows: [] })).toBe(false)
 })
 
-test('the view goes with the account: a wall mixes the rows, and shelves keep them', async () => {
+test('the view goes with the account, and the view that is gone shows bands', async () => {
   mount(PAGE)
   await screen.findByRole('region', { name: 'Mystery Shows' })
-  const wall = { ...readStored(DISCOVER_CHOICES), view: 'wall' as const }
-  fireEvent.click(screen.getByRole('radio', { name: 'Wall' }))
-  const list = await screen.findByRole('list', { name: 'Titles' })
-  expect(within(list).getAllByRole('button')).toHaveLength(3)
-  expect(screen.queryByRole('region')).toBeNull()
-  expect(readStored(DISCOVER_CHOICES)).toEqual(wall)
+  expect(screen.getAllByRole('radio')).toHaveLength(2)
+  const shelves = { ...readStored(DISCOVER_CHOICES), view: 'shelves' as const }
   fireEvent.click(screen.getByRole('radio', { name: 'Shelves' }))
+  await vi.waitFor(() => expect(readStored(DISCOVER_CHOICES)).toEqual(shelves))
   expect(await screen.findByRole('region', { name: 'Mystery Shows' })).toBeInTheDocument()
+  cleanup()
+  mount(PAGE, '/discover', [], 'wall')
+  await screen.findByRole('region', { name: 'Mystery Shows' })
+  expect(screen.getByRole('radio', { name: 'Bands' })).toBeChecked()
 })

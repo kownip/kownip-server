@@ -1,9 +1,10 @@
-// The rows of Discover in each view: a band of staggered tiles (tiling.ts), a line that scrolls sideways, and all rows mixed on a wall.
+// The rows of Discover in each view: a band of staggered tiles (tiling.ts), or a line that scrolls sideways.
 import { Link } from 'react-router'
 import { ChevronIcon } from '@kow/shared'
 import { becauseText } from './because'
+import { SideScroll } from './SideScroll'
 import { TitleTile, useTiles, type Item, type Row } from './Tile'
-import { bandFor, mixed, placed, seedOf, sizeFor, type Tile } from './tiling'
+import { bandFor, placed, seedOf, sizeFor, type Tile } from './tiling'
 import './Band.css'
 
 const place = ([x, y, w, h]: Tile, width: number, height: number) =>
@@ -49,31 +50,14 @@ export function Shelf({ row, more, onOpen }: { row: Row; more?: string; onOpen: 
   return (
     <section className="dv-row" aria-labelledby={`dv-${row.id}`}>
       <RowHead row={row} more={more} />
-      <ul className="dv-shelf" data-corner={corner}>
+      <SideScroll name={row.title} className="dv-shelf" data-corner={corner}>
         {row.items.map((item) => (
           <li key={item.id} data-best={item.id === row.best ? '' : undefined}>
             <TitleTile item={item} wide bestOf={item.id === row.best ? row.title : undefined} requested={requested.has(item.id)} onOpen={onOpen} />
           </li>
         ))}
-      </ul>
+      </SideScroll>
     </section>
-  )
-}
-
-/** The titles of all rows, mixed and each one once. */
-export function Wall({ rows, seed, onOpen }: { rows: Row[]; seed: string; onOpen: (item: Item) => void }) {
-  const titles = mixed(rows, seedOf(seed))
-  const { corner, requested } = useTiles(titles.map(({ item }) => item))
-  return (
-    <>
-      <ul className="dv-wall" data-corner={corner} aria-label="Titles">
-        {titles.map(({ item, bestOf, large }) => (
-          <li key={item.id} data-best={bestOf ? '' : undefined} data-large={large ? '' : undefined}>
-            <TitleTile item={item} wide={false} large={large} bestOf={bestOf} requested={requested.has(item.id)} onOpen={onOpen} />
-          </li>
-        ))}
-      </ul>
-    </>
   )
 }
 

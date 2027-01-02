@@ -1,4 +1,5 @@
-// The topics of Discover: shows or movies, a genre, a language and a time, in any mix ("French Noir Shows", "Movies Before 1980").
+// The topics of Discover: shows or movies, a genre, one studio of it, a language and a time, in any mix ("French Noir Shows",
+// "MAPPA Anime Shows", "Movies Before 1980").
 // The address has the open one, and the person pins those they come back to (the `discover` preference on moss).
 import { defineKey, type DiscoverTopic } from '@kow/shared'
 
@@ -30,6 +31,12 @@ function genreId(name: string, inside?: string): string {
 /** `anime` or `cartoons` for that genre and for one inside it (`adventure-anime`): the genre whose chip is chosen. */
 export const outerGenre = (genre: string | undefined): string | undefined => /(?:^|-)(anime|cartoons)$/.exec(genre ?? '')?.[1] ?? genre
 
+/** Whether two genres have the same studios: anime has its own, cartoons too, and all others share those of live action. */
+export function sameStudios(a: string | undefined, b: string | undefined): boolean {
+  const world = (genre: string | undefined) => { const outer = outerGenre(genre); return outer === 'anime' || outer === 'cartoons' ? outer : outer && 'live' }
+  return world(a) !== undefined && world(a) === world(b)
+}
+
 /** Anime is only Japanese, and Japanese cartoons are anime. */
 const speaks = (genre: string | undefined, language: string): boolean => {
   const outer = outerGenre(genre)
@@ -45,16 +52,17 @@ export function parseTopic(raw: unknown): DiscoverTopic | undefined {
   const era = ERAS.find((one) => one === raw.era)
   const named = typeof raw.genre === 'string' && raw.genre.trim() ? genreId(raw.genre, old?.inside) : old?.inside
   const genre = named && /^[a-z-]{1,40}$/.test(named) ? named : undefined
+  const studio = genre && typeof raw.studio === 'string' && /^[a-z0-9-]{1,40}$/.test(raw.studio) ? raw.studio : undefined
   const language = typeof raw.language === 'string' && /^[a-z]{2}$/.test(raw.language) && speaks(genre, raw.language) ? raw.language : undefined
-  return { type, ...(genre && { genre }), ...(language && { language }), ...(era && { era }) }
+  return { type, ...(genre && { genre }), ...(studio && { studio }), ...(language && { language }), ...(era && { era }) }
 }
 
-/** The topic with another genre. A language that the genre does not have goes. */
-export function withGenre({ language, ...topic }: DiscoverTopic, genre: string | undefined): DiscoverTopic {
-  return { ...topic, genre, ...(language && speaks(genre, language) && { language }) }
+/** The topic with another genre. A language and a studio that the genre does not have go. */
+export function withGenre({ language, studio, ...topic }: DiscoverTopic, genre: string | undefined): DiscoverTopic {
+  return { ...topic, genre, ...(studio && sameStudios(topic.genre, genre) && { studio }), ...(language && speaks(genre, language) && { language }) }
 }
 
-export const topicKey = ({ type, genre, language, era }: DiscoverTopic): string => [type, genre, language, era].map((part) => part ?? '').join('/')
+export const topicKey = ({ type, genre, studio, language, era }: DiscoverTopic): string => [type, genre, language, era, studio].map((part) => part ?? '').join('/')
 
 /** The query of the address that opens a topic. */
 export const topicSearch = (topic: DiscoverTopic | undefined): string =>
@@ -67,6 +75,8 @@ export const languageName = (code: string): string => new Intl.DisplayNames(['en
 
 export const eraName = (id: string): string => (id === 'before-1980' ? 'Before 1980' : id)
 
+const words = (id: string): string => id.split('-').filter(Boolean).map((word) => word[0]!.toUpperCase() + word.slice(1)).join(' ')
+
 /** The names that the words of their id do not give. */
 const GENRE_NAMES: [id: string, name: string][] = [
   ['action-adventure', 'Action & Adventure'], ['sci-fi-fantasy', 'Sci-Fi & Fantasy'], ['post-apocalyptic', 'Post-Apocalyptic'], ['slice-of-life', 'Slice of Life'],
@@ -75,19 +85,28 @@ const GENRE_NAMES: [id: string, name: string][] = [
 /** "Noir", "Adventure Anime". A pin has only the id, and its tab is there before moss has answered. */
 export function genreName(id: string): string {
   const [known, name] = GENRE_NAMES.find(([known]) => id === known || id.startsWith(`${known}-`)) ?? ['', '']
-  const words = id.slice(known.length).split('-').filter(Boolean).map((word) => word[0]!.toUpperCase() + word.slice(1))
-  return [name, ...words].filter(Boolean).join(' ')
+  return [name, words(id.slice(known.length))].filter(Boolean).join(' ')
 }
 
-/** "French Noir Shows", "1980s Movies", "Movies Before 1980". */
-export function topicName({ type, genre, language, era }: DiscoverTopic): string {
+/** The names that the words of their id do not give, as moss has them (`crates/search/src/discover/studio.rs`; `topics.test.ts` compares). */
+const STUDIO_NAMES: Record<string, string> = {
+  'a-1-pictures': 'A-1 Pictures', cloverworks: 'CloverWorks', 'comix-wave-films': 'CoMix Wave Films', mappa: 'MAPPA', 'production-ig': 'Production I.G',
+  ufotable: 'ufotable', 'dreamworks-animation': 'DreamWorks Animation', 'hanna-barbera': 'Hanna-Barbera', 'warner-bros-animation': 'Warner Bros. Animation',
+  'dc-studios': 'DC Studios', amc: 'AMC', 'apple-tv': 'Apple TV', bbc: 'BBC', 'disney-plus': 'Disney+', fx: 'FX', hbo: 'HBO', tvn: 'tvN',
+}
+
+/** "MAPPA", "Kyoto Animation". The tab of a pin is there before moss has answered, as with a genre. */
+export const studioName = (id: string): string => STUDIO_NAMES[id] ?? words(id)
+
+/** "French Noir Shows", "MAPPA Anime Shows", "1980s Movies", "Movies Before 1980". */
+export function topicName({ type, genre, studio, language, era }: DiscoverTopic): string {
   const old = era === 'before-1980'
   const name = TYPES.find((one) => one.type === type)!.name
-  return [!old && era, language && languageName(language), genre && genreName(genre), name, old && eraName(era)].filter(Boolean).join(' ')
+  return [!old && era, language && languageName(language), studio && studioName(studio), genre && genreName(genre), name, old && eraName(era)].filter(Boolean).join(' ')
 }
 
-/** How the page shows its titles: a band of tiles for each row, all of them mixed, or a line for each row. */
-export const VIEWS = ['bands', 'wall', 'shelves'] as const
+/** How the page shows its titles: a band of tiles for each row, or a line for each. An older kownip had a third view, and who chose it gets bands. */
+export const VIEWS = ['bands', 'shelves'] as const
 export type View = (typeof VIEWS)[number]
 
 export interface DiscoverChoices { pinned?: DiscoverTopic[]; view?: View }

@@ -1,7 +1,7 @@
 // The rules of the tiles that the owner asked for: a whole floor, and no line that cuts straight through it.
 import { expect, test } from 'vitest'
 import { PATTERNS } from './patterns'
-import { bandFor, mixed, placed, type Band, type Size } from './tiling'
+import { bandFor, placed, type Band, type Size } from './tiling'
 
 const SIZES = Object.keys(PATTERNS) as Size[]
 
@@ -63,17 +63,4 @@ test('the best rated titles have the large tiles, except one that a lower rated 
     expect(large.filter((item) => upper.includes(item))).toHaveLength(4)
     expect(shown.slice(0, Math.floor(shown.length / 2))).toContain(large.find((item) => !upper.includes(item)))
   }
-})
-
-test('a wall has every title once, and its large ones are mostly the best rated, never the best of a row', () => {
-  const film = (n: number) => ({ id: `t${n}`, showcase: { rating: { value: 5 + (n % 50) / 10, votes: 5000 } } })
-  const rows = [0, 1, 2, 3].map((row) => ({ title: `Row ${row}`, best: `t${row * 15 + 4}`, items: Array.from({ length: 16 }, (_, i) => film(row * 15 + i)) }))
-  const wall = mixed(rows, 3)
-  expect(new Set(wall.map(({ item }) => item.id)).size).toBe(wall.length)
-  expect(wall).toHaveLength(61)
-  const large = wall.filter((one) => one.large)
-  expect(large).toHaveLength(5)
-  expect(large.some((one) => one.bestOf)).toBe(false)
-  expect(large.filter(({ item }) => item.showcase.rating.value >= 8)).toHaveLength(4)
-  expect(wall.find(({ item }) => item.id === 't4')?.bestOf).toBe('Row 0')
 })
