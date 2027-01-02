@@ -116,6 +116,7 @@ the task needs), not the whole tree. Project `CLAUDE.md` files are normally just
   start on it, in the repo of the project, also when you begin at once. Search for an existing one first. `TODO.md` is not used any more.
   - **Fill in what is known:** a title ("Area: task"), what is wanted, how it is checked, the type (Task, Bug or Feature), a
     priority label, and the issues it depends on.
+  - **The issue type says what it is, never a label:** set the type Bug or Feature, and do not use the labels `bug` and `enhancement`.
   - **Take it before you work on it:** `node scripts/dev/claim-issue.mjs take 12`, in your worktree. It marks the issue as "in progress"
     for your branch, and refuses when another branch has it. Then choose other work, or ask the owner.
   - The pull request closes it ("Closes #12"). If you stop before that: `claim-issue.mjs release 12`.

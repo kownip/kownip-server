@@ -16,9 +16,11 @@ Applies to every kownip project (the owner, 2027-01-01; before, the work was in 
 
 ### File it
 
-`gh issue create -R kownip/<repo> -t "Area: task" -F <file> -l enhancement -l "priority: medium"`, then the type:
+`gh issue create -R kownip/<repo> -t "Area: task" -F <file> -l "priority: medium"`, then the type:
 `gh api -X PATCH repos/kownip/<repo>/issues/12 -f type=Feature` (or `Bug`, `Task`).
 
+- **The type says what it is, never a label.** Every issue gets one. Do not use the labels `bug` and `enhancement`: they say the same
+  a second time. Labels are for the rest (priority, "not planned", "in progress", accessibility, documentation).
 - The text says what is wanted, what happens today, how it is checked, and what is not part of it.
 - The priority is what the owner said. With no word from the owner, choose one and say so.
 - A wish for several repos is one issue in each, with links between them.
