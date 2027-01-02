@@ -9,10 +9,10 @@
 .ro-pick > svg { flex: none; width: 20px; height: 20px; color: var(--muted); transition: color var(--dur-fast) var(--ease-soft), opacity var(--dur-fast) var(--ease-soft); }
 .ro-pick:has(input:checked) > svg { color: var(--accent); }
 .ro-text { flex: 1; display: grid; gap: 2px; min-width: 0; padding: 4px; transition: opacity var(--dur-fast) var(--ease-soft); }
-.ro-name { overflow-wrap: anywhere; font-size: var(--fs-md); font-weight: 500; }
+.ro-name { overflow-wrap: anywhere; font-size: var(--fs-md); font-weight: 500; transition: color var(--dur-fast) var(--ease-soft); }
 .ro-note { color: var(--muted); font-size: var(--fs-xs); }
-/* A row that is off steps back, and one that cannot be turned on now steps back further. */
-.ro-pick:not(:has(input:checked)) > :is(svg, .ro-text) { opacity: 0.7; }
+/* A row that is off has a muted name. One that cannot be turned on now steps back further. */
+.ro-pick:not(:has(input:checked)) .ro-name { color: var(--muted); }
 .ro-pick[data-disabled]:not(:has(input:checked)) > :is(svg, .ro-text) { opacity: 0.5; }
 /* A finger on the handle drags the row; a finger anywhere else on the list scrolls the page. */
 .ro-handle { flex: none; cursor: grab; touch-action: none; }

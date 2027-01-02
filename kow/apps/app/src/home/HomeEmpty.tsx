@@ -3,7 +3,8 @@ import { Link } from 'react-router'
 import { AddIcon, EmptyState, ErrorPanel, JobsIcon, MovieIcon, PlayIcon, SeriesIcon, librariesQuery, useAuth } from '@kow/shared'
 import { titleCount } from '../libraries/model'
 import { continueQuery } from '../queries/titles'
-import type { DeferredRow } from './useHomeRows'
+import { homeCollectionsQuery } from '../queries/rows'
+import { deferredRowKey, type DeferredRow } from './useHomeRows'
 import './HomeEmpty.css'
 
 const ART = (
@@ -24,17 +25,24 @@ export function HomeEmpty({ order }: { order?: readonly DeferredRow[] }) {
   // Home with nothing on it because its rows could not be asked for is not an empty Home. Home asks for the list, if it
   // shows it: this only looks at the answer.
   const continuing = useQuery({ ...continueQuery(), enabled: false })
+  const collections = useQuery({ ...homeCollectionsQuery(), enabled: false })
   const client = useQueryClient()
+  const problem = (error: unknown, title = "Couldn't load Home") => <ErrorPanel error={error} title={title} onRetry={() => void client.refetchQueries({ type: 'active' })} />
   if (libraries.isPending) return null
-  const failed = !libraries.data ? libraries : continuing.isLoadingError ? continuing : undefined
-  if (failed || !libraries.data) return <ErrorPanel error={failed?.error} title={libraries.data ? "Couldn't load Home" : "Couldn't load the libraries"} onRetry={() => void client.refetchQueries({ type: 'active' })} />
-  if (order?.length === 0) return (
+  if (!libraries.data) return problem(libraries.error, "Couldn't load the libraries")
+  if (continuing.isLoadingError) return problem(continuing.error)
+  // A collection that is on has no row here until moss names it.
+  if (order?.length === 0 && collections.isLoadingError) return problem(collections.error)
+  if (order?.length === 0) return collections.isPending ? null : (
     <EmptyState fill={false} className="hm-empty" icon={ART} title="Every Row Is Off" action={CHOOSE}>
       You turned off all the rows of Home. Turn on the ones you want to see here.
     </EmptyState>
   )
   const libs = libraries.data.items
-  if (libs.some((lib) => titleCount(lib) !== 0)) return !order?.every((row) => row.kind === 'row') ? null : (
+  const fixed = order?.every((row) => row.kind === 'row') ? order : undefined
+  const lost = fixed?.map((row) => client.getQueryState(deferredRowKey('', row))).find((row) => row?.status === 'error')
+  if (lost) return problem(lost.error)
+  if (libs.some((lib) => titleCount(lib) !== 0)) return !fixed ? null : (
     <EmptyState fill={false} className="hm-empty" icon={ART} title="Nothing in These Rows Yet" action={CHOOSE}>
       The rows that are on have no titles now. Turn on more rows to see your libraries here.
     </EmptyState>

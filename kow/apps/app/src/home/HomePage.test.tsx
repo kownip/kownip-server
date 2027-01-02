@@ -26,6 +26,7 @@ afterEach(() => {
   rowGate = undefined
   libraries = FILMS
   noTitles = false
+  broken = ''
   justAdded = undefined
   asAdmin = false
   rowDelay = 0
@@ -49,6 +50,8 @@ const FILMS = [{ id: 'l1', name: 'Films' }] as object[]
 let libraries: object[] | 'error' = FILMS
 /** Whether moss has no titles: its rows and Continue watching are empty. */
 let noTitles = false
+/** A path of moss that fails. */
+let broken = ''
 /** While set, the titles of Just added, with nothing to resume. */
 let justAdded: object[] | undefined
 /** How long moss takes to answer each of those, in ms. */
@@ -95,6 +98,7 @@ async function home(withPlayer = false, continueGate?: Promise<void>, backdrop =
     if (/\/api\/v1\/(libraries|collections|rows)/.test(path)) { await rowGate; if (rowDelay) await new Promise((resolve) => setTimeout(resolve, rowDelay)) }
     if (path.includes('/api/v1/libraries/l1/titles')) return json({ items: gone.has('t1') ? [] : [added], has_more: false })
     if (path.includes('/api/v1/libraries')) return libraries === 'error' ? new Response('{}', { status: 500 }) : json({ items: libraries })
+    if (broken && path.includes(broken)) return new Response('{}', { status: 500 })
     if (path.includes('/api/v1/collections')) return json({ items: [{ id: 'c1', library_id: 'l1', name: 'Slow-burn mysteries', item_count: 2 }] })
     if (path.includes('/api/v1/rows/just_added')) return json({ items: [...(gone.has('t1') ? [] : [added]), ...(withSeries ? [{ ...added, kind: 'series', id: 'series1', title: 'A series with a poster' }] : [])], has_more: false })
     if (path.includes('/api/v1/rows/')) return json({ items: [], has_more: false })
@@ -841,7 +845,7 @@ const layout = (chosen: object) => localStorage.setItem(HOME_LAYOUT.key, JSON.st
 const shelfNames = () => [...document.querySelectorAll('.hm-main h2')].map((h) => h.textContent).filter(Boolean)
 const asked = (path: string) => fetched.filter((call) => call.includes(path))
 
-test('with Continue watching off, Home has no such row and the hero still shows what the person can resume', async () => {
+test('with Continue Watching off, Home has no such row and the hero still shows what the person can resume', async () => {
   layout({ shownRows: { 'row:continue': false } })
   await home()
   expect(await screen.findByRole('region', { name: 'Resume Ashfall Tapes' })).toBeInTheDocument()
@@ -955,6 +959,17 @@ test('when the only rows that are on have no titles, Home says so, not that ther
   await home()
   expect(await screen.findByRole('heading', { level: 1, name: 'Nothing in These Rows Yet' })).toBeInTheDocument()
   expect(screen.getByRole('link', { name: 'Choose Rows' })).toBeInTheDocument()
+})
+
+test.each([
+  ['the collections, with one of them on', { ...ALL_OFF, 'collection:c1': true }, '/api/v1/collections'],
+  ['the only row that is on', { ...ALL_OFF, 'row:top_rated': true }, '/api/v1/rows/top_rated'],
+])('a Home that could not load %s is an error, not a Home with no rows', async (_, shownRows, path) => {
+  broken = path
+  layout({ heroBanner: false, shownRows })
+  await home()
+  expect(await screen.findByText("Couldn't load Home")).toBeInTheDocument()
+  expect(screen.queryByRole('link', { name: 'Choose Rows' })).toBeNull()
 })
 
 test('while the libraries are on their way, a row that is off holds no place', async () => {
