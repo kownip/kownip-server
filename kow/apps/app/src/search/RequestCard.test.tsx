@@ -530,6 +530,17 @@ test('Choose Quality opens the Request dialog in place of the window, and Cancel
   expect(await screen.findByRole('dialog', { name: 'Night Train' })).toBeInTheDocument()
 })
 
+test('Request opens the dialog when several libraries can take the title and none is the default', async () => {
+  const film = FILM_OPTIONS(false)
+  const libraries = ['films', 'classics'].map((id) => ({ ...film.libraries[0]!, id, name: id, default: false }))
+  const calls = server({ 'GET /api/v1/requests/options': [200, { ...film, libraries, defaults: { ...film.defaults, library_id: null } }] })
+  mount(<RequestCard hit={FILM_HIT} onClose={vi.fn()} />)
+  await waitFor(() => expect(cardButton('Choose Quality')).toBeEnabled())
+  fireEvent.click(cardButton('Request'))
+  expect(await screen.findByRole('dialog', { name: 'Request Movie' })).toBeInTheDocument()
+  expect(calls.posts()).toEqual([])
+})
+
 /* ---- one request in flight per title, and moss's answers ---- */
 
 /** A POST answer that waits until `release` is called. */

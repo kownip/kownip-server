@@ -90,6 +90,8 @@ export function useTitle({ hit, libraryItem, canOpen }: Shown) {
     /** How many episodes of a season a library has, where the library says so. */
     heldOf: (number: number) => librarySeasons?.find((s) => s.number === number && s.available_count > 0),
     main, quiet, checking, groups, playable, openId,
+    /** moss cannot choose the library: there are several, and none is the default. */
+    needsLibrary: !!options.data && options.data.libraries.length > 1 && !options.data.defaults.library_id,
     /** "Request More…" beside another large button. */
     asksMore: more && main !== 'more',
     request: { send: () => quick.mutate({ metadata_id: id ?? '' }), pending: quick.isPending, done: quick.isSuccess, error: quick.error, busy: inFlight },
