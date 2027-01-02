@@ -15,11 +15,17 @@ export function DaysDialog({ days, onChoose, onClose }: { days: [first: string, 
       <div className="dv-days">
         <div>
           <label htmlFor={`${id}-first`}>From</label>
-          <TextInput id={`${id}-first`} type="date" min="1900-01-01" max="2099-12-31" value={first} onChange={(e) => setFirst(e.target.value)} />
+          <div className="dv-day">
+            <TextInput id={`${id}-first`} type="date" min="1900-01-01" max="2099-12-31" value={first} onChange={(e) => setFirst(e.target.value)} />
+            {!first && <span className="dv-day-none" aria-hidden="true">Choose a day</span>}
+          </div>
         </div>
         <div>
           <label htmlFor={`${id}-last`}>To</label>
-          <TextInput id={`${id}-last`} type="date" min="1900-01-01" max="2099-12-31" value={last} onChange={(e) => setLast(e.target.value)} />
+          <div className="dv-day">
+            <TextInput id={`${id}-last`} type="date" min="1900-01-01" max="2099-12-31" value={last} onChange={(e) => setLast(e.target.value)} />
+            {!last && <span className="dv-day-none" aria-hidden="true">Choose a day</span>}
+          </div>
         </div>
       </div>
       <p className="dv-days-wrong" role="status">{wrong}</p>

@@ -4,6 +4,11 @@
 .kow-input:focus-visible { outline: 0; border-color: var(--text); }
 .kow-input[aria-invalid='true'] { border-color: var(--negative); }
 .kow-input:disabled { color: var(--faint); border-style: dashed; }
+/* iPhone and iPad (only they know this property): their own date field adds its padding to the width that it gets, and centres the day. */
+@supports (-webkit-touch-callout: none) {
+  .kow-input[type='date'] { -webkit-appearance: none; appearance: none; }
+  .kow-input[type='date']::-webkit-date-and-time-value { text-align: start; }
+}
 /* More than one line: the corners of a nested box (a pill cuts the text) and space above and below the text. */
 textarea.kow-input { display: block; height: auto; min-height: calc(var(--control-height) * 2); padding-block: 10px; border-radius: var(--radius-nested); line-height: 1.4; resize: vertical; }
 
