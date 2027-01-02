@@ -20,6 +20,7 @@ mod reader;
 pub use reader::{get_file_layout, get_file_layout_size, FileLayout, SectionPos};
 mod frames;
 pub use frames::parse_all;
+pub(crate) use frames::LeadWalk;
 /// Go's `ParseAll` returns the metadata alongside the tracks; its MKV
 /// caller uses `read_offset` and the retained frame window to check that
 /// every frame index stays inside the bytes that were actually read.

@@ -34,8 +34,7 @@ impl SegmentDurations {
 }
 #[derive(Clone, Debug, Default)]
 pub struct SequenceInfo {
-    pub first_key_frame_offset: i64,
-    pub key_frame_durations: Option<Vec<u32>>,
+    pub key_frames: Option<KeyFrames>,
     pub last_key_frame_time: u64,
 }
 struct DurationsContext {
@@ -94,11 +93,11 @@ pub fn estimate_segment_durations(p: EstimateParams<'_>) -> Result<SegmentDurati
     if count == 0 {
         return Err(ERR_BAD_DATA.clone());
     }
-    let align = p.seq.key_frame_durations.map(|d| AlignContext {
-        offset: (timing.first_time as i64).wrapping_add(p.seq.first_key_frame_offset),
-        durations: d,
-        pos: 0,
-    });
+    let first_time = timing.first_time as i64;
+    let align = p
+        .seq
+        .key_frames
+        .map(|keys| AlignContext::new(first_time, keys));
     let mut ctx = DurationsContext {
         result: Default::default(),
         discontinuity: false,
