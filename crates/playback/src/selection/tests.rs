@@ -234,6 +234,30 @@ fn limited(max_width: i64, max_height: i64) -> ClientProfile {
     }
 }
 
+/// A phone film is upright. A client that plays 1920x1080 plays 1080x1920, and
+/// a larger one is made to fit that.
+#[test]
+fn an_upright_picture_has_the_limits_of_one_that_lies_down() {
+    let fits = |size: (i64, i64), limits: (i64, i64)| {
+        let profile = limited(limits.0, limits.1);
+        let tracks = sized_info(size.0, size.1).tracks;
+        let cap = transcode_profile(&profile, &tracks, 1).max_height;
+        (video_within_limits(&tracks[0], &profile), cap)
+    };
+    for (size, limits, want) in [
+        ((1920, 1080), (1920, 1080), (true, 1080)),
+        ((1080, 1920), (1920, 1080), (true, 1920)),
+        ((3840, 2160), (1920, 1080), (false, 1080)),
+        ((2160, 3840), (1920, 1080), (false, 1920)),
+        ((3840, 1600), (1920, 0), (false, 800)),
+        ((1600, 3840), (1920, 0), (false, 1920)),
+        ((1600, 3840), (0, 1080), (false, 2592)),
+        ((1600, 3840), (0, 0), (true, 0)),
+    ] {
+        assert_eq!(fits(size, limits), want, "{size:?} in {limits:?}");
+    }
+}
+
 #[tokio::test]
 async fn select_refuses_oversize_without_transcode() {
     let judge = playable();
@@ -617,6 +641,54 @@ async fn select_direct_when_container_and_tracks_fit() {
     assert!(got.transcode_reason.is_empty());
     // The PGS track is in the file the client reads, so it is not unavailable.
     assert!(got.unavailable.is_empty(), "{:?}", got.unavailable);
+}
+
+/// The automatic choice takes only a track that the client says it shows, in
+/// its language or not at all. A client with no list shows every format, and a
+/// track that is asked for by number is never taken away.
+#[tokio::test]
+async fn the_subtitle_choice_follows_the_formats_of_the_client() {
+    let judge = |_: &MediaInfo, _: &Target| {
+        Ok(Verdict {
+            ok: true,
+            ..Verdict::default()
+        })
+    };
+    let pgs = h264_aac_with_pgs();
+    let mut both = h264_aac_with_pgs();
+    let mut text = track(3, 2, TRACK_SUBTITLE, "ass", "eng");
+    text.subtitle_format = "ass".to_string();
+    both.tracks.push(text);
+    // (the file, the client's formats, the track asked for, the track chosen)
+    for (info, formats, asked, want) in [
+        (&pgs, &[][..], 0, 1),
+        (&pgs, &["vtt", "ass", "pgs"], 0, 1),
+        (&pgs, &["webvtt"], 0, 0),
+        (&pgs, &["webvtt"], 1, 1),
+        (&both, &["webvtt"], 0, 2),
+        (&both, &["ASS"], 0, 2),
+        (&both, &["pgs"], 0, 1),
+    ] {
+        let got = select(
+            info,
+            &transcode_caps(),
+            &ClientProfile {
+                subtitle_formats: formats.iter().map(|f| f.to_string()).collect(),
+                ..test_profile()
+            },
+            Preferences {
+                subtitle_mode: "on".to_string(),
+                subtitle_languages: vec!["en".to_string()],
+                subtitle_track: asked,
+                ..Preferences::default()
+            },
+            QUALITY_ORIGINAL,
+            0,
+            &judge,
+        )
+        .expect("a stream");
+        assert_eq!(got.subtitle, want, "{formats:?}, asked for {asked}");
+    }
 }
 
 /// vod serves PGS from Matroska and WebM. A probe stored while a whole `.sup`

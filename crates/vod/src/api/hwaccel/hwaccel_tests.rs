@@ -302,7 +302,7 @@ fn hdr_burn_in_uses_a_chain_that_was_proven_with_the_encoder() {
             (&*plain.profile.backend, &*plain.tone_map),
             ("qsv", "vpp_qsv")
         );
-        input.burn = true;
+        input.software_frames = true;
         let burn = policy::choose(&input);
         assert_eq!(
             (&*burn.profile.backend, &*burn.tone_map),
@@ -311,7 +311,7 @@ fn hdr_burn_in_uses_a_chain_that_was_proven_with_the_encoder() {
         );
         input.source.dovi = true;
         for burn in [false, true] {
-            input.burn = burn;
+            input.software_frames = burn;
             let dovi = policy::choose(&input);
             assert_eq!(
                 (&*dovi.profile.backend, &*dovi.tone_map),
@@ -576,6 +576,26 @@ fn the_encoders_that_the_setting_uses_are_tested_first() {
     assert_eq!(
         server.rows(),
         ["qsv testing", "vaapi works", "software works"]
+    );
+    server.hw.close();
+}
+
+/// The first test of Automatic covers the encoders of the host. One that it
+/// does not know needs a test of its own, which is not for a later setting.
+#[test]
+fn a_type_chosen_while_automatic_is_tested_gets_its_own_test() {
+    let server = TwoEncoders::new(HW_ACCEL_SMART, "h264_qsv");
+    server.hw.probe_once();
+    server.wait_for_run("h264_qsv", 1);
+    server.set_mode("vaapi");
+    assert_eq!(server.runs("h264_qsv"), 1, "the running test covers it");
+    server.set_mode("nvenc");
+    server.hold("");
+    server.hw.join();
+    assert!(
+        server.rows().contains(&"nvenc encoder_missing".to_string()),
+        "{:?}",
+        server.rows()
     );
     server.hw.close();
 }

@@ -50,8 +50,11 @@ fn sequence(times: &[u64], durations: &[u32], want: bool) -> SequenceInfo {
         last = fk + sum;
     }
     SequenceInfo {
-        first_key_frame_offset: first,
-        key_frame_durations: Some(out),
+        key_frames: Some(KeyFrames {
+            first,
+            durations: out,
+            leads: vec![],
+        }),
         last_key_frame_time: last,
     }
 }

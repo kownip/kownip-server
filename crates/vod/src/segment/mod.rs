@@ -216,18 +216,46 @@ impl Conf {
         n as u32
     }
 }
+/// The key frames of a video, where a segment can start, in ms.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct KeyFrames {
+    /// The decode time of the first one.
+    pub first: i64,
+    /// From each key frame to the next, the last one to the end.
+    pub durations: Vec<u32>,
+    /// How long after its decode place each key frame shows: the length of the
+    /// pictures that lead it (open GOP), 0 for a closed one. Missing ones are 0.
+    pub leads: Vec<u32>,
+}
 #[derive(Clone, Debug, Default)]
 pub struct AlignContext {
     pub offset: i64,
-    pub durations: Vec<u32>,
+    pub keys: KeyFrames,
     pub pos: usize,
 }
+impl AlignContext {
+    pub fn new(start: i64, keys: KeyFrames) -> Self {
+        Self {
+            offset: start.wrapping_add(keys.first),
+            keys,
+            pos: 0,
+        }
+    }
+    /// When the key frame at hand shows.
+    fn shown(&self) -> i64 {
+        let lead = self.keys.leads.get(self.pos).copied().unwrap_or(0);
+        self.offset.wrapping_add(i64::from(lead))
+    }
+}
+/// The decode time of the first key frame that shows at `offset` or later. An
+/// open-GOP key decodes a little before it shows: by its decode time it would
+/// miss its own goal, and the segment would be a GOP too long.
 pub fn align_to_key_frames(ctx: &mut AlignContext, offset: i64, limit: i64) -> i64 {
-    while ctx.offset < offset {
-        if ctx.pos >= ctx.durations.len() {
+    while ctx.shown() < offset {
+        if ctx.pos >= ctx.keys.durations.len() {
             return limit;
         }
-        ctx.offset = ctx.offset.wrapping_add(ctx.durations[ctx.pos] as i64);
+        ctx.offset = ctx.offset.wrapping_add(ctx.keys.durations[ctx.pos] as i64);
         ctx.pos += 1;
         if ctx.offset >= limit {
             return limit;

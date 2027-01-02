@@ -638,6 +638,81 @@ async fn the_badge_queries_use_the_indexes() {
     }
 }
 
+/// A page of titles is read from the index of its order, the first one and a
+/// deep one, on both databases: no sort, and no row before the page.
+#[tokio::test]
+async fn a_page_of_titles_is_read_in_the_order_of_an_index() {
+    let (store, db) = clock_store().await;
+    let postgres = db.db().is_postgres();
+    let library = library(&store).await;
+    let mut tx = db.db().begin().await.expect("begin");
+    for i in 0..3_000 {
+        tx.query(
+            "INSERT INTO movies (id, library_id, title, sort_title, added_at, updated_at) \
+             VALUES (?, ?, ?, ?, 1, 1)",
+        )
+        .bind(format!("m{i:04}"))
+        .bind(library.id.clone())
+        .bind(format!("Film {i:04}"))
+        .bind(format!("film {i:04}"))
+        .execute_tx(&mut tx)
+        .await
+        .expect("movie");
+        tx.query(
+            "INSERT INTO video_files (id, owner_kind, owner_id, library_id, rel_path, size, \
+             mtime_ms, version, added_at) VALUES (?, 'movie', ?, ?, ?, 1, 1, '1', 1)",
+        )
+        .bind(format!("f{i:04}"))
+        .bind(format!("m{i:04}"))
+        .bind(library.id.clone())
+        .bind(format!("{i:04}.mkv"))
+        .execute_tx(&mut tx)
+        .await
+        .expect("file");
+    }
+    tx.commit().await.expect("commit");
+    db.db().execute("ANALYZE").await.expect("analyze");
+    for after in [None, Some("film 2500")] {
+        let query = TitleQuery {
+            sort: TitleSort::Title.as_str().to_string(),
+            after: after.map(|key| TitleCursor {
+                sort: TitleSort::Title.as_str().to_string(),
+                key: key.to_string(),
+                id: "m2500".to_string(),
+            }),
+            ..TitleQuery::default()
+        };
+        for branch_library in ["", library.id.as_str()] {
+            let (sql, args) = store.film_page_sql(&query, branch_library).expect("sql");
+            let explain = if postgres {
+                "EXPLAIN"
+            } else {
+                "EXPLAIN QUERY PLAN"
+            };
+            let mut plan = db.query(&format!("{explain} {sql}"));
+            for arg in args {
+                plan = plan.bind(arg);
+            }
+            let rows = plan.fetch_all(db.db()).await.expect("plan");
+            let column = if postgres { "QUERY PLAN" } else { "detail" };
+            let plan: Vec<String> = rows
+                .iter()
+                .map(|row| row.get::<String>(column).expect("step"))
+                .collect();
+            let text = plan.join("\n");
+            let indexes = ["movies_title", "movies_library_title"];
+            assert!(indexes.iter().any(|name| text.contains(name)), "{text}");
+            assert!(!text.contains("Sort Key: movies.sort_title"), "{text}");
+            // A deep page starts at its cursor.
+            let seeks = |step: &String| {
+                step.contains("SEARCH movies")
+                    || (step.contains("Index Cond") && step.contains("ROW("))
+            };
+            assert!(after.is_none() || plan.iter().any(seeks), "{text}");
+        }
+    }
+}
+
 // --- benchmark ---------------------------------------------------------
 
 /// What the badges add to a page of titles, on a file-backed SQLite database

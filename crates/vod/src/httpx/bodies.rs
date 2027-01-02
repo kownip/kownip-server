@@ -47,10 +47,9 @@ impl Engine {
             });
         }
         let total = super::timeline_total_millis(self.segment_conf.segment_duration, &tracks);
-        let seq = if let Some((durations, offset)) = asset_key_frame_grid(asset, &tracks, total) {
+        let seq = if let Some(keys) = asset_key_frame_grid(asset, &tracks, total) {
             crate::segment::SequenceInfo {
-                first_key_frame_offset: offset,
-                key_frame_durations: Some(durations),
+                key_frames: Some(keys),
                 ..Default::default()
             }
         } else {
@@ -929,13 +928,14 @@ pub fn asset_key_frame_grid(
     asset: &Asset,
     tracks: &[impl std::borrow::Borrow<media::Track>],
     total: u64,
-) -> Option<(Vec<u32>, i64)> {
-    let (mut durations, offset) = match &asset.mkv_lazy {
+) -> Option<crate::segment::KeyFrames> {
+    let mut keys = match &asset.mkv_lazy {
         Some(lazy) => lazy.key_frame_grid(&asset.tracks),
         None => asset.frame_marks.grid(&asset.tracks),
     }?;
-    let mut end =
-        u64::try_from(offset).unwrap_or(0) + durations.iter().map(|&d| u64::from(d)).sum::<u64>();
+    let durations = &mut keys.durations;
+    let mut end = u64::try_from(keys.first).unwrap_or(0)
+        + durations.iter().map(|&d| u64::from(d)).sum::<u64>();
     while durations.len() > 1 {
         let start = end - durations.last().map_or(0, |&d| u64::from(d));
         if super::a_frame_starts_from(start, tracks) {
@@ -948,11 +948,13 @@ pub fn asset_key_frame_grid(
         let rest = u32::try_from(total.saturating_sub(end)).unwrap_or(u32::MAX);
         *last = last.saturating_add(rest);
     }
-    Some((durations, offset))
+    let left = durations.len();
+    keys.leads.truncate(left);
+    Some(keys)
 }
 
 /// Return key-frame intervals in milliseconds, truncated to keep boundaries inclusive.
-pub fn key_frame_grid(tracks: &[media::Track]) -> Option<(Vec<u32>, i64)> {
+pub fn key_frame_grid(tracks: &[media::Track]) -> Option<crate::segment::KeyFrames> {
     let video = tracks
         .iter()
         .find(|t| t.media_info.media_type == media::MediaType::Video)?;
@@ -962,10 +964,14 @@ pub fn key_frame_grid(tracks: &[media::Track]) -> Option<(Vec<u32>, i64)> {
         return None;
     }
     let mut bounds = Vec::new();
+    let mut leads = Vec::new();
     let mut time = video.first_frame_time_offset;
-    for frame in &video.frames {
+    for (i, frame) in video.frames.iter().enumerate() {
         if frame.key_frame != 0 {
-            bounds.push(media::ticks_to_milliseconds(time, scale));
+            let at = media::ticks_to_milliseconds(time, scale);
+            let shown = time + key_lead(&video.frames[i..]);
+            bounds.push(at);
+            leads.push((media::ticks_to_milliseconds(shown, scale) - at) as u32);
         }
         time += frame.duration as u64;
     }
@@ -975,7 +981,30 @@ pub fn key_frame_grid(tracks: &[media::Track]) -> Option<(Vec<u32>, i64)> {
     let first = bounds[0] as i64;
     bounds.push(media::ticks_to_milliseconds(time, scale));
     let durations = bounds.windows(2).map(|b| (b[1] - b[0]) as u32).collect();
-    Some((durations, first))
+    Some(crate::segment::KeyFrames {
+        first,
+        durations,
+        leads,
+    })
+}
+
+/// How long the pictures that lead a key frame show before it, in ticks:
+/// `frames` start with the key.
+fn key_lead(frames: &[media::Frame]) -> u64 {
+    // Presentation times from the key's decode time, moved up to stay positive.
+    let mut dts = 1i64 << 40;
+    let mut times = frames.iter().map(|f| {
+        let pts = dts + i64::from(f.pts_delay as i32);
+        dts += i64::from(f.duration);
+        pts as u64
+    });
+    let mut walk = crate::mkv::LeadWalk::new(times.next().unwrap_or(0));
+    for time in times {
+        if !walk.next(time) {
+            break;
+        }
+    }
+    walk.lead()
 }
 
 /// The frames of one track in a segment, the decode time of the first (or
@@ -1029,7 +1058,11 @@ pub fn hls_segments_aligned(route: &Route, tracks: &[impl Borrow<media::Track>])
     tracks.iter().map(Borrow::borrow).any(|t| {
         (t.media_info.media_type == media::MediaType::Video
             || t.media_info.media_type == media::MediaType::Audio)
-            && !media::codec_in_mask(t.media_info.codec_id, crate::hls::supported_codecs_ts())
+            && (!media::codec_in_mask(t.media_info.codec_id, crate::hls::supported_codecs_ts())
+                || t.media_info
+                    .video
+                    .as_ref()
+                    .is_some_and(|v| !v.orientation.is_upright()))
     })
 }
 
@@ -1038,18 +1071,16 @@ impl Engine {
         &self,
         total_millis: u64,
         index: u32,
-        grid: Option<(Vec<u32>, i64)>,
+        grid: Option<crate::segment::KeyFrames>,
     ) -> Option<(u64, u64)> {
-        let (durations, offset) = grid.map_or((None, 0), |(d, o)| (Some(d), o));
-        let aligned = durations.is_some();
+        let aligned = grid.is_some();
         let mut timing = super::clip_timing(total_millis).ok()?;
         timing.total_duration = total_millis;
         let params = crate::segment::ClipRangesParams {
             conf: &self.segment_conf,
             timing,
             segment_index: index,
-            first_key_frame_offset: offset,
-            key_frame_durations: durations,
+            key_frames: grid,
             allow_last_segment: true,
             // The reference leaves the last segment unbounded (ngx_http_vod_module.c:1625);
             // the key-frame aligner compares it as i64, so aligned sets keep 0 (the end time).
@@ -1576,10 +1607,9 @@ impl Engine {
         } else {
             None
         };
-        let seq = if let Some((durations, offset)) = grid {
+        let seq = if let Some(keys) = grid {
             crate::segment::SequenceInfo {
-                first_key_frame_offset: offset,
-                key_frame_durations: Some(durations),
+                key_frames: Some(keys),
                 ..Default::default()
             }
         } else {
@@ -1963,6 +1993,48 @@ mod tests {
         assert!(key_frame_grid(&[video_track(500, &keys)]).is_none());
     }
 
+    /// An open-GOP key decodes before its leading pictures, so before it
+    /// shows. A segment is cut there, and the goal is met when the key shows.
+    #[test]
+    fn an_open_gop_key_meets_the_goal_that_it_shows_at() {
+        let gops = |lead: u32| {
+            let mut track = video_track(0, &[]);
+            for gop in 0..4u32 {
+                let lead = if gop == 0 { 0 } else { lead };
+                for i in 0..100u32 {
+                    // The key, its leading pictures, then the rest in order.
+                    let delay = match i {
+                        0 => lead * 40,
+                        i if i <= lead => 0u32.wrapping_sub(40),
+                        _ => 0,
+                    };
+                    track.frames.push(media::Frame {
+                        key_frame: u32::from(i == 0),
+                        duration: 40,
+                        size: 1,
+                        pts_delay: delay,
+                        ..Default::default()
+                    });
+                }
+            }
+            // The first GOP is shorter by the lead: its end decodes later.
+            track.frames.drain(1..=lead as usize);
+            track
+        };
+        let source = crate::source::DirSource::new(String::from("."));
+        let engine = Engine::new(Arc::new(source), 4000).unwrap();
+        for (lead, want) in [
+            (0, [(0, 4000), (4000, 8000), (8000, 12000), (12000, 16000)]),
+            (3, [(0, 3880), (3880, 7880), (7880, 11880), (11880, 15880)]),
+        ] {
+            let track = gops(lead);
+            let grid = key_frame_grid(&[track]);
+            let total = want[3].1;
+            let got = [0, 1, 2, 3].map(|i| engine.segment_range(total, i, grid.clone()).unwrap());
+            assert_eq!(got, want, "{lead} leading pictures");
+        }
+    }
+
     #[test]
     fn empty_slice_sits_at_first_frame_at_or_after_start() {
         let track = video_track(0, &[1, 0, 1, 0]);
@@ -1990,7 +2062,14 @@ mod tests {
         let (_, end) = engine.segment_range(10_000, 2, None).unwrap();
         assert_eq!(end, u64::MAX);
         let (_, end) = engine
-            .segment_range(10_000, 2, Some((vec![4000, 4000, 2000], 0)))
+            .segment_range(
+                10_000,
+                2,
+                Some(crate::segment::KeyFrames {
+                    durations: vec![4000, 4000, 2000],
+                    ..Default::default()
+                }),
+            )
             .unwrap();
         assert_ne!(end, u64::MAX);
     }

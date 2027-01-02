@@ -15,8 +15,9 @@ use moss_catalog::reads::{
     TitleRequest, TitleStart,
 };
 use moss_catalog::{
-    Image, Library, TitleFilter, TitleListing, TitleSort, IMAGE_BACKDROP, IMAGE_LOGO, IMAGE_POSTER,
-    KIND_SHOWS, OWNER_EPISODE, OWNER_MOVIE, OWNER_SERIES, TITLE_MOVIE, TITLE_SERIES,
+    EpisodeQuery, EpisodeRow, EpisodeSort, Image, Library, TitleFilter, TitleListing, TitleSort,
+    IMAGE_BACKDROP, IMAGE_LOGO, IMAGE_POSTER, KIND_SHOWS, OWNER_EPISODE, OWNER_MOVIE, OWNER_SERIES,
+    TITLE_MOVIE, TITLE_SERIES,
 };
 use moss_platform::identity;
 use moss_playback::progress::{self, Entry, EpisodeCounts, EpisodeGroup};
@@ -804,6 +805,82 @@ async fn episode_items(
         .collect())
 }
 
+/// Whether the types ask for episodes and for no title. A list of titles and
+/// episodes together has the titles only.
+fn episodes_only(types: &[String]) -> bool {
+    types.iter().any(|t| t == "episode") && title_kind(types).is_none()
+}
+
+/// The items of rows of any series, in the order of the rows. Each series is
+/// read once.
+async fn row_items(
+    media: &Media,
+    user: &identity::User,
+    shape: &Shape<'_>,
+    rows: &[EpisodeRow],
+) -> Result<Vec<BaseItem>, Error> {
+    let places: HashMap<&str, usize> = rows
+        .iter()
+        .enumerate()
+        .map(|(at, row)| (row.id.as_str(), at))
+        .collect();
+    let mut items: Vec<(usize, BaseItem)> = Vec::with_capacity(rows.len());
+    let mut read = HashSet::new();
+    for row in rows {
+        if !read.insert(row.series_id.as_str()) {
+            continue;
+        }
+        let episodes = episode_items(media, user, shape, &row.series_id, None).await?;
+        items.extend(
+            episodes
+                .into_iter()
+                .filter_map(|item| Some((*places.get(item.id.as_str())?, item))),
+        );
+    }
+    items.sort_by_key(|(at, _)| *at);
+    Ok(items.into_iter().map(|(_, item)| item).collect())
+}
+
+/// The episodes of every series, or of those in one library.
+async fn episode_list(
+    media: &Media,
+    user: &identity::User,
+    shape: &Shape<'_>,
+    library: Option<&Library>,
+    search: String,
+    query: &Query,
+) -> Result<QueryResult<BaseItem>, Error> {
+    let (sort, reverse) = sort_of(query);
+    let watch = played(query);
+    let whole = watch != Watch::Any;
+    let start = query.int("StartIndex").unwrap_or(0).max(0);
+    let (sort, descending) = match sort {
+        TitleSort::AddedDesc | TitleSort::EpisodeAddedDesc => (EpisodeSort::Added, !reverse),
+        TitleSort::ReleaseDesc | TitleSort::EpisodeAiredDesc => (EpisodeSort::Aired, !reverse),
+        TitleSort::Title => (EpisodeSort::Series, reverse),
+        // An episode has no rating.
+        TitleSort::RatingDesc => (EpisodeSort::Series, false),
+    };
+    let ask = EpisodeQuery {
+        library_ids: library.iter().map(|l| l.id.clone()).collect(),
+        search,
+        sort,
+        descending,
+        offset: if whole { 0 } else { start },
+        limit: query.int("Limit").filter(|_| !whole),
+    };
+    let (rows, total) = media.reads.episodes(Some(user), &ask).await?;
+    let items = row_items(media, user, shape, &rows).await?;
+    if whole {
+        return Ok(page(filter_played(items, watch), query));
+    }
+    Ok(QueryResult {
+        items,
+        total_record_count: total,
+        start_index: start,
+    })
+}
+
 // --- items ----------------------------------------------------------------
 
 /// The items of `GET /Items`.
@@ -853,6 +930,9 @@ async fn item_list(
                 .await
                 .map(|v| page(v.items, query));
         }
+        if episodes_only(&types) {
+            return episode_list(media, &user, &shape, None, search, query).await;
+        }
         let Some(kind) = title_kind(&types) else {
             return Ok(QueryResult::empty());
         };
@@ -879,6 +959,9 @@ async fn item_list(
             } else {
                 TITLE_MOVIE
             };
+            if episodes_only(&types) {
+                return episode_list(media, &user, &shape, Some(&library), search, query).await;
+            }
             let Some(kind) = title_kind(&types) else {
                 return Ok(QueryResult::empty());
             };
@@ -984,8 +1067,71 @@ async fn user_item(
 
 // --- latest ----------------------------------------------------------------
 
+/// How many of the newest episodes Latest looks at for each item it gives, as
+/// Jellyfin.
+const LATEST_LOOKS_AT: i64 = 5;
+
+/// The newest episodes. As in Jellyfin, a series with several of them stands
+/// there itself, unless the query says `GroupItems=false`.
+async fn latest_episodes(
+    media: &Media,
+    user: &identity::User,
+    shape: &Shape<'_>,
+    library: Option<&Library>,
+    query: &Query,
+    (limit, watch): (i64, Watch),
+) -> Result<Vec<BaseItem>, Error> {
+    let grouped = query.bool("GroupItems") != Some(false);
+    let ask = EpisodeQuery {
+        library_ids: library.iter().map(|l| l.id.clone()).collect(),
+        sort: EpisodeSort::Added,
+        descending: true,
+        // The watched ones are left out after the read.
+        limit: (watch == Watch::Any).then(|| match grouped {
+            true => limit.saturating_mul(LATEST_LOOKS_AT),
+            false => limit,
+        }),
+        ..EpisodeQuery::default()
+    };
+    let (mut rows, _) = media.reads.episodes(Some(user), &ask).await?;
+    if watch == Watch::Unwatched {
+        let ids = rows.iter().map(|row| row.id.clone()).collect();
+        let progress = entries(media, user, OWNER_EPISODE, ids).await?;
+        rows.retain(|row| !progress.get(&row.id).is_some_and(|entry| entry.watched));
+    }
+    let limit = limit as usize;
+    if !grouped {
+        rows.truncate(limit);
+        return row_items(media, user, shape, &rows).await;
+    }
+    rows.truncate(limit.saturating_mul(LATEST_LOOKS_AT as usize));
+    let mut of_series: HashMap<&str, usize> = HashMap::new();
+    for row in &rows {
+        *of_series.entry(&row.series_id).or_default() += 1;
+    }
+    let mut seen = HashSet::new();
+    let shown: Vec<EpisodeRow> = rows
+        .iter()
+        .filter(|row| seen.insert(row.series_id.as_str()))
+        .take(limit)
+        .cloned()
+        .collect();
+    let mut items = Vec::with_capacity(shown.len());
+    for row in &shown {
+        if of_series[row.series_id.as_str()] == 1 {
+            items.extend(row_items(media, user, shape, std::slice::from_ref(row)).await?);
+        } else {
+            let detail = media.reads.series(Some(user), &row.series_id).await?;
+            let found = Found::Series(Box::new(detail));
+            items.push(item_of(media, user, shape, &found).await?);
+        }
+    }
+    Ok(items)
+}
+
 /// The newest titles: movies by their first file, series by their newest
-/// episode. Without item types, the parent library's kind decides.
+/// episode. Without item types, the parent library's kind decides. A list of a
+/// shows library has the episodes, unless it asks for the series.
 async fn latest_list(
     context: &Context,
     caller: &Caller,
@@ -1031,6 +1177,15 @@ async fn latest_list(
         libraries.push(library);
     }
     let limit = query.int("Limit").unwrap_or(LATEST_DEFAULT).max(0);
+    let played = if query.bool("IsPlayed") == Some(false) {
+        Watch::Unwatched
+    } else {
+        Watch::Any
+    };
+    if kind == TITLE_SERIES && !types.iter().any(|t| t == "series") {
+        let library = libraries.first();
+        return latest_episodes(media, &user, &shape, library, query, (limit, played)).await;
+    }
     let mut filter = TitleFilter {
         kind: kind.to_string(),
         ..TitleFilter::default()
@@ -1052,11 +1207,6 @@ async fn latest_list(
         )
         .await?;
     let items = title_items(media, &user, &shape, &page.items).await?;
-    let played = if query.bool("IsPlayed") == Some(false) {
-        Watch::Unwatched
-    } else {
-        Watch::Any
-    };
     Ok(filter_played(items, played))
 }
 

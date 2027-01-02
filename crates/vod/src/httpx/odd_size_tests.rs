@@ -7,7 +7,7 @@ use std::path::Path;
 use std::process::Command;
 use std::sync::Arc;
 
-fn find(name: &str) -> Option<String> {
+pub(super) fn find(name: &str) -> Option<String> {
     let path = std::env::var_os("PATH")?;
     std::env::split_paths(&path)
         .map(|dir| dir.join(name))
@@ -15,7 +15,7 @@ fn find(name: &str) -> Option<String> {
         .map(|p| p.to_string_lossy().into_owned())
 }
 
-fn run(program: &str, dir: &Path, args: &[&str]) -> Result<String, String> {
+pub(super) fn run(program: &str, dir: &Path, args: &[&str]) -> Result<String, String> {
     let out = Command::new(program).current_dir(dir).args(args).output();
     let out = out.expect("the program runs");
     if out.status.success() {

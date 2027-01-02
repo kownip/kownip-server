@@ -48,12 +48,22 @@ impl Store {
 
     /// Writes the whole row: inserts it, or replaces the stored row of the
     /// same session. The recorder writes only this way, so a write that
-    /// failed is made good by the next one.
+    /// failed is made good by the next one. The row also keeps the TMDB id of
+    /// the film or series, which is found while the library still has it.
     pub async fn save(&self, row: &Row) -> Result<(), Error> {
+        let (kind, titles, title) = if row.owner_kind == "movie" {
+            ("movie", "movies", row.owner_id.as_str())
+        } else {
+            ("series", "series", row.series_id.as_str())
+        };
         self.db
             .query(&format!(
-                "INSERT INTO playback_history ({COLUMNS}) \
-                 VALUES ({}) \
+                "INSERT INTO playback_history ({COLUMNS}, tmdb_id) \
+                 VALUES ({}, COALESCE( \
+                 (SELECT external_id FROM external_ids \
+                 WHERE owner_kind = ? AND owner_id = ? AND provider = 'tmdb'), \
+                 (SELECT t.provider_id FROM {titles} o JOIN titles_metadata t ON t.id = o.metadata_id \
+                 WHERE o.id = ? AND t.provider = 'tmdb'))) \
                  ON CONFLICT (session_id) DO UPDATE SET \
                  last_seen_at = excluded.last_seen_at, \
                  ended_at = excluded.ended_at, \
@@ -61,7 +71,8 @@ impl Store {
                  watch_ms = excluded.watch_ms, \
                  completed = excluded.completed, \
                  bytes = excluded.bytes, \
-                 end_reason = excluded.end_reason",
+                 end_reason = excluded.end_reason, \
+                 tmdb_id = COALESCE(excluded.tmdb_id, playback_history.tmdb_id)",
                 ["?"; COLUMN_COUNT].join(", ")
             ))
             .bind(row.session_id.as_str())
@@ -106,6 +117,9 @@ impl Store {
             .bind(row.start_reading.map_or(0, |r| r.position_ms))
             .bind(row.start_reading.map_or(0, |r| r.duration_ms))
             .bind(row.start_reading.is_some_and(|r| r.watched))
+            .bind(kind)
+            .bind(title)
+            .bind(title)
             .execute(&self.db)
             .await?;
         Ok(())

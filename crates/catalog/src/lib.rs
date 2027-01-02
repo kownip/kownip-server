@@ -10,6 +10,7 @@ pub mod calendar;
 pub mod codes;
 pub mod collections;
 pub mod deletion;
+mod episode_list;
 mod episodes_of;
 pub mod file_quality;
 pub mod folderimport;
@@ -48,6 +49,7 @@ use moss_platform::db;
 use moss_platform::timestamp::Timestamp;
 
 pub use deletion::{DeleteHook, Deleted, DeletedBy, Deletion, Purge};
+pub use episode_list::{EpisodeQuery, EpisodeRow, EpisodeSort};
 pub use episodes_of::{episode_files_sql, twins_in, twins_on, UnreadFile};
 pub use guide_rows::{
     aired_season, at_absolute_in_season, at_place, EpisodeMove, EpisodePlace, GuideEpisodeRow,

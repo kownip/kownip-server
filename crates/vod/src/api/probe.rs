@@ -189,9 +189,10 @@ pub fn probe_track(index: usize, format: media::FormatId, track: &media::Track) 
         }
     }
     if let Some(v) = &info.video {
+        let (width, height) = v.shown_size();
         out.video = Some(VideoInfo {
-            width: i64::from(v.width),
-            height: i64::from(v.height),
+            width: i64::from(width),
+            height: i64::from(height),
             frame_rate: probe_frame_rate(format, track),
             hdr: probe_hdr(format, track),
             dolby_vision: v.dovi.map(probe_dolby_vision),

@@ -44,6 +44,28 @@ impl BoxWriter {
             self.u32(x);
         }
     }
+    /// The matrix of a track whose picture of `width` x `height` is turned. The
+    /// last row moves the turned picture back to the corner.
+    fn picture_matrix(&mut self, o: media::Orientation, width: u16, height: u16) {
+        let fixed = |n: i8| (i32::from(n) << 16) as u32;
+        let back = |across: i8, down: i8| {
+            let side = |n: i8, length: u16| if n < 0 { u32::from(length) } else { 0 };
+            (side(across, width) + side(down, height)) << 16
+        };
+        for x in [
+            fixed(o.a),
+            fixed(o.b),
+            0,
+            fixed(o.c),
+            fixed(o.d),
+            0,
+            back(o.a, o.c),
+            back(o.b, o.d),
+            1 << 30,
+        ] {
+            self.u32(x);
+        }
+    }
     // port of mp4_init_segment_write_trex_atom (vod/mp4/mp4_init_segment.c:300)
     fn trex(&mut self, id: u32) {
         self.u32(32);
@@ -110,12 +132,16 @@ impl BoxWriter {
             0
         });
         self.u16(0);
-        self.matrix();
-        let (width, height) = if info.media_type == media::MediaType::Video {
-            info.video.as_ref().map_or((0, 0), |v| (v.width, v.height))
-        } else {
-            (0, 0)
-        };
+        let video = info
+            .video
+            .as_ref()
+            .filter(|_| info.media_type == media::MediaType::Video);
+        let (width, height) = video.map_or((0, 0), |v| (v.width, v.height));
+        self.picture_matrix(
+            video.map(|v| v.orientation).unwrap_or_default(),
+            width,
+            height,
+        );
         self.u32((width as u32) << 16);
         self.u32((height as u32) << 16);
     }

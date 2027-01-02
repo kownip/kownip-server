@@ -608,8 +608,9 @@ fn fits(profile: &ClientProfile, stream: &Stream) -> Result<(), String> {
         {
             return Err("direct play of an hev1 file to a client of hvc1".into());
         }
-        if (profile.max_width > 0 && f.width > profile.max_width)
-            || (profile.max_height > 0 && f.height > profile.max_height)
+        let (long, short) = (f.width.max(f.height), f.width.min(f.height));
+        if (profile.max_width > 0 && long > profile.max_width)
+            || (profile.max_height > 0 && short > profile.max_height)
         {
             return Err(format!(
                 "video is {}x{}, over the profile's {}x{}",

@@ -253,9 +253,139 @@ pub struct VideoInfo {
     /// the bitstream (Matroska Colour, 0x55B0 > TransferCharacteristics
     /// 0x55BA). `codec::track_transfer` prefers it over the parameter sets.
     pub colour_transfer: u8,
+
+    /// How the container tells a player to turn the picture.
+    pub orientation: Orientation,
+    /// What the container tells a player to cut off (Matroska PixelCrop).
+    pub crop: Crop,
+}
+
+/// The turn and the mirroring of a picture: the first two columns and rows of
+/// the display matrix (ISO/IEC 14496-12, 6.2.2), each -1, 0 or 1. A pixel at
+/// (x, y) shows at (a*x + c*y, b*x + d*y), moved so that no corner is negative.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Orientation {
+    pub a: i8,
+    pub b: i8,
+    pub c: i8,
+    pub d: i8,
+}
+
+impl Default for Orientation {
+    fn default() -> Self {
+        Self {
+            a: 1,
+            b: 0,
+            c: 0,
+            d: 1,
+        }
+    }
+}
+
+impl Orientation {
+    /// From a display matrix. One that is no quarter turn (a slant, or all
+    /// zeros) counts as upright.
+    pub fn from_matrix([a, b, c, d]: [i32; 4]) -> Self {
+        let sign = |n: i32| n.signum() as i8;
+        let quarter =
+            (b == 0 && c == 0 && a != 0 && d != 0) || (a == 0 && d == 0 && b != 0 && c != 0);
+        if !quarter {
+            return Self::default();
+        }
+        Self {
+            a: sign(a),
+            b: sign(b),
+            c: sign(c),
+            d: sign(d),
+        }
+    }
+
+    pub fn is_upright(self) -> bool {
+        self == Self::default()
+    }
+
+    /// The orientation of a Matroska projection: the degrees of `roll`, counter-
+    /// clockwise, after the yaw: `mirrored` for 180.
+    pub fn from_pose(mirrored: bool, roll: f64) -> Self {
+        let (sin, cos) = match roll.rem_euclid(360.0) {
+            90.0 => (1, 0),
+            180.0 => (0, -1),
+            270.0 => (-1, 0),
+            _ => (0, 1),
+        };
+        let flip = if mirrored { -1 } else { 1 };
+        Self {
+            a: flip * cos,
+            b: -flip * sin,
+            c: sin,
+            d: cos,
+        }
+    }
+
+    /// The Matroska pose of a picture that is not upright: yaw and roll, in
+    /// degrees ([`Orientation::from_pose`]).
+    pub fn pose(self) -> Option<(f64, f64)> {
+        let poses = [false, true]
+            .into_iter()
+            .flat_map(|mirrored| [0.0, 90.0, 180.0, -90.0].map(|roll| (mirrored, roll)));
+        let (mirrored, roll) = poses
+            .skip(1)
+            .find(|&(mirrored, roll)| Self::from_pose(mirrored, roll) == self)?;
+        Some((if mirrored { 180.0 } else { 0.0 }, roll))
+    }
+
+    /// Whether width and height change places.
+    pub fn swaps_sides(self) -> bool {
+        self.a == 0
+    }
+}
+
+/// The borders of a picture that are not shown, in pixels of the picture as
+/// it is stored.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Crop {
+    pub left: u16,
+    pub top: u16,
+    pub right: u16,
+    pub bottom: u16,
 }
 
 impl VideoInfo {
+    /// The size of the picture when the frames are sent as they are: turned.
+    /// The packagers cannot tell a player to cut the borders.
+    pub fn sent_size(&self) -> (u16, u16) {
+        self.turned(self.width, self.height)
+    }
+
+    /// The size of the picture that a person is meant to see, and that ffmpeg
+    /// converts: without the borders, and turned.
+    pub fn shown_size(&self) -> (u16, u16) {
+        let Crop {
+            left,
+            top,
+            right,
+            bottom,
+        } = self.crop;
+        let cut = |side: u16, a: u16, b: u16| match side.saturating_sub(a).saturating_sub(b) {
+            0 => side,
+            left => left,
+        };
+        self.turned(cut(self.width, left, right), cut(self.height, top, bottom))
+    }
+
+    fn turned(&self, width: u16, height: u16) -> (u16, u16) {
+        if self.orientation.swaps_sides() {
+            (height, width)
+        } else {
+            (width, height)
+        }
+    }
+
+    /// Whether a player has to turn or cut the frames.
+    pub fn is_edited(&self) -> bool {
+        !self.orientation.is_upright() || self.crop != Crop::default()
+    }
+
     /// Whether only a Dolby Vision decoder shows this picture right
     /// ([`DoviConfig::has_compatible_base`]).
     pub fn needs_dovi_decoder(&self) -> bool {

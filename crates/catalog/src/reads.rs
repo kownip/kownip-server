@@ -636,6 +636,19 @@ impl Reads {
         self.episode_on(&mut DbRef::Conn(&mut conn), user, id).await
     }
 
+    /// A page of the episodes with a file that the caller may see, of any
+    /// series, and how many there are in all.
+    pub async fn episodes(
+        &self,
+        user: Option<&User>,
+        query: &EpisodeQuery,
+    ) -> ReadResult<(Vec<EpisodeRow>, i64)> {
+        let mut conn = self.acquire().await?;
+        let mut db = DbRef::Conn(&mut conn);
+        let set = self.visible_titles_on(&mut db, user).await?;
+        Ok(self.store.episodes_on(&mut db, &set.scope, query).await?)
+    }
+
     /// The seasons and episodes of a series, on a connection of its own.
     pub async fn series_episodes(
         &self,

@@ -288,9 +288,15 @@ impl HWState {
             reprobe = true;
         }
         // The encoder of the new mode may be among those left for later, which
-        // can take until a film has ended.
-        if !state.off && state.testing && state.first != s.accel && state.first != HW_ACCEL_SMART {
-            reprobe = true;
+        // can take until a film has ended. A test that began for the automatic
+        // mode covers the encoders of this host, and no other.
+        if !state.off && state.testing && state.first != s.accel {
+            let covered = state.first == HW_ACCEL_SMART
+                && hw::candidates(&state.goos, &self.host, &state.device)
+                    .profiles
+                    .iter()
+                    .any(|p| p.backend == s.accel);
+            reprobe |= !covered;
         }
         drop(state);
         if reprobe {

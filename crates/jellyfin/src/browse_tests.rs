@@ -426,6 +426,106 @@ async fn titles_page_by_start_index_and_count_with_limit_zero() {
     assert_eq!(names(&unplayed), ["Dune"]);
 }
 
+/// Each episode with a file, of every show the caller may see.
+#[tokio::test]
+async fn episodes_are_listed_across_all_shows() {
+    let f = fixture().await;
+    let more = library_named(&f.h.store, "More", KIND_SHOWS).await;
+    f.h.grants
+        .set(&f.alice, &[&f.films.id, &f.shows.id, &more.id]);
+    let arcane = series(&f.h.store, &more, "Arcane", 2021).await;
+    let one = season(&f.h.store, &arcane, 1).await;
+    let welcome = episode(&f.h.store, &one, 1, "Welcome").await;
+    probed(&f.h, OWNER_EPISODE, &welcome.id, &more, "welcome.mkv").await;
+    episode(&f.h.store, &one, 2, "No File").await;
+    // A show in a library that Alice may not see.
+    let closed = library_named(&f.h.store, "Closed", KIND_SHOWS).await;
+    let unseen = series(&f.h.store, &closed, "Unseen", 2000).await;
+    let first = season(&f.h.store, &unseen, 1).await;
+    let unseen = episode(&f.h.store, &first, 1, "Unseen").await;
+    probed(&f.h, OWNER_EPISODE, &unseen.id, &closed, "unseen.mkv").await;
+
+    let base = "/Items?Recursive=true&IncludeItemTypes=Episode";
+    let all = f.ok(base).await;
+    assert_eq!(
+        names(&all),
+        [
+            "Welcome",
+            "Episode 1",
+            "Episode 2",
+            "Episode 3",
+            "Episode 1"
+        ]
+    );
+    assert_eq!(all["TotalRecordCount"], json!(5));
+    assert_eq!(all["Items"][0]["SeriesName"], json!("Arcane"));
+    let page = f.ok(&format!("{base}&StartIndex=1&Limit=2")).await;
+    assert_eq!(names(&page), ["Episode 1", "Episode 2"]);
+    assert_eq!(page["TotalRecordCount"], json!(5));
+    assert_eq!(page["StartIndex"], json!(1));
+    let count = f.ok(&format!("{base}&Limit=0")).await;
+    assert_eq!(
+        (&count["Items"], &count["TotalRecordCount"]),
+        (&json!([]), &json!(5))
+    );
+    let down = f
+        .ok(&format!("{base}&SortBy=SortName&SortOrder=Descending"))
+        .await;
+    assert_eq!(names(&down)[4], "Welcome");
+    let found = f.ok(&format!("{base}&SearchTerm=welc")).await;
+    assert_eq!(names(&found), ["Welcome"]);
+    let in_library = f.ok(&format!("{base}&ParentId={}", f.shows.id)).await;
+    assert_eq!(in_library["TotalRecordCount"], json!(4));
+    let in_films = f.ok(&format!("{base}&ParentId={}", f.films.id)).await;
+    assert_eq!(in_films["TotalRecordCount"], json!(0));
+    let closed = f.get(&format!("{base}&ParentId={}", closed.id)).await;
+    assert_eq!(closed.status, StatusCode::NOT_FOUND);
+    f.save(OWNER_EPISODE, &welcome.id, 7_200_000, true).await;
+    let played = f.ok(&format!("{base}&IsPlayed=true")).await;
+    assert_eq!(names(&played), ["Welcome"]);
+}
+
+/// As Jellyfin: one new episode stands there itself, several are their show.
+#[tokio::test]
+async fn latest_of_a_shows_library_has_the_episodes() {
+    let f = fixture().await;
+    let arcane = series(&f.h.store, &f.shows, "Arcane", 2021).await;
+    let one = season(&f.h.store, &arcane, 1).await;
+    let welcome = episode(&f.h.store, &one, 1, "Welcome").await;
+    let file = probed(&f.h, OWNER_EPISODE, &welcome.id, &f.shows, "welcome.mkv").await;
+    f.h.db
+        .query("UPDATE video_files SET added_at = added_at + 1000 WHERE id = ?")
+        .bind(file.id)
+        .execute(f.h.db.db())
+        .await
+        .expect("added later");
+    let kinds = |list: Value| -> Vec<String> {
+        let items = list.as_array().expect("a bare list");
+        let text = |item: &Value, key: &str| item[key].as_str().unwrap_or_default().to_string();
+        items
+            .iter()
+            .map(|item| format!("{} {}", text(item, "Type"), text(item, "Name")))
+            .collect()
+    };
+    let base = format!("/Items/Latest?ParentId={}", f.shows.id);
+    assert_eq!(kinds(f.ok(&base).await), ["Episode Welcome", "Series Dark"]);
+    let each = format!("{base}&IncludeItemTypes=Episode&GroupItems=false");
+    let all = kinds(f.ok(&each).await);
+    assert_eq!((all.len(), all[0].as_str()), (5, "Episode Welcome"));
+    assert_eq!(kinds(f.ok(&format!("{each}&Limit=2")).await).len(), 2);
+    let titles = f.ok(&format!("{base}&IncludeItemTypes=Series")).await;
+    assert_eq!(kinds(titles), ["Series Arcane", "Series Dark"]);
+    // Only what is not watched yet.
+    f.save(OWNER_EPISODE, &welcome.id, 7_200_000, true).await;
+    for id in &f.episodes[1..] {
+        f.save(OWNER_EPISODE, id, 7_200_000, true).await;
+    }
+    assert_eq!(
+        kinds(f.ok(&format!("{base}&IsPlayed=false")).await),
+        ["Episode Episode 1"]
+    );
+}
+
 #[tokio::test]
 async fn a_library_is_a_collection_folder() {
     let f = fixture().await;

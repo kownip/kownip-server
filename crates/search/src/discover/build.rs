@@ -1070,7 +1070,8 @@ impl Discover {
     }
 
     /// Every film and series of the libraries that has metadata, with what the
-    /// user did with it.
+    /// user did with it. Also what the user played and no library has any more:
+    /// such a title is only known, and in no row.
     async fn held(&self, reader: &Reader) -> Result<HashMap<Key, Held>> {
         let genre_ids = self.genre_ids().await;
         let (played, marked) = self.watched(&reader.user_id).await?;
@@ -1134,6 +1135,32 @@ impl Discover {
                     }
                     Some(same) => same.join(title),
                 }
+            }
+        }
+        let seen = self
+            .db
+            .query(
+                "SELECT DISTINCT owner_kind, tmdb_id FROM playback_history \
+                 WHERE user_id = ? AND tmdb_id IS NOT NULL",
+            )
+            .bind(reader.user_id.as_str())
+            .fetch_all(&self.db)
+            .await?;
+        for row in seen {
+            let series = row.get_index::<String>(0)? != KIND_MOVIE;
+            if let Ok(id) = row.get_index::<String>(1)?.parse() {
+                let title = held.entry(Key::Tmdb(series, id)).or_insert_with(|| Held {
+                    metadata_id: String::new(),
+                    title: String::new(),
+                    libraries: Vec::new(),
+                    traits: Traits::of_names(series, &[], &[], "", genre_ids),
+                    series,
+                    visible: false,
+                    played: None,
+                    marked: None,
+                    known: true,
+                });
+                title.known = true;
             }
         }
         Ok(held)

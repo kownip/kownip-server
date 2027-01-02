@@ -113,6 +113,8 @@ pub struct Track {
     pub avg_bitrate: u32,
     pub width: u16,
     pub height: u16,
+    /// The picture has to be turned, which only fMP4 can say.
+    pub turned: bool,
     pub timescale: u32,
     pub min_frame_duration: u32,
     /// `MediaInfo::frame_duration_ns`.
@@ -170,8 +172,8 @@ pub fn track_from_media_info(
         ..Default::default()
     };
     if let Some(v) = &info.video {
-        t.width = v.width;
-        t.height = v.height;
+        (t.width, t.height) = v.sent_size();
+        t.turned = !v.orientation.is_upright();
         t.key_frame_bitrate = v.key_frame_bitrate;
         t.transfer_chr = v.colour_transfer;
     }
@@ -213,7 +215,7 @@ pub fn select_container_for_tracks(
     }
     for t in tracks {
         if (t.media_type == MediaType::Video || t.media_type == MediaType::Audio)
-            && !media::codec_in_mask(t.codec_id, supported_codecs_ts())
+            && (t.turned || !media::codec_in_mask(t.codec_id, supported_codecs_ts()))
         {
             return ContainerFormat::Fmp4;
         }
