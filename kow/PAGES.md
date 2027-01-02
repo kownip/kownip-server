@@ -1626,28 +1626,35 @@ At 760px and below, and on a touch tablet held either way, every client page has
   Mark failed, file delete and the path move ask first (`ConfirmDialog`). In Manage files a Usenet stream file has a
   health line: a `Pill` with its state in words (`HEALTH_LABEL`), the last check time and Check now. Check now stays
   busy until moss answers (it can take minutes).
-- **Request card** (`search/RequestCard.tsx`): a film or series that no library holds opens it, from the Search page or
-  the header's search, with no change of page. The backdrop is as tall as the panel: a modal, or a
-  bottom sheet on a phone. Low on it stand the title (TMDB's logo when there is one), its rating, match, year, length and genres, the
-  tagline, the overview and the actions; under them the cast, key crew, seasons, facts with the links, and the whole crew folded. Only a
-  title without a backdrop shows its poster, beside the title. Watch Trailer shows when TMDB knows a trailer on YouTube
-  (`Trailer.tsx`): it plays in YouTube's player in place of the head, with a row of stills under it to pick another trailer, and Back to Details closes it.
-  Nothing is loaded from YouTube before that press. The order is the same at every width; a wide panel puts the facts beside
-  the first three. The cast and the guest stars are one row that scrolls sideways: the cast first, then the guest stars under their own label (the episode and season details have the same row). A season unfolds to its first air date and overview and, for a season that the library has files of, its poster, how much of it is here and its cast (moss is not asked about another season). A skeleton as tall as the cast's row holds its place. The stored row (`GET /metadata/{id}`) shows at once. The backdrop, cast and seasons come from
-  `GET /metadata/{id}/details`, which asks the provider; when that fails the card says so and stays usable. The
-  actions follow the state of the title (one model in `search/requests.ts`, shared with the Request dialog and the
-  search rows). "In your library." means that a library has something to play (`playable`); a row with no file yet
-  shows the request instead, with Open as a second button. A title that nobody asked for has Quick request and
-  Request…; Quick request sends only `metadata_id`. The caller's open requests are told by season ("Season 1 requested.
-  Waiting for approval."), each group with its Cancel. While seasons are left that are neither in the library nor
-  asked for, Request more… opens the dialog, which marks the others "Requested" or "In library". Another user's
-  request is told without who made it (`others` of `GET /requests`), and its search row reads "Requested". With no
-  library for the title open to the user (`GET /requests/options`), there are no request buttons and the state line
-  says why. Open closes the card, so Back from the title goes to the results, and Back again to the page before Search.
-  `#/discover/:id` is a link to the card: it opens over the Search
-  page, and closing it goes back, or to Search when there is no page to go back to. Without acquisition, an old
-  `#/discover/:id` link opens Home.
-- **Request dialog** (`search/RequestDialog.tsx`, in `TitleDialog`): Request… replaces the card with it. The dialog has
+- **Details window** (`search/RequestCard.tsx`, its parts in `search/card/`): a film or series opens it over the page, from Discover,
+  the Search page, the header's search, My Requests and the admin's Requests, and Get Info opens it for a library title. It is a modal, or a bottom sheet on a
+  phone and a touch tablet. In this document and in the code it is also called the request card. It is there to make a person want to watch the title.
+  - **Hero** (`TitleView.tsx`): as tall as the window, less a peek of the first shelf. Up to five scenes fill it (`scenes` of
+    `GET /metadata/{id}/details`) and take turns (MOTION.md, "The scenes of a title's window"). Low at the left: the logo or the title,
+    one line of facts, the match line when Discover gave a match, two lines of the overview with More, the buttons and the
+    quiet line. Low at the right of a wide window: three names and a bar for each scene. A phone has no names, and its bars are centred
+    under the buttons. One picture has no bars. Without a picture the poster stands beside the words, over itself blurred.
+  - **Buttons** (`Actions.tsx`): one large pill. It says Request (sends only `metadata_id`), Requested, Request More…, or Open when
+    a library has something to play. Beside it: Trailer, then Choose Seasons and Quality (a film: Choose Quality), which opens the
+    Request dialog, or Request More… where the pill is something else (on a phone both are the same round button, so nothing moves at the press).
+  - **Quiet line** (`quiet.ts`): what happens next, and only what is known. "It joins your library as soon as it is found." is for a
+    person whose request starts at once; who has to wait for an administrator (`needs_approval` of `GET /requests/options`)
+    reads that first. With no library for the title it says why, with no buttons. Open requests are told by season, with Cancel beside
+    them, and Open for a title that a library holds without a file. Another user's request is told without who made it.
+  - **Shelves** (`Shelves.tsx`), each a row that scrolls sideways: the episodes of a season with a season picker (specials last,
+    and how many of it the library has), Trailers when there is more than one, More Like This, Cast & Crew with the whole crew folded
+    under it, and the facts with the links. Each shelf asks for its own data and holds its place while it waits; one that fails says so or
+    stays away, and the hero does not wait for it.
+  - **More Like This** opens a title in the same window, with Back at the top left. Back and Escape go one step back, to the same place
+    and focus. X closes the window.
+  - **Trailer** (`Trailer.tsx`): it plays in YouTube's player in place of the hero, with a row of stills under it, and Back to Details closes it.
+    Nothing is loaded from YouTube before that press, so the Trailers shelf has the title's scenes as its pictures.
+  - The stored row (`GET /metadata/{id}`) shows at once. When the provider does not answer, the window says so and stays usable.
+    The state of the title is one model (`card/useTitle.ts` on `search/requests.ts`, which the Request dialog and the search rows use too).
+  - Open closes the window, so Back from the title goes to the results, and Back again to the page before Search.
+    `#/discover/:id` is a link to it: it opens over the Search page, and closing it goes back, or to Search when there is no page to go
+    back to. Without acquisition, an old `#/discover/:id` link opens Home.
+- **Request dialog** (`search/RequestDialog.tsx`, in `TitleDialog`): Choose Seasons and Quality or Request More… puts it in the place of the window. The dialog has
   two views. The first is "Request series" or "Request movie", over the dimmed poster of the title: for a series a
   table of seasons (with their episode counts and years), then Quality profile (only with `request_advanced`) and
   Library in one row, then (only with `request_advanced`) Tags (`TagField` with the tags from `GET /requests/options`).
@@ -1679,7 +1686,7 @@ At 760px and below, and on a touch tablet held either way, every client page has
   Above 760px its posters fill the row with even gaps, at 7/8 to 7/6 of the chosen poster size, three a row at least.
 - **Bottom sheets**: `Drawer variant="bottom"`, which always opens to just under the top safe area (every bottom sheet is as tall as the title sheet). A grab bar, then a header
   with the X (or `back`) on the left, the title in the middle and `actions` on the right (`head="float"`: no header
-  row, only a round X and the grab pill over the content; once a bottom sheet's body is scrolled, the ground fades in across
+  row, only a round X and the grab pill over the content, with the X at the right when `closeEnd` is set and a round Back at the left; once a bottom sheet's body is scrolled, the ground fades in across
   its top edge, so the words pass under the X and are not cut by it). Drag down by the grab bar, the header or the body at its top:
   past 30% of the height or a fast flick closes it, otherwise it springs back. Only a tap that starts and ends on the
   backdrop closes it (a drag does not). Focus goes back to the opener without a scroll.

@@ -812,3 +812,11 @@ DataTable with the `dl-table` class:
   `MonthGrid.tsx` reads both to find how many releases fit, so a change here needs no change in the script.
 - `--cal-next-w`: `340px`, the Up next column beside the month and the week.
 - `--cal-add-h`: `720px`, the fixed height of the Add shows modal (up to the window), so its lists never resize it.
+
+## Added with the details window
+
+- Three durations for its scenes: `--dur-scene`, `--dur-scene-fade`, `--dur-scene-drift` (MOTION.md). No new colours: the shade
+  under the words is made of `--surface` and `--ground`, the match `--accent`, and the rating the gold of every rating.
+- The window sets three lengths of its own (`search/card/TitleView.css`): `--rqc-pad`, the space at both sides that the hero, the
+  shelves and the trailers share; `--rqc-h`, the height of the window, from which the hero takes its own; and `--rqc-dot`, the
+  space around the dots of the facts line. Each length in container units is multiplied by `--cq-fix`.
