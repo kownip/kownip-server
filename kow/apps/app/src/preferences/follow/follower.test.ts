@@ -5,6 +5,7 @@ import { CARD_SIZE } from '../../cardSize'
 import { DASHBOARD, PREFS, SETTINGS_ADVANCED, type Prefs } from '../../portalPrefs'
 import { CALENDAR_ENABLED, CALENDAR_VIEW, CALENDAR_WEEK_START, HOME_LAYOUT, PINS, SEARCH_VIEW } from '../../storageKeys'
 import { BADGE_CHOICES } from '../../badges/model'
+import { DISCOVER_CHOICES } from '../../discover/topics'
 import { SWIPES, type SwipeSettings } from '../../title/swipeActions'
 import { FOLLOWED } from './docs'
 import { useSaveFailed } from './failedSaves'
@@ -194,6 +195,16 @@ test('a value moss refuses keeps the local value, is logged, and does not stop l
   // The refused field is not sent again: a refusal is a bug of this client, and the value stays on this device.
   expect(moss.docs.get('appearance')).toEqual({ version: 1, scheme: 'ocean' })
   expect(readStored(CARD_SIZE)).toBe('large')
+})
+
+test('Discover pins of an older kownip are read as today\'s, and a save of another field does not send them as they were', async () => {
+  moss.docs.set('discover', { version: 1, pinned: [{ type: 'anime' }, { type: 'series', language: 'fr', genre: 'Noir' }, { type: 'films' }] })
+  await signIn()
+  const pinned = [{ type: 'shows', genre: 'anime' }, { type: 'shows', genre: 'noir', language: 'fr' }]
+  expect(readStored(DISCOVER_CHOICES)).toEqual({ pinned })
+  writeStored(DISCOVER_CHOICES, { ...readStored(DISCOVER_CHOICES), view: 'wall' })
+  await followers.at(-1)!.idle()
+  expect(moss.docs.get('discover')).toEqual({ version: 1, pinned, view: 'wall' })
 })
 
 test('a clear of the recent searches follows the user as an empty list', async () => {

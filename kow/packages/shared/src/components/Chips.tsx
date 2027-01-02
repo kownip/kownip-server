@@ -110,6 +110,8 @@ export function Chips({ label, tabs, value, onChange, sticky = false }: { label:
     const el = row.current
     if (!el) return
     const fit = () => {
+      // The row is shorter while it is measured, and the browser then moves its scroll position back.
+      const at = el.scrollLeft
       el.style.removeProperty('--chip-pad')
       const chips = Array.from(el.querySelectorAll<HTMLElement>('[role="tab"]'))
       const first = chips[0]
@@ -121,6 +123,7 @@ export function Chips({ label, tabs, value, onChange, sticky = false }: { label:
       if (room <= 0 || pad <= 0) return
       const p = peekPad(chips.map((c) => c.offsetWidth), room, gap, pad)
       if (p !== pad) el.style.setProperty('--chip-pad', `${p}px`)
+      el.scrollLeft = at
     }
     fit()
     const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(fit)

@@ -78,6 +78,8 @@ pub struct Filter {
     pub min_votes: i64,
     /// The page, from 1.
     pub page: i64,
+    /// The best rated first, not the most popular.
+    pub best_rated: bool,
 }
 
 #[derive(Deserialize)]
@@ -145,11 +147,19 @@ impl Client {
         .await
     }
 
-    /// The titles that match `filter`, most popular first.
+    /// The titles that match `filter`, most popular first unless it says
+    /// otherwise.
     pub async fn popular(&self, kind: Kind, filter: &Filter) -> Result<Vec<Listed>> {
         let mut params = BTreeMap::from([
             ("include_adult", "false".to_string()),
-            ("sort_by", "popularity.desc".to_string()),
+            (
+                "sort_by",
+                match filter.best_rated {
+                    true => "vote_average.desc",
+                    false => "popularity.desc",
+                }
+                .to_string(),
+            ),
             ("page", filter.page.max(1).to_string()),
         ]);
         if !filter.genres.is_empty() {

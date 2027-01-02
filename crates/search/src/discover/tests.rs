@@ -314,7 +314,7 @@ async fn each_taste_of_a_user_gets_a_row() {
     assert_eq!(ann["status"], "ready");
     let tastes = row_titles(&ann, "taste");
     assert_eq!(tastes[0], "Adventure Anime");
-    assert!(tastes.contains(&"Mystery Series".to_string()), "{tastes:?}");
+    assert!(tastes.contains(&"Mystery Shows".to_string()), "{tastes:?}");
 
     let anime = items(&ann, "Adventure Anime");
     assert_eq!(anime.len(), 20);
@@ -322,7 +322,7 @@ async fn each_taste_of_a_user_gets_a_row() {
     for seen in 1..=6 {
         assert!(!anime.contains(&format!("Anime {seen}")), "{anime:?}");
     }
-    assert!(items(&ann, "Mystery Series")
+    assert!(items(&ann, "Mystery Shows")
         .iter()
         .all(|title| title.starts_with("Space ")));
     let because = ann["rows"][0]["because"].as_array().expect("because");
@@ -373,50 +373,66 @@ async fn each_taste_of_a_user_gets_a_row() {
 }
 
 /// A page of a type has a row for each genre, those the user watches first, and
-/// nothing of another type. A language and an era narrow it.
+/// anime is one of them. A language and an era narrow it.
 #[tokio::test]
-async fn a_topic_has_its_genres() {
+async fn a_type_has_its_genres() {
     let s = Setup::new().await;
     for id in 1..=3 {
         let series = s.series(id).await;
         s.played("ann", &series, 20, 1).await;
     }
     let router = s.router(Lets::Requests, &[&s.shows, &s.films]).await;
-    let anime = page_of(&router, "ann", "?type=anime").await;
-    assert_eq!(row_titles(&anime, "genre"), ["Action & Adventure"]);
-    assert!(items(&anime, "Action & Adventure")
-        .iter()
-        .all(|title| title.starts_with("Anime ")));
-    assert_eq!(
-        anime["rows"][0]["because"].as_array().map(Vec::len),
-        Some(3)
-    );
-    assert!(row_titles(&anime, "service").is_empty());
-    assert_eq!(anime["languages"], serde_json::json!([]));
-
-    let series = page_of(&router, "ann", "?type=series").await;
-    let genres = row_titles(&series, "genre");
-    assert!(!genres.is_empty());
+    let shows = page_of(&router, "ann", "?type=shows").await;
+    let genres = row_titles(&shows, "genre");
+    assert_eq!(genres[0], "Anime", "she watches it");
+    assert!(genres.len() > 1);
     for genre in &genres {
-        assert!(items(&series, genre)
-            .iter()
-            .all(|t| t.starts_with("Space ")));
+        // An adventure anime is in the row of anime only.
+        let of = if genre == "Anime" { "Anime " } else { "Space " };
+        let titles = items(&shows, genre);
+        assert!(titles.iter().all(|t| t.starts_with(of)), "{genre}");
     }
-    let english = page_of(&router, "ann", "?type=series&language=en").await;
-    assert_eq!(row_titles(&english, "genre"), genres);
-    for none in ["?type=series&language=fr", "?type=films&era=before-1980"] {
+    let first = &shows["rows"][0];
+    assert_eq!(first["because"].as_array().map(Vec::len), Some(3));
+    assert_eq!(
+        first["topic"],
+        serde_json::json!({"type": "shows", "genre": "anime"})
+    );
+    assert!(row_titles(&shows, "service").is_empty());
+    let choices = shows["genres"].as_array().expect("genres");
+    let names: Vec<_> = choices.iter().take(3).map(|g| &g["name"]).collect();
+    assert_eq!(names, ["Action & Adventure", "Anime", "Cartoons"]);
+    assert_eq!(choices[0]["id"], "action-adventure");
+
+    let movies = page_of(&router, "ann", "?type=movies").await;
+    assert_eq!(row_titles(&movies, "genre"), ["Comedy"]);
+
+    // Anime is Japanese, so the page of English shows has none.
+    let english = page_of(&router, "ann", "?type=shows&language=en").await;
+    assert_eq!(row_titles(&english, "genre"), genres[1..]);
+    for none in ["?type=shows&language=fr", "?type=movies&era=before-1980"] {
         let none = page_of(&router, "ann", none).await;
         assert_eq!(none["status"], "ready");
         assert_eq!(none["rows"], serde_json::json!([]));
     }
     // Each is a page of its own.
-    assert!(!row_titles(&page(&router, "ann").await, "taste").is_empty());
+    let mine = page(&router, "ann").await;
+    assert!(!row_titles(&mine, "taste").is_empty());
+    assert_eq!(mine["genres"], serde_json::json!([]));
+    assert_eq!(
+        mine["rows"][0]["topic"],
+        serde_json::json!({"type": "shows", "genre": "adventure-anime"})
+    );
 
     for bad in [
         "?type=books",
+        "?type=anime",
         "?language=fr",
-        "?type=anime&language=ja",
-        "?type=films&era=1800s",
+        "?genre=noir",
+        "?type=shows&genre=Noir",
+        "?type=shows&genre=isekai",
+        "?type=shows&genre=anime&language=ja",
+        "?type=movies&era=1800s",
     ] {
         let (status, answer) = ask(&router, "ann", bad).await;
         assert_eq!(
@@ -425,6 +441,49 @@ async fn a_topic_has_its_genres() {
             "{bad}"
         );
     }
+}
+
+/// The page of one genre has all of its titles in a few groups, and no title of
+/// another genre.
+#[tokio::test]
+async fn a_genre_shows_only_its_own_titles() {
+    let s = Setup::new().await;
+    for id in [1, 2, 101, 102] {
+        let series = s.series(id).await;
+        s.played("ann", &series, 20, 1).await;
+    }
+    let router = s.router(Lets::Requests, &[&s.shows, &s.films]).await;
+    let mystery = page_of(&router, "ann", "?type=shows&genre=mystery").await;
+    let groups = row_titles(&mystery, "group");
+    assert_eq!(groups, ["Picked for You", "Highest Rated"]);
+    assert_eq!(
+        mystery["rows"][0]["because"].as_array().map(Vec::len),
+        Some(2),
+        "only what she watched of it"
+    );
+    assert!(mystery["rows"][0]["topic"].is_null());
+    let mut titles: Vec<String> = groups.iter().flat_map(|g| items(&mystery, g)).collect();
+    assert!(titles.iter().all(|title| title.starts_with("Space ")));
+    titles.sort();
+    titles.dedup();
+    assert_eq!(titles.len(), 28, "all that she has not seen, each one once");
+
+    // Nothing watched: no title is picked for him.
+    let bob = page_of(&router, "bob", "?type=shows&genre=mystery").await;
+    assert_eq!(row_titles(&bob, "group"), ["Most Popular", "Highest Rated"]);
+
+    // Anime has genres of its own, and each has a page.
+    let anime = page_of(&router, "ann", "?type=shows&genre=anime").await;
+    assert_eq!(row_titles(&anime, "genre"), ["Action & Adventure"]);
+    assert_eq!(anime["languages"], serde_json::json!([]));
+    let inner = anime["rows"][0]["topic"].clone();
+    assert_eq!(inner["genre"], "adventure-anime");
+    let inner = page_of(&router, "ann", "?type=shows&genre=adventure-anime").await;
+    assert!(items(&inner, "Picked for You")
+        .iter()
+        .all(|title| title.starts_with("Anime ")));
+    let films = page_of(&router, "ann", "?type=movies&genre=anime").await;
+    assert_eq!(films["rows"], serde_json::json!([]), "the anime are shows");
 }
 
 /// Each tile has its pictures and its rating, and each row names its best rated

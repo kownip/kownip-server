@@ -38,6 +38,7 @@ built the same way, so read both. Read `apps/app/src/admin/pages/Libraries.tsx` 
 
 A new page opens at its top, and Back or Forward returns to where it was left. One rule does this for every page
 (`apps/app/src/routeScroll.tsx`), for the window and for the Shell's canvas: a page does not scroll itself to the top.
+A change of the query alone stays where it is, unless its link says `state={{ fromTop: true }}`.
 
 ## Form pages (Settings)
 
@@ -1390,14 +1391,23 @@ administrator too (never `all=true`): the portal's Requests page has everybody's
 ## Discover
 
 `#/discover` (`discover/DiscoverPage.tsx`): one band of tiles (`Band.tsx`) for each row that moss makes. For You has what the
-person likes to watch and then what is popular on streaming services. Anime, Series, Films and Cartoons have a band for each
-genre, and a person can narrow them by language and years ("French Series", "Films Before 1980"). A chosen genre comes first and
-the others stay under it. The address has the topic (`?type=series&language=fr&genre=Noir`). Pin makes a tab of it
-(`topics.ts`, the `discover` preference on moss).
+person likes to watch and then what is popular on streaming services. Movies and Shows have a band for each genre, and Anime and
+Cartoons are genres of both.
 
+- **Genres first** (`Genres.tsx`): the chips under the tabs, All first. A chosen genre shows only itself, in every view, with rows
+  such as Most Popular, Highest Rated and Hidden Gems. Anime and Cartoons have a row for each genre inside them. Such an inner
+  genre ("Adventure Anime") keeps Anime marked and has its name over the rows.
+- **The name of a row** is a link to its genre (`topic` of the row) and keeps the language and years. It opens at the top of the
+  page (`state.fromTop`, which `routeScroll.tsx` reads), and Back returns to where the person was. Service rows and the rows of a
+  chosen genre have no page of their own.
+- **More Filters** opens the years and the language. It is open at the start when one is set, and says how many are set while it
+  is closed.
+- **The address** has the topic (`?type=shows&genre=noir&language=fr`). `topics.ts` reads it, and turns an address or a pin of an
+  older kownip into the same topic (`series`, `films`, `anime`, `cartoons`).
+- **Pin** makes a tab of a topic (the `discover` preference on moss). Movies and Shows are tabs already and cannot be pinned.
 - **Three views** (`ViewSwitch`, saved with the account as `view` of the `discover` preference): Bands is the default, Wall mixes the
   posters of all rows without names, and Shelves has a line for each row that scrolls sideways. All of them draw a title with
-  `Tile.tsx`. With a genre chosen, the Wall has only that genre.
+  `Tile.tsx`.
 - **Width:** on an ultrawide window the page takes 90% of the room beside the rail (`wide="most"` of the Shell).
 - **Tiles:** the patterns are in `patterns.ts`, made by `scripts/dev/discover-tiles.py`, and `tiling.test.ts` checks them: no
   straight line cuts a band and no four corners meet. There is one set for phone, tablet and desktop, chosen by the width of the
