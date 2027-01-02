@@ -32,7 +32,7 @@ navigation layer that floats above the content, and content (a table view) stays
 out of it so the hierarchy does not compete (WWDC25 session 219). `DESIGN.md` has
 the quote.
 
-`--gold` (`#f6d57a`) and `--gold-light` (a turning gradient) are only for the best rated title of a Discover band: its score, its
+`--gold` (`#f6d57a`) and `--gold-light` (the stops of a turning gradient) are only for the best rated title of a Discover band: its score, its
 ring and the glow around it. They say "found", and are no second accent.
 
 Contrast, WCAG 2.x, computed here against the flat colours:
