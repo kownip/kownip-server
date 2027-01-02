@@ -781,8 +781,7 @@ impl Store {
         }
         if let Some(after) = &q.after {
             let col = self.sort_col();
-            query.push_str(&format!(" AND ({col} > ? OR ({col} = ? AND id > ?))"));
-            args.push(after.sort_title.clone().into());
+            query.push_str(&format!(" AND ({col}, id) > (?, ?)"));
             args.push(after.sort_title.clone().into());
             args.push(after.id.clone().into());
         }
@@ -1088,8 +1087,7 @@ impl Store {
         }
         if let Some(after) = &q.after {
             let col = self.sort_col();
-            query.push_str(&format!(" AND ({col} > ? OR ({col} = ? AND id > ?))"));
-            args.push(after.sort_title.clone().into());
+            query.push_str(&format!(" AND ({col}, id) > (?, ?)"));
             args.push(after.sort_title.clone().into());
             args.push(after.id.clone().into());
         }
