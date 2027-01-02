@@ -1194,7 +1194,7 @@ impl Discover {
     /// TMDB's genre ids by name in the metadata language. Empty when that is
     /// English, whose names are in [`taste::GENRES`], and when TMDB does not
     /// answer; the next page asks again.
-    async fn genre_ids(&self) -> &HashMap<String, i64> {
+    pub(super) async fn genre_ids(&self) -> &HashMap<String, i64> {
         static NONE: std::sync::LazyLock<HashMap<String, i64>> =
             std::sync::LazyLock::new(HashMap::new);
         if self.tmdb.language().starts_with("en") {

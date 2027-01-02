@@ -476,6 +476,14 @@ impl Traits {
         };
         genres.map(taste).collect()
     }
+
+    /// The one it says most about, or its whole world when it has no genre.
+    pub fn main_taste(&self) -> Taste {
+        let tastes = self.tastes().into_iter();
+        tastes
+            .max_by(|a, b| a.weight().total_cmp(&b.weight()).then(b.cmp(a)))
+            .unwrap_or(Taste::whole(self.world))
+    }
 }
 
 impl Genre {
@@ -697,6 +705,18 @@ mod tests {
     }
 
     /// A list and a stored row say the same of a title, in any metadata language.
+    #[test]
+    fn the_main_taste_says_most_about_a_title() {
+        let main = |series, genres: &[&str], language| {
+            title(series, genres, &[], language).main_taste().title()
+        };
+        let both = ["Drama", "Mystery"];
+        assert_eq!(main(true, &both, "en"), "Mystery Shows");
+        assert_eq!(main(false, &["Drama"], "en"), "Drama Movies");
+        assert_eq!(main(true, &["Animation"], "ja"), "Anime");
+        assert_eq!(main(true, &[], "en"), "Shows");
+    }
+
     #[test]
     fn genres_are_the_same_from_names_and_ids() {
         let adventure = title(true, &["Action & Adventure", "Drama"], &[], "en");

@@ -929,6 +929,11 @@ async fn similar_titles_are_hits_from_the_kept_lists() {
     // The list has the 20 most popular others: 2 to 21.
     assert_eq!(titles.len(), 19, "{titles:?}");
     assert_eq!((titles[0], titles[18]), ("Anime 3", "Anime 21"));
+    let more = serde_json::json!({
+        "title": "Adventure Anime",
+        "topic": { "type": "shows", "genre": "adventure-anime" },
+    });
+    assert_eq!(body["more"], more);
     for item in items {
         assert_eq!(item["kind"], "series");
         assert_eq!(item["discovery"], true);
