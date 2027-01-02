@@ -40,6 +40,8 @@ pub(crate) struct TmdbImage {
     pub(crate) iso_639_1: Option<String>,
     #[serde(default)]
     pub(crate) vote_average: f64,
+    #[serde(default)]
+    pub(crate) vote_count: i64,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -513,6 +515,7 @@ pub(crate) fn image_refs(
             width: image.width,
             height: image.height,
             language: image.iso_639_1.clone().unwrap_or_default(),
+            votes: image.vote_count,
         })
         .collect()
 }

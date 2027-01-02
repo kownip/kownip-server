@@ -20,6 +20,7 @@ use super::http::{to_hit_json, HitJson};
 use super::normalize::trailing_year;
 use super::{fold, Handler, Index, KIND_MOVIE, KIND_SERIES, MAX_QUERY_LEN};
 use moss_catalog::{Store, TitleMetadata};
+use moss_metadata::{SeasonInfo, TitleDetails};
 use moss_platform::api::{self, Failure, Query as QueryString};
 use moss_platform::identity::{self, CurrentUser};
 use moss_platform::ratelimit::{self, SlidingWindow};
@@ -205,6 +206,8 @@ struct State {
 const SENT_WINDOW: std::time::Duration = std::time::Duration::from_secs(60);
 /// The most users the per-user limit tracks at once.
 const SENT_MAX_USERS: usize = 10_000;
+/// For each title that a user may open, the requests for its parts.
+const SHELVES_PER_TITLE: i64 = 3;
 
 /// The status error of a provider that has no credentials.
 const NOT_CONFIGURED: &str = "not configured";
@@ -322,9 +325,13 @@ pub struct Online {
     /// Searches that reached a provider, per user.
     sent: SlidingWindow<String>,
     pub(super) details: Option<Arc<dyn DetailsProvider>>,
-    pub(super) details_cache: Cache,
+    pub(super) details_cache: Cache<String, TitleDetails>,
     /// Details requests that reached a provider, per user.
     details_sent: SlidingWindow<String>,
+    /// By the series row and the season number.
+    pub(super) seasons_cache: Cache<(String, i64), SeasonInfo>,
+    /// Requests for the parts of an open title, per user.
+    shelves_sent: SlidingWindow<String>,
 }
 
 impl std::fmt::Debug for Online {
@@ -355,6 +362,8 @@ impl Online {
             details: None,
             details_cache: Cache::default(),
             details_sent: SlidingWindow::new(SENT_WINDOW, SENT_MAX_USERS),
+            seasons_cache: Cache::default(),
+            shelves_sent: SlidingWindow::new(SENT_WINDOW, SENT_MAX_USERS),
         }
     }
 
@@ -371,6 +380,8 @@ impl Online {
         let now: ratelimit::Clock = Arc::from(now);
         self.sent = SlidingWindow::with_clock(SENT_WINDOW, SENT_MAX_USERS, Arc::clone(&now));
         self.details_sent =
+            SlidingWindow::with_clock(SENT_WINDOW, SENT_MAX_USERS, Arc::clone(&now));
+        self.shelves_sent =
             SlidingWindow::with_clock(SENT_WINDOW, SENT_MAX_USERS, Arc::clone(&now));
         self.now = now;
         self
@@ -474,7 +485,7 @@ impl Online {
             };
         }
         if asks.iter().any(|ask| ask.cached.is_none()) {
-            if let Err(error) = take(&self.sent, user, &policy) {
+            if let Err(error) = take(&self.sent, user, policy.per_minute) {
                 return OnlineAnswer {
                     error: Some(error),
                     ..OnlineAnswer::default()
@@ -639,7 +650,20 @@ impl Online {
         user: &identity::User,
         policy: &OnlinePolicy,
     ) -> Result<(), OnlineError> {
-        take(&self.details_sent, user, policy)
+        take(&self.details_sent, user, policy.per_minute)
+    }
+
+    /// Counts a request of `user` for a part of a title that they opened: a
+    /// season, or the titles like it. An open title asks for one of each, so as
+    /// many titles can be opened as [`Online::details`] lets, and the rest is
+    /// for looking through seasons.
+    pub(super) fn take_shelf(
+        &self,
+        user: &identity::User,
+        policy: &OnlinePolicy,
+    ) -> Result<(), OnlineError> {
+        let limit = policy.per_minute.saturating_mul(SHELVES_PER_TITLE);
+        take(&self.shelves_sent, user, limit)
     }
 }
 
@@ -681,12 +705,12 @@ pub(crate) async fn store_results(
 fn take(
     sent: &SlidingWindow<String>,
     user: &identity::User,
-    policy: &OnlinePolicy,
+    per_minute: i64,
 ) -> Result<(), OnlineError> {
-    if policy.per_minute <= 0 {
+    if per_minute <= 0 {
         return Ok(());
     }
-    let limit = usize::try_from(policy.per_minute).unwrap_or(usize::MAX);
+    let limit = usize::try_from(per_minute).unwrap_or(usize::MAX);
     sent.take(&user.id, limit).map_err(|wait| {
         OnlineError::RateLimited(i64::try_from(wait.as_millis()).unwrap_or(i64::MAX))
     })

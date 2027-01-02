@@ -14,6 +14,7 @@
 mod build;
 mod http;
 mod lists;
+mod similar;
 mod taste;
 mod topic;
 
@@ -37,6 +38,7 @@ use super::online::OnlineStore;
 use super::{Result, Scope};
 
 pub(crate) use http::discover;
+pub(crate) use similar::similar;
 
 /// The scheduler job that makes a page; its key is the user id, and the topic of
 /// a page that has one.

@@ -8613,6 +8613,118 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
+  /api/v1/metadata/{id}/seasons/{number}:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+      - name: number
+        in: path
+        required: true
+        description: The season number (0 is specials).
+        schema: { type: integer }
+    get:
+      operationId: getTitleSeason
+      summary: Get a season of a series from its provider
+      description: |
+        The episodes of one of `getTitleDetails`'s seasons, also of a series
+        that no library holds. The permission and the 10 minutes for which an
+        answer is reused are those of `getTitleDetails`. Each user may ask for
+        three times as many seasons and `listSimilarTitles` together as for
+        details, per minute; a reused season does not count. A film, and a
+        season that the provider does not list, is a 404.
+      tags: [user, admin]
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      responses:
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "200":
+          description: The season and its episodes.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TitleSeasonEpisodes" }
+        "403":
+          description: Online search is turned off for users (`online_search_disabled`).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          description: The per-user limit is reached (`rate_limited`); wait `Retry-After` seconds.
+          headers:
+            Retry-After:
+              schema: { type: integer }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "502":
+          description: The provider did not answer (`provider_error`).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "503":
+          description: The title's provider is not configured (`no_providers`).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /api/v1/metadata/{id}/similar:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      operationId: listSimilarTitles
+      summary: List the titles like a movie or series
+      description: |
+        Up to 20 titles of the same kind that TMDB recommends beside one, best
+        first, as search hits: a title of a library that the caller sees is that
+        library's item, any other has `discovery` and can be requested. Each has
+        a poster. Empty when TMDB knows none, or does not know the title. TMDB's
+        list is kept for 7 days, as for Discover. The online search permission
+        applies, and the limit per minute of `getTitleSeason`.
+      tags: [user, admin]
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      responses:
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "200":
+          description: The titles.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    maxItems: 20
+                    items: { $ref: "#/components/schemas/SearchHit" }
+        "403":
+          description: Online search is turned off for users (`online_search_disabled`).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          description: The per-user limit is reached (`rate_limited`); wait `Retry-After` seconds.
+          headers:
+            Retry-After:
+              schema: { type: integer }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "502":
+          description: TMDB did not answer (`provider_error`).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "503":
+          description: TMDB is not configured (`no_providers`).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
   /api/v1/me/settings:
     get:
       operationId: listUserSettings
@@ -17578,6 +17690,15 @@ components:
           required: [cast, crew, external_ids]
           properties:
             backdrop_url: { type: string, description: "The provider's absolute image URL." }
+            scenes:
+              type: array
+              maxItems: 5
+              description: |
+                Pictures to show one after another, the best first, as the
+                provider's absolute image URLs. The first is `backdrop_url`;
+                the others have no text on them and are at least 1280 pixels
+                wide. Absent without a backdrop.
+              items: { type: string }
             logo_url: { type: string, description: "The title as a picture with a clear background: the provider's absolute image URL." }
             rating:
               type: object
@@ -17611,6 +17732,26 @@ components:
             seasons:
               type: array
               description: A series only. Season 0 is the specials.
+              items: { $ref: "#/components/schemas/TitleSeason" }
+    TitleSeason:
+      description: A season as a title's provider lists it.
+      type: object
+      required: [number]
+      properties:
+        number: { type: integer }
+        name: { type: string }
+        overview: { type: string }
+        air_date: { type: string, description: "The first air date, `YYYY-MM-DD`." }
+        episode_count: { type: integer, description: "Absent when the provider does not say." }
+    TitleSeasonEpisodes:
+      description: A season of a title with its episodes, as its provider lists them.
+      allOf:
+        - $ref: "#/components/schemas/TitleSeason"
+        - type: object
+          required: [episodes]
+          properties:
+            episodes:
+              type: array
               items:
                 type: object
                 required: [number]
@@ -17618,8 +17759,9 @@ components:
                   number: { type: integer }
                   name: { type: string }
                   overview: { type: string }
-                  air_date: { type: string, description: "The first air date, `YYYY-MM-DD`." }
-                  episode_count: { type: integer, description: "Absent when the provider does not say." }
+                  air_date: { type: string, description: "`YYYY-MM-DD`." }
+                  runtime_s: { type: integer }
+                  still_url: { type: string, description: "The provider's absolute image URL." }
     UserSetting:
       type: object
       required: [name, key, label, description, page, set]
@@ -22675,11 +22817,12 @@ components:
           description: A series season; null for a film, or for every season but the specials.
     RequestOptions:
       type: object
-      required: [metadata_id, kind, advanced, libraries, profiles, clients, tags, seasons, defaults]
+      required: [metadata_id, kind, advanced, needs_approval, libraries, profiles, clients, tags, seasons, defaults]
       properties:
         metadata_id: { type: string }
         kind: { type: string, enum: [movie, series] }
         advanced: { type: boolean, description: The caller has `request_advanced`. }
+        needs_approval: { type: boolean, description: "A request that the caller makes now waits for an administrator. Else it is searched at once." }
         libraries:
           type: array
           items:

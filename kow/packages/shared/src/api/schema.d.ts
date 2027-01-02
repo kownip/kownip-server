@@ -5469,6 +5469,62 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/metadata/{id}/seasons/{number}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+                /** @description The season number (0 is specials). */
+                number: number;
+            };
+            cookie?: never;
+        };
+        /**
+         * Get a season of a series from its provider
+         * @description The episodes of one of `getTitleDetails`'s seasons, also of a series
+         *     that no library holds. The permission and the 10 minutes for which an
+         *     answer is reused are those of `getTitleDetails`. Each user may ask for
+         *     three times as many seasons and `listSimilarTitles` together as for
+         *     details, per minute; a reused season does not count. A film, and a
+         *     season that the provider does not list, is a 404.
+         */
+        get: operations["getTitleSeason"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/metadata/{id}/similar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List the titles like a movie or series
+         * @description Up to 20 titles of the same kind that TMDB recommends beside one, best
+         *     first, as search hits: a title of a library that the caller sees is that
+         *     library's item, any other has `discovery` and can be requested. Each has
+         *     a poster. Empty when TMDB knows none, or does not know the title. TMDB's
+         *     list is kept for 7 days, as for Discover. The online search permission
+         *     applies, and the limit per minute of `getTitleSeason`.
+         */
+        get: operations["listSimilarTitles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/settings": {
         parameters: {
             query?: never;
@@ -11859,6 +11915,13 @@ export interface components {
         TitleDetails: components["schemas"]["TitleMetadata"] & {
             /** @description The provider's absolute image URL. */
             backdrop_url?: string;
+            /**
+             * @description Pictures to show one after another, the best first, as the
+             *     provider's absolute image URLs. The first is `backdrop_url`;
+             *     the others have no text on them and are at least 1280 pixels
+             *     wide. Absent without a backdrop.
+             */
+            scenes?: string[];
             /** @description The title as a picture with a clear background: the provider's absolute image URL. */
             logo_url?: string;
             /** @description The provider's mean vote. Absent with fewer than 50 votes. */
@@ -11885,14 +11948,29 @@ export interface components {
             crew: components["schemas"]["Credit"][];
             external_ids: components["schemas"]["ExternalIds"];
             /** @description A series only. Season 0 is the specials. */
-            seasons?: {
+            seasons?: components["schemas"]["TitleSeason"][];
+        };
+        /** @description A season as a title's provider lists it. */
+        TitleSeason: {
+            number: number;
+            name?: string;
+            overview?: string;
+            /** @description The first air date, `YYYY-MM-DD`. */
+            air_date?: string;
+            /** @description Absent when the provider does not say. */
+            episode_count?: number;
+        };
+        /** @description A season of a title with its episodes, as its provider lists them. */
+        TitleSeasonEpisodes: components["schemas"]["TitleSeason"] & {
+            episodes: {
                 number: number;
                 name?: string;
                 overview?: string;
-                /** @description The first air date, `YYYY-MM-DD`. */
+                /** @description `YYYY-MM-DD`. */
                 air_date?: string;
-                /** @description Absent when the provider does not say. */
-                episode_count?: number;
+                runtime_s?: number;
+                /** @description The provider's absolute image URL. */
+                still_url?: string;
             }[];
         };
         UserSetting: {
@@ -16570,6 +16648,8 @@ export interface components {
             kind: "movie" | "series";
             /** @description The caller has `request_advanced`. */
             advanced: boolean;
+            /** @description A request that the caller makes now waits for an administrator. Else it is searched at once. */
+            needs_approval: boolean;
             libraries: {
                 id: string;
                 name: string;
@@ -25369,6 +25449,132 @@ export interface operations {
                 };
             };
             /** @description The title's provider is not configured (`no_providers`). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getTitleSeason: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+                /** @description The season number (0 is specials). */
+                number: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The season and its episodes. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TitleSeasonEpisodes"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description Online search is turned off for users (`online_search_disabled`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            /** @description The per-user limit is reached (`rate_limited`); wait `Retry-After` seconds. */
+            429: {
+                headers: {
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The provider did not answer (`provider_error`). */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The title's provider is not configured (`no_providers`). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listSimilarTitles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The titles. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["SearchHit"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description Online search is turned off for users (`online_search_disabled`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            /** @description The per-user limit is reached (`rate_limited`); wait `Retry-After` seconds. */
+            429: {
+                headers: {
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description TMDB did not answer (`provider_error`). */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description TMDB is not configured (`no_providers`). */
             503: {
                 headers: {
                     [name: string]: unknown;

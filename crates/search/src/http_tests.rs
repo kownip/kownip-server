@@ -1157,7 +1157,12 @@ fn an_old_cursor_still_decodes() {
 
 /// A provider that describes one series ("1396") and one film ("438631").
 fn details_provider() -> moss_metadata::testing::FakeProvider {
-    use moss_metadata::{ImageRef, MovieInfo, SeasonInfo, SeriesInfo};
+    use moss_metadata::{EpisodeInfo, ImageRef, MovieInfo, SeasonInfo, SeriesInfo};
+    let image = |url: &str, width: i64| ImageRef {
+        url: s(url),
+        width,
+        ..ImageRef::default()
+    };
     let credit =
         |kind: &str, name: &str, department: &str, order: Option<i64>| moss_catalog::Credit {
             provider: s("tmdb"),
@@ -1175,10 +1180,10 @@ fn details_provider() -> moss_metadata::testing::FakeProvider {
         genres: vec![s("Drama")],
         networks: vec![s("AMC")],
         other_ids: [(s("imdb"), s("tt0903747"))].into(),
-        backdrops: vec![ImageRef {
-            url: s("https://img.example/backdrop.jpg"),
-            ..ImageRef::default()
-        }],
+        backdrops: vec![
+            image("https://img.example/backdrop.jpg", 1920),
+            image("https://img.example/desert.jpg", 1920),
+        ],
         credits: Some(vec![
             credit("cast", "Aaron Paul", "Acting", Some(1)),
             credit("cast", "Bryan Cranston", "Acting", Some(0)),
@@ -1199,10 +1204,32 @@ fn details_provider() -> moss_metadata::testing::FakeProvider {
         runtime_s: 9360,
         ..MovieInfo::default()
     };
+    let first_season = SeasonInfo {
+        number: 1,
+        title: s("Season 1"),
+        episodes: vec![
+            EpisodeInfo {
+                number: 1,
+                title: s("Pilot"),
+                overview: s("Walter White learns that he is ill."),
+                air_date: s("2008-01-20"),
+                runtime_s: 3480,
+                stills: vec![image("https://img.example/small.jpg", 300)],
+                large_stills: vec![image("https://img.example/large.jpg", 1920)],
+                ..EpisodeInfo::default()
+            },
+            EpisodeInfo {
+                number: 2,
+                ..EpisodeInfo::default()
+            },
+        ],
+        ..SeasonInfo::default()
+    };
     moss_metadata::testing::FakeProvider {
         name: s("tmdb"),
         series: [(s("1396"), series)].into(),
         movies: [(s("438631"), film)].into(),
+        seasons: [((s("1396"), 1), first_season)].into(),
         ..moss_metadata::testing::FakeProvider::default()
     }
 }
@@ -1271,6 +1298,13 @@ async fn title_details_ask_the_provider_and_fill_the_row() {
     assert_eq!(body["overview"], "A chemistry teacher turns to crime.");
     assert_eq!(body["genres"], serde_json::json!(["Drama"]));
     assert_eq!(body["backdrop_url"], "https://img.example/backdrop.jpg");
+    assert_eq!(
+        body["scenes"],
+        serde_json::json!([
+            "https://img.example/backdrop.jpg",
+            "https://img.example/desert.jpg"
+        ])
+    );
     assert_eq!(body["cast"][0]["name"], "Bryan Cranston");
     assert_eq!(
         body["cast"][0]["profile_url"],
@@ -1401,6 +1435,88 @@ async fn title_details_follow_the_online_search_policy() {
     assert_eq!(refused.status, 403, "{}", refused.text());
     assert_eq!(refused.error_code(), "online_search_disabled");
     assert_eq!(details(&h, &show, ("admin", true)).await.status, 200);
+}
+
+async fn season(h: &HttpEnv, id: &str, number: &str, user: (&str, bool)) -> Reply {
+    let target = format!("/api/v1/metadata/{id}/seasons/{number}");
+    h.do_request(Method::GET, &target, Some(user)).await
+}
+
+#[tokio::test]
+async fn a_season_of_a_title_lists_its_episodes() {
+    let mut h = new_http_env(Arc::new(Grants::default())).await;
+    let policy = Arc::new(Mutex::new(DEFAULT_ONLINE_POLICY));
+    let now = Arc::new(Mutex::new(Timestamp::now()));
+    serve_details(&mut h, details_provider(), &policy, &now);
+    let show = search_row(&h, KIND_SERIES, "1396", "Breaking Bad").await;
+    let film = search_row(&h, KIND_MOVIE, "438631", "Dune").await;
+    let admin = ("admin", true);
+
+    let reply = season(&h, &show, "1", admin).await;
+    assert_eq!(reply.status, 200, "{}", reply.text());
+    assert_eq!(
+        reply.json(),
+        serde_json::json!({
+            "number": 1,
+            "name": "Season 1",
+            "episode_count": 2,
+            "episodes": [
+                {
+                    "number": 1,
+                    "name": "Pilot",
+                    "overview": "Walter White learns that he is ill.",
+                    "air_date": "2008-01-20",
+                    "runtime_s": 3480,
+                    "still_url": "https://img.example/large.jpg",
+                },
+                {"number": 2},
+            ],
+        })
+    );
+    for (id, number) in [(&show, "9"), (&show, "-1"), (&show, "one"), (&film, "1")] {
+        let reply = season(&h, id, number, admin).await;
+        assert_eq!(reply.status, 404, "{number}: {}", reply.text());
+    }
+
+    for (status, not_configured) in [(503, true), (502, false)] {
+        let mut provider = details_provider();
+        provider.not_configured = not_configured;
+        provider.unavailable = !not_configured;
+        serve_details(&mut h, provider, &policy, &now);
+        assert_eq!(season(&h, &show, "1", admin).await.status, status);
+    }
+}
+
+/// Opening a title asks for its details and a season. Looking through the
+/// seasons of one does not keep the person from the next title.
+#[tokio::test]
+async fn seasons_do_not_use_up_the_titles_a_user_may_open() {
+    let mut h = new_http_env(Arc::new(Grants::default())).await;
+    let policy = Arc::new(Mutex::new(OnlinePolicy {
+        users_allowed: true,
+        per_minute: 1,
+    }));
+    let now = Arc::new(Mutex::new(Timestamp::now()));
+    let mut provider = details_provider();
+    let first = provider.seasons[&(s("1396"), 1)].clone();
+    for number in 2..=4 {
+        provider.seasons.insert((s("1396"), number), first.clone());
+    }
+    serve_details(&mut h, provider, &policy, &now);
+    let show = search_row(&h, KIND_SERIES, "1396", "Breaking Bad").await;
+    let bob = ("bob", false);
+
+    for number in ["1", "2", "3", "1"] {
+        let reply = season(&h, &show, number, bob).await;
+        assert_eq!(reply.status, 200, "{number}: {}", reply.text());
+    }
+    let limited = season(&h, &show, "4", bob).await;
+    assert_eq!(limited.status, 429, "{}", limited.text());
+    assert_eq!(details(&h, &show, bob).await.status, 200);
+
+    policy.lock().expect("policy").users_allowed = false;
+    let refused = season(&h, &show, "1", bob).await;
+    assert_eq!(refused.error_code(), "online_search_disabled");
 }
 
 // --- the title list's `q` ----------------------------------------------------

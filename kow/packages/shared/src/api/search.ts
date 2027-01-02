@@ -69,6 +69,12 @@ export const getTitleMetadata = (id: string) => api.get('/api/v1/metadata/{id}',
     seasons. moss asks the provider, so it can be slow or fail. */
 export const getTitleDetails = (id: string) => api.get('/api/v1/metadata/{id}/details', { path: { id } })
 
+/** A season of a series with its episodes, as its provider lists them: also of a series that no library has. */
+export const getTitleSeason = (id: string, number: number) => api.get('/api/v1/metadata/{id}/seasons/{number}', { path: { id, number } })
+
+/** What TMDB recommends beside a film or series, as search hits. */
+export const listSimilarTitles = (id: string) => api.get('/api/v1/metadata/{id}/similar', { path: { id } })
+
 export type SettingArea = ApiAnswer<'get', '/api/v1/search/areas'>['items'][number]
 type SettingAreaKey = SettingArea['keys'][number]
 

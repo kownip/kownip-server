@@ -491,6 +491,9 @@ pub struct ImageRef {
     pub height: i64,
     /// ISO 639-1; empty when the image has no text.
     pub language: String,
+    /// How many people voted for it; 0 when nobody did or the provider does
+    /// not say.
+    pub votes: i64,
 }
 
 /// The provider-neutral description of a TV series.
