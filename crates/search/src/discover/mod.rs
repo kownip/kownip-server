@@ -77,6 +77,8 @@ enum RowKind {
     Service,
     /// It is a genre of the page's topic.
     Genre,
+    /// It is a part of the one genre the page is of.
+    Group,
 }
 
 /// One row of a stored page.
@@ -85,6 +87,8 @@ struct Row {
     id: String,
     kind: RowKind,
     title: String,
+    /// The page that has more of it.
+    topic: Option<Topic>,
     /// The watched titles behind a taste, those that count most first.
     because: Vec<Reason>,
     /// `titles_metadata` ids, best first.
@@ -137,7 +141,7 @@ struct Page {
 
 /// Goes up when a stored page must be made again, such as when the rows get
 /// other titles.
-const PAGE_VERSION: u32 = 2;
+const PAGE_VERSION: u32 = 3;
 
 /// Who a page is for.
 #[derive(Debug, Clone, Serialize, Deserialize)]

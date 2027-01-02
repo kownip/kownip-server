@@ -52,7 +52,7 @@ const CARD_SIZES: &[&str] = &["compact", "medium", "large", "x-large"];
 const SEARCH_VIEWS: &[&str] = &["list", "cards"];
 const SUBTITLE_MODES: &[&str] = &["off", "foreign_only", "always"];
 const SWIPE_ACTIONS: &[&str] = &["none", "play", "restart", "watched", "search"];
-const DISCOVER_TYPES: &[&str] = &["anime", "series", "films", "cartoons"];
+const DISCOVER_TYPES: &[&str] = &["movies", "shows"];
 const DISCOVER_ERAS: &[&str] = &["2020s", "2010s", "2000s", "1990s", "1980s", "before-1980"];
 /// How the Discover page shows its titles.
 const DISCOVER_VIEWS: &[&str] = &["bands", "wall", "shelves"];
@@ -659,9 +659,11 @@ fn discover(map: &Map<String, Value>) -> Check {
         one_of(pin_map, &path, "era", DISCOVER_ERAS)?;
         let is_code = |code: &str| code.len() == 2 && code.bytes().all(|b| b.is_ascii_lowercase());
         text(pin_map, &path, "language", 2, "an ISO 639-1 code", is_code)?;
-        text(pin_map, &path, "genre", 40, "a genre", |genre| {
-            !genre.trim().is_empty()
-        })?;
+        let is_slug = |id: &str| {
+            let plain = |b: u8| b.is_ascii_lowercase() || b == b'-';
+            !id.is_empty() && id.bytes().all(plain)
+        };
+        text(pin_map, &path, "genre", 40, "the id of a genre", is_slug)?;
         if pinned[..i].contains(pin) {
             return Err(fail(
                 path.clone(),

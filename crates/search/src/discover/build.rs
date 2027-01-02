@@ -9,7 +9,7 @@ use moss_platform::timestamp::{Timestamp, DAY};
 
 use super::lists::Ask;
 use super::taste::{self, Profile, Taste, Traits, World, ANIMATION};
-use super::topic::Topic;
+use super::topic::{Topic, Type};
 use super::{Discover, Match, Page, Reader, Reason, Row, RowKind};
 use crate::online::store_results;
 use crate::provider::online_result;
@@ -41,6 +41,23 @@ const LEAST_QUALITY: f64 = 6.3;
 /// The fewest votes when someone looks at one language: fewer people voted on
 /// what is good in it.
 const LEAST_VOTES_IN_LANGUAGE: i64 = 3;
+/// What the page of one genre asks TMDB for: this many pages of its most popular
+/// titles and of its best rated, and one of the new and one of the old ones,
+/// which are seldom among the others.
+const POPULAR_PAGES: i64 = 3;
+const RATED_PAGES: i64 = 2;
+/// The best rated have this many times the votes another title needs: a few high
+/// votes are easy to get.
+const RATED_VOTES: i64 = 4;
+/// A title is new this long after its first release.
+const NEW_DAYS: i64 = 540;
+/// A title this many years old is a classic.
+const CLASSIC_YEARS: i64 = 25;
+/// The lowest quality in the row of the best rated.
+const HIGH_QUALITY: f64 = 7.3;
+/// The lowest quality of a hidden gem, and the most votes it has.
+const GEM_QUALITY: f64 = 6.9;
+const GEM_VOTES: i64 = 400;
 /// A film is on a service's row this long after its release, and a series this
 /// long after its last episode. Without it the rows fill with the same old
 /// titles on every service.
@@ -93,6 +110,27 @@ struct Held {
 struct Candidate<'a> {
     traits: Traits,
     source: Source<'a>,
+    /// What a list says of it, if one has it.
+    listed: Option<&'a Listed>,
+}
+
+fn popularity(title: &Candidate<'_>) -> f64 {
+    title.listed.map_or(0.0, |item| item.popularity)
+}
+
+fn quality(title: &Candidate<'_>) -> f64 {
+    title.traits.quality
+}
+
+/// A row before its titles have ids.
+struct Draft<'a> {
+    id: String,
+    kind: RowKind,
+    title: String,
+    topic: Option<Topic>,
+    /// The places in the history of the watched titles behind it.
+    members: &'a [usize],
+    titles: Vec<(Key, Candidate<'a>)>,
 }
 
 #[derive(Clone, Copy)]
@@ -271,6 +309,49 @@ fn popular(
         .collect()
 }
 
+/// The lists for the page of the one genre `taste`. An era says itself what is
+/// old and what is new.
+fn all_of(taste: Taste, topic: &Topic, now: Timestamp) -> Vec<Ask> {
+    let series = topic.of.is_series();
+    let mut asks = Vec::new();
+    for filter in filters(taste, Some(topic), series) {
+        asks.extend((1..=POPULAR_PAGES).map(|page| Filter {
+            page,
+            ..filter.clone()
+        }));
+        asks.extend((1..=RATED_PAGES).map(|page| Filter {
+            page,
+            best_rated: true,
+            min_votes: filter.min_votes * RATED_VOTES,
+            ..filter.clone()
+        }));
+        if topic.era().is_none() {
+            // The first of a month, so that the list is asked for once a month.
+            let from = format!("{}-01", &new_since(now)[..7]);
+            let until = format!("{}-12-31", last_classic_year(now));
+            asks.push(Filter {
+                from,
+                ..filter.clone()
+            });
+            asks.push(Filter { until, ..filter });
+        }
+    }
+    asks.into_iter()
+        .map(|filter| Ask::Popular(kind_of(series), filter))
+        .collect()
+}
+
+/// The first day of what is new, ISO.
+fn new_since(now: Timestamp) -> String {
+    days_before(now, NEW_DAYS)
+}
+
+/// The last year of the classics.
+fn last_classic_year(now: Timestamp) -> i64 {
+    let year: i64 = days_before(now, 0)[..4].parse().unwrap_or_default();
+    year - CLASSIC_YEARS
+}
+
 /// The fewest votes of a title on a page of `topic` that no library holds.
 fn least_votes(topic: Option<&Topic>) -> i64 {
     match topic.and_then(Topic::language) {
@@ -282,7 +363,6 @@ fn least_votes(topic: Option<&Topic>) -> i64 {
 /// What to ask TMDB for a taste: one filter for each of its genre ids, or its
 /// keywords where TMDB has no such genre. Keywords are less exact.
 fn filters(taste: Taste, topic: Option<&Topic>, series: bool) -> Vec<Filter> {
-    let genre = taste.of();
     let mut base = Filter {
         min_votes: least_votes(topic),
         page: 1,
@@ -302,6 +382,9 @@ fn filters(taste: Taste, topic: Option<&Topic>, series: bool) -> Vec<Filter> {
         World::Cartoons => base.genres.push(ANIMATION),
         World::Series | World::Films => base.without_genres.push(ANIMATION),
     }
+    let Some(genre) = taste.of() else {
+        return vec![base];
+    };
     let ids = genre.native_ids(series);
     if ids.is_empty() && !genre.keyword_ids.is_empty() {
         base.keywords = genre.keyword_ids.to_vec();
@@ -348,8 +431,8 @@ fn by_turns<T>(a: Vec<T>, b: Vec<T>) -> Vec<T> {
 
 impl Discover {
     /// Makes the page of `reader`: of everything, rows of their tastes and then
-    /// of the services; of one topic, a row for each of its genres, and those the
-    /// user watches come first.
+    /// of the services; of a topic, a row for each of its genres, and those the
+    /// user watches come first; of one genre, its titles in a few groups.
     pub(super) async fn build(&self, reader: &Reader, now: Timestamp) -> Result<Page> {
         let held = self.held(reader).await?;
         let topic = reader.topic.as_ref();
@@ -374,11 +457,26 @@ impl Discover {
                 (title.traits.clone(), weight)
             })
             .collect();
-        let tastes = match topic {
-            None => taste::tastes(&watched, TASTE_ROWS),
-            Some(topic) => {
-                let mut tastes = taste::tastes(&watched, taste::GENRES.len());
-                let others = taste::other_genres(topic.world, &tastes);
+        // The one genre of the page.
+        let only = topic.filter(|topic| topic.parts().is_none());
+        let only = only.and_then(Topic::genre);
+        let tastes = match (only, topic.and_then(Topic::parts)) {
+            (Some(taste), _) => {
+                let mut members: Vec<usize> = (0..watched.len()).collect();
+                members.sort_by(|&a, &b| watched[b].1.total_cmp(&watched[a].1).then(a.cmp(&b)));
+                vec![(taste, members)]
+            }
+            (None, None) => taste::tastes(&watched, TASTE_ROWS, Traits::tastes),
+            (None, Some(parts)) => {
+                // Anime is one genre of shows, and has its own on its own page.
+                let said = |traits: &Traits| {
+                    let mut said = traits.tastes();
+                    said.push(Taste::whole(traits.world));
+                    said.retain(|taste| parts.contains(taste));
+                    said
+                };
+                let mut tastes = taste::tastes(&watched, parts.len(), said);
+                let others = taste::others(parts.clone(), &tastes);
                 tastes.extend(others.into_iter().map(|taste| (taste, Vec::new())));
                 tastes
             }
@@ -395,10 +493,13 @@ impl Discover {
                     members.iter().any(is_series),
                     members.iter().any(|i| !is_series(i)),
                 ),
-                Some(topic) => topic.world.kinds(),
+                Some(topic) => (topic.of.is_series(), !topic.of.is_series()),
             };
             let more_of = profile.foreign_language();
-            let lists = popular(taste, topic, more_of, series, films);
+            let lists = match topic.filter(|_| only.is_some()) {
+                Some(topic) => all_of(taste, topic, now),
+                None => popular(taste, topic, more_of, series, films),
+            };
             let popular = lists.iter().map(Ask::key).collect();
             asks.extend(lists);
             asks.extend(members.iter().take(LED_BY).filter_map(|&i| like(keys[i])));
@@ -429,19 +530,22 @@ impl Discover {
                 Leads::new(&from, &lists)
             })
             .collect();
+        let mut drafts: Vec<Draft<'_>> = Vec::new();
         for (scorer, leads) in scorers.iter().zip(&leads) {
             let Scorer { taste, members, .. } = scorer;
-            let picked = pick(reader, &held, &lists, scorer, leads, &used);
-            if picked.len() < SHORTEST_ROW {
+            let mut found = candidates(reader, &held, &lists, scorer, leads, &used);
+            if only.is_some() {
+                drafts.extend(grouped(found, members, now));
                 continue;
             }
-            let mut titles = Vec::with_capacity(picked.len());
-            for (key, candidate) in picked {
-                used.insert(key.clone());
-                titles.push((key.clone(), candidate.source));
-                shown.insert(key, candidate.traits);
+            found.truncate(ROW_LENGTH);
+            if found.len() < SHORTEST_ROW {
+                continue;
             }
-            rows.push(Row {
+            used.extend(found.iter().map(|(key, _)| key.clone()));
+            let series = found.iter().any(|(_, title)| title.traits.series);
+            let of = topic.map_or(if series { Type::Shows } else { Type::Movies }, |t| t.of);
+            drafts.push(Draft {
                 id: taste.id(),
                 kind: match topic {
                     None => RowKind::Taste,
@@ -451,7 +555,25 @@ impl Discover {
                     None => taste.title(),
                     Some(_) => taste.heading().to_string(),
                 },
-                because: members
+                topic: Topic::of(of).in_genre(&taste.genre_id()),
+                members,
+                titles: found,
+            });
+        }
+        for draft in drafts {
+            let mut titles = Vec::with_capacity(draft.titles.len());
+            for (key, candidate) in draft.titles {
+                used.insert(key.clone());
+                titles.push((key.clone(), candidate.source));
+                shown.insert(key, candidate.traits);
+            }
+            rows.push(Row {
+                id: draft.id,
+                kind: draft.kind,
+                title: draft.title,
+                topic: draft.topic,
+                because: draft
+                    .members
                     .iter()
                     .map(|&i| &held[keys[i]])
                     .filter(|title| title.in_scope(&reader.scope))
@@ -503,6 +625,7 @@ impl Discover {
                 id: (*id).to_string(),
                 kind: RowKind::Service,
                 title: format!("Popular on {name}"),
+                topic: None,
                 because: Vec::new(),
                 titles: self.ids_of(titles, &mut ids, now).await?,
             });
@@ -844,9 +967,9 @@ fn best_match(
     Some((percent, by))
 }
 
-/// The titles of a taste's row, best first: those the user does not know and no
-/// row above has.
-fn pick<'a>(
+/// The titles that can be in a taste's row, best first: those the user does not
+/// know and no row above has.
+fn candidates<'a>(
     reader: &Reader,
     held: &'a HashMap<Key, Held>,
     lists: &'a HashMap<String, Vec<Listed>>,
@@ -863,6 +986,7 @@ fn pick<'a>(
             let candidate = Candidate {
                 traits: title.traits.clone(),
                 source: Source::Held(&title.metadata_id),
+                listed: None,
             };
             (key.clone(), candidate)
         })
@@ -872,8 +996,9 @@ fn pick<'a>(
         let quality = taste::quality(item.vote_average, item.votes);
         if let Some(candidate) = candidates.get_mut(&key) {
             candidate.traits.quality = quality;
+            candidate.listed = Some(item);
             if by_keyword {
-                candidate.traits.genres.insert(taste.genre);
+                candidate.traits.genres.extend(taste.genre);
             }
         } else if reader.beyond_libraries
             && item.votes >= least_votes(topic)
@@ -882,10 +1007,14 @@ fn pick<'a>(
         {
             let mut traits = of_listed(item, quality);
             if by_keyword {
-                traits.genres.insert(taste.genre);
+                traits.genres.extend(taste.genre);
             }
-            let source = Source::Listed(item);
-            candidates.insert(key, Candidate { traits, source });
+            let candidate = Candidate {
+                traits,
+                source: Source::Listed(item),
+                listed: Some(item),
+            };
+            candidates.insert(key, candidate);
         }
     };
     for key in &leads.lists {
@@ -916,9 +1045,91 @@ fn pick<'a>(
     scored.sort_by(|a, b| b.0.total_cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
     scored
         .into_iter()
-        .take(ROW_LENGTH)
         .map(|(_, key, candidate)| (key, candidate))
         .collect()
+}
+
+/// The rows of the page of one genre, from its titles, those nearest what the
+/// user watches first. A title is in one row. `members` are the watched titles
+/// of the genre.
+fn grouped<'a>(
+    titles: Vec<(Key, Candidate<'a>)>,
+    members: &'a [usize],
+    now: Timestamp,
+) -> Vec<Draft<'a>> {
+    type Test<'t> = &'t dyn Fn(&Candidate<'_>) -> bool;
+    type Value = fn(&Candidate<'_>) -> f64;
+    /// Moves the titles that pass `test` out of `from`, those with the highest
+    /// value first and at most a row of them; none when they are too few for one.
+    fn take<'a>(
+        from: &mut Vec<(Key, Candidate<'a>)>,
+        test: Test<'_>,
+        value: Value,
+    ) -> Vec<(Key, Candidate<'a>)> {
+        let (mut fit, others): (Vec<_>, Vec<_>) = from.drain(..).partition(|(_, c)| test(c));
+        fit.sort_by(|a, b| {
+            let order = value(&b.1).total_cmp(&value(&a.1));
+            order.then_with(|| a.0.cmp(&b.0))
+        });
+        let rest = fit.split_off(if fit.len() < SHORTEST_ROW {
+            0
+        } else {
+            fit.len().min(ROW_LENGTH)
+        });
+        *from = others;
+        from.extend(rest);
+        fit
+    }
+
+    let mut rows = Vec::new();
+    let mut add = |id: &str, title: &str, members, titles: Vec<_>| {
+        if !titles.is_empty() {
+            rows.push(Draft {
+                id: id.to_string(),
+                kind: RowKind::Group,
+                title: title.to_string(),
+                topic: None,
+                members,
+                titles,
+            });
+        }
+    };
+    let all: Test<'_> = &|_| true;
+    let mut left = titles;
+    let small = left.len() <= 2 * ROW_LENGTH;
+    let first = match left.len() {
+        // All of a small genre, in one row or in two that are as long.
+        n if n <= ROW_LENGTH => n,
+        n if small => n.div_ceil(2),
+        _ => ROW_LENGTH,
+    };
+    let (id, title) = if members.is_empty() {
+        left.sort_by(|a, b| popularity(&b.1).total_cmp(&popularity(&a.1)));
+        ("popular", "Most Popular")
+    } else {
+        ("picked", "Picked for You")
+    };
+    let rest = left.split_off(first);
+    add(id, title, members, std::mem::replace(&mut left, rest));
+    let high: Test<'_> = &|title| small || quality(title) >= HIGH_QUALITY;
+    let rated = take(&mut left, high, quality);
+    add("rated", "Highest Rated", &[], rated);
+    let since = new_since(now);
+    let new: Test<'_> = &|title| title.listed.is_some_and(|item| item.date >= since);
+    let new = take(&mut left, new, popularity);
+    add("new", "New Releases", &[], new);
+    let gem: Test<'_> = &|title| {
+        quality(title) >= GEM_QUALITY && title.listed.is_some_and(|item| item.votes <= GEM_VOTES)
+    };
+    let gems = take(&mut left, gem, quality);
+    add("gems", "Hidden Gems", &[], gems);
+    let until = last_classic_year(now);
+    let old: Test<'_> = &|title| title.traits.year.is_some_and(|year| year <= until);
+    let classics = take(&mut left, old, popularity);
+    add("classics", "Classics", &[], classics);
+    let more = take(&mut left, all, popularity);
+    add("more", "More to Explore", &[], more);
+    rows
 }
 
 #[cfg(test)]
@@ -957,5 +1168,88 @@ mod tests {
         // Named outright counts more.
         leads.join(&far, &list(&[1, 20]), &watched);
         assert_eq!(leads.share(&far), 1.0);
+    }
+
+    /// A title of the genre: its id, year, votes and mean vote. A lower id is
+    /// more popular.
+    fn of_genre(id: i64, year: i64, votes: i64, vote_average: f64) -> Listed {
+        Listed {
+            id,
+            date: format!("{year}-06-01"),
+            votes,
+            vote_average,
+            popularity: 1000.0 - id as f64,
+            ..Listed::default()
+        }
+    }
+
+    fn groups(listed: &[Listed], members: &[usize]) -> Vec<(String, Vec<i64>)> {
+        let now = Timestamp::parse_rfc3339("2027-01-01T00:00:00Z").expect("time");
+        let titles = listed.iter().map(|item| {
+            let quality = taste::quality(item.vote_average, item.votes);
+            let candidate = Candidate {
+                traits: of_listed(item, quality),
+                source: Source::Listed(item),
+                listed: Some(item),
+            };
+            (Key::Tmdb(item.series, item.id), candidate)
+        });
+        let rows = grouped(titles.collect(), members, now).into_iter();
+        let ids = |row: &Draft<'_>| {
+            let id = |(key, _): &(Key, Candidate<'_>)| match key {
+                Key::Tmdb(_, id) => *id,
+                Key::Stored(_) => 0,
+            };
+            row.titles.iter().map(id).collect()
+        };
+        rows.map(|row| (row.title.clone(), ids(&row))).collect()
+    }
+
+    #[test]
+    fn a_large_genre_has_a_row_for_each_thing_to_look_for() {
+        let mut listed: Vec<Listed> = (1..=25).map(|i| of_genre(i, 2015, 900, 7.0)).collect();
+        listed.extend((101..=105).map(|i| of_genre(i, 2015, 5000, 8.5)));
+        listed.extend((201..=205).map(|i| of_genre(i, 2026, 900, 7.0)));
+        listed.extend((301..=305).map(|i| of_genre(i, 2015, 200, 7.8)));
+        listed.extend((401..=405).map(|i| of_genre(i, 1950, 900, 7.0)));
+        let rows = groups(&listed, &[]);
+        let firsts: Vec<(&str, i64, usize)> = rows
+            .iter()
+            .map(|(title, ids)| (title.as_str(), ids[0], ids.len()))
+            .collect();
+        assert_eq!(
+            firsts,
+            [
+                ("Most Popular", 1, 20),
+                ("Highest Rated", 101, 5),
+                ("New Releases", 201, 5),
+                ("Hidden Gems", 301, 5),
+                ("Classics", 401, 5),
+                ("More to Explore", 21, 5),
+            ]
+        );
+        // Without enough old ones they are among the others.
+        let rows = groups(&listed[..42], &[]);
+        assert!(rows.iter().all(|(title, _)| title != "Classics"));
+        assert_eq!(rows.last().map(|(_, ids)| ids.len()), Some(7));
+    }
+
+    #[test]
+    fn a_small_genre_is_shown_whole() {
+        let listed: Vec<Listed> = (1..=22).map(|i| of_genre(i, 2015, 60, 6.8)).collect();
+        let sizes = |n: usize, members: &[usize]| -> Vec<(String, usize)> {
+            let rows = groups(&listed[..n], members).into_iter();
+            rows.map(|(title, ids)| (title, ids.len())).collect()
+        };
+        assert_eq!(sizes(18, &[]), [("Most Popular".to_string(), 18)]);
+        assert_eq!(
+            sizes(22, &[0]),
+            [
+                ("Picked for You".to_string(), 11),
+                ("Highest Rated".to_string(), 11)
+            ]
+        );
+        assert_eq!(sizes(2, &[]), [("Most Popular".to_string(), 2)]);
+        assert!(sizes(0, &[]).is_empty());
     }
 }

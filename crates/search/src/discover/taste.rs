@@ -27,31 +27,13 @@ pub enum World {
 }
 
 impl World {
-    /// All of them.
-    pub const ALL: [World; 4] = [World::Anime, World::Series, World::Films, World::Cartoons];
-
-    /// Its name in the API and the database.
-    pub fn id(self) -> &'static str {
-        match self {
-            World::Anime => "anime",
-            World::Cartoons => "cartoons",
-            World::Series => "series",
-            World::Films => "films",
-        }
-    }
-
-    /// Whether it has series, and whether it has films.
-    pub fn kinds(self) -> (bool, bool) {
-        (self != World::Films, self != World::Series)
-    }
-
     /// The word a row's title ends with.
     pub fn noun(self) -> &'static str {
         match self {
             World::Anime => "Anime",
             World::Cartoons => "Cartoons",
-            World::Series => "Series",
-            World::Films => "Films",
+            World::Series => "Shows",
+            World::Films => "Movies",
         }
     }
 }
@@ -290,47 +272,93 @@ pub const GENRES: &[Genre] = &[
     },
 ];
 
-/// A world and a genre (its place in [`GENRES`]).
+/// A world, and a genre of it or all of it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Taste {
     /// The world.
     pub world: World,
-    /// The genre.
-    pub genre: usize,
+    /// The genre, by its place in [`GENRES`]. None: the whole world.
+    pub genre: Option<usize>,
+}
+
+/// A name as an id: "Sci-Fi & Fantasy" is `sci-fi-fantasy`.
+fn slug(name: &str) -> String {
+    name.to_lowercase().replace(" & ", "-").replace(' ', "-")
 }
 
 impl Taste {
+    /// All of a world.
+    pub fn whole(world: World) -> Taste {
+        Taste { world, genre: None }
+    }
+
+    /// Each genre a world has.
+    pub fn all_of(world: World) -> Vec<Taste> {
+        (0..GENRES.len())
+            .filter(|&genre| GENRES[genre].is_in(world))
+            .map(|genre| Taste {
+                world,
+                genre: Some(genre),
+            })
+            .collect()
+    }
+
     /// The genre itself.
-    pub fn of(self) -> &'static Genre {
-        &GENRES[self.genre]
+    pub fn of(self) -> Option<&'static Genre> {
+        self.genre.map(|genre| &GENRES[genre])
+    }
+
+    /// What watching it says about a person.
+    fn weight(self) -> f64 {
+        self.of().map_or(1.0, |genre| genre.weight)
+    }
+
+    /// Whether TMDB can be asked for its series, or for its films.
+    pub fn is_listed(self, series: bool) -> bool {
+        self.of().is_none_or(|genre| {
+            !genre.native_ids(series).is_empty() || !genre.keyword_ids.is_empty()
+        })
     }
 
     /// The row's title: "Adventure Anime".
     pub fn title(self) -> String {
-        format!("{} {}", self.of().label, self.world.noun())
+        match self.of() {
+            None => self.world.noun().to_string(),
+            Some(genre) => format!("{} {}", genre.label, self.world.noun()),
+        }
     }
 
-    /// The row's title on the page of its world, which says the world itself.
+    /// The row's title on a page that says the rest itself.
     pub fn heading(self) -> &'static str {
-        match (self.of().label, self.world) {
-            ("Adventure", _) => "Action & Adventure",
-            ("History", World::Series) => "Historical",
-            (label, _) => label,
+        match (self.of().map(|genre| genre.label), self.world) {
+            (None, world) => world.noun(),
+            (Some("Adventure"), _) => "Action & Adventure",
+            (Some("History"), World::Series) => "Historical",
+            (Some(label), _) => label,
         }
     }
 
     /// A name for the row that stays the same between builds.
     pub fn id(self) -> String {
-        self.title()
-            .to_lowercase()
-            .replace(" & ", "-")
-            .replace(' ', "-")
+        slug(&self.title())
+    }
+
+    /// Its name as a genre of the API. The type says shows or movies, so only
+    /// one inside anime or cartoons has its world in it.
+    pub fn genre_id(self) -> String {
+        match (self.of().map(|genre| genre.label), self.world) {
+            (Some("Adventure"), World::Series | World::Films) => "action-adventure".to_string(),
+            (Some(label), World::Series | World::Films) => slug(label),
+            _ => self.id(),
+        }
     }
 }
 
 /// What is known of a title, whether it is watched, in a library or in a list.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Traits {
+    /// Whether it is a series.
+    pub series: bool,
     /// Where it belongs.
     pub world: World,
     /// Its genres, by their place in [`GENRES`].
@@ -369,7 +397,7 @@ fn genres_in(world: World, test: impl Fn(&Genre) -> bool) -> HashSet<usize> {
     GENRES
         .iter()
         .enumerate()
-        .filter(|(_, g)| g.only.is_none_or(|only| only == world) && test(g))
+        .filter(|(_, g)| g.is_in(world) && test(g))
         .map(|(i, _)| i)
         .collect()
 }
@@ -390,6 +418,7 @@ impl Traits {
         let animated = has(genres, "Animation") || ids.contains(&ANIMATION);
         let world = world_of(series, animated, anime, language);
         Traits {
+            series,
             world,
             genres: genres_in(world, |g| {
                 g.names.iter().any(|n| has(genres, n))
@@ -406,6 +435,7 @@ impl Traits {
     pub fn of_ids(series: bool, ids: &[i64], language: &str, quality: f64) -> Traits {
         let world = world_of(series, ids.contains(&ANIMATION), false, language);
         Traits {
+            series,
             world,
             genres: genres_in(world, |g| {
                 g.native_ids(series).iter().any(|id| ids.contains(id))
@@ -419,7 +449,8 @@ impl Traits {
     /// Whether the title is of `topic`; every title is of none.
     pub fn is_of(&self, topic: Option<&Topic>) -> bool {
         topic.is_none_or(|topic| {
-            self.world == topic.world
+            self.series == topic.of.is_series()
+                && topic.genre().is_none_or(|genre| self.fits(genre))
                 && topic.language().is_none_or(|l| l.is(&self.language))
                 && topic
                     .era()
@@ -429,7 +460,18 @@ impl Traits {
 
     /// Whether the title fits `taste`.
     pub fn fits(&self, taste: Taste) -> bool {
-        self.world == taste.world && self.genres.contains(&taste.genre)
+        let of_genre = |genre| self.genres.contains(&genre);
+        self.world == taste.world && taste.genre.is_none_or(of_genre)
+    }
+
+    /// The tastes it says something about.
+    pub fn tastes(&self) -> Vec<Taste> {
+        let genres = self.genres.iter().filter(|&&genre| !GENRES[genre].niche);
+        let taste = |&genre: &usize| Taste {
+            world: self.world,
+            genre: Some(genre),
+        };
+        genres.map(taste).collect()
     }
 }
 
@@ -444,22 +486,18 @@ impl Genre {
     }
 
     /// Whether `world` has it.
-    #[cfg(test)]
-    pub fn is_in(&self, world: World) -> bool {
+    fn is_in(&self, world: World) -> bool {
         self.only.is_none_or(|only| only == world)
     }
 }
 
-/// The genres `world` has beside those in `tastes`. Those that say little, such
-/// as drama, are last: a title is in one row, and they would take it from the
-/// genre someone looks for.
-pub fn other_genres(world: World, tastes: &[(Taste, Vec<usize>)]) -> Vec<Taste> {
-    let all = (0..GENRES.len()).map(|genre| Taste { world, genre });
-    let mut others: Vec<Taste> = all
-        .filter(|taste| taste.of().only.is_none_or(|only| only == world))
-        .filter(|taste| !tastes.iter().any(|(other, _)| other == taste))
-        .collect();
-    others.sort_by(|a, b| b.of().weight.total_cmp(&a.of().weight));
+/// Those of `all` beside the ones in `tastes`. Those that say little, such as
+/// drama, are last: a title is in one row, and they would take it from the genre
+/// someone looks for.
+pub fn others(all: Vec<Taste>, tastes: &[(Taste, Vec<usize>)]) -> Vec<Taste> {
+    let mut others = all;
+    others.retain(|taste| !tastes.iter().any(|(other, _)| other == taste));
+    others.sort_by(|a, b| b.weight().total_cmp(&a.weight()));
     others
 }
 
@@ -480,14 +518,17 @@ const COVERED: f64 = 0.5;
 /// places in `watched` of its titles, heaviest first. The strongest is first,
 /// and the worlds take turns after it. One world has at most half of the
 /// places, unless the others cannot fill theirs: a title has several genres, so
-/// without that the world someone watches most takes nearly all of them.
-pub fn tastes(watched: &[(Traits, f64)], limit: usize) -> Vec<(Taste, Vec<usize>)> {
+/// without that the world someone watches most takes nearly all of them. `said`
+/// gives the tastes that one title speaks for.
+pub fn tastes(
+    watched: &[(Traits, f64)],
+    limit: usize,
+    said: impl Fn(&Traits) -> Vec<Taste>,
+) -> Vec<(Taste, Vec<usize>)> {
     let mut pool: HashMap<Taste, Vec<usize>> = HashMap::new();
     for (i, (traits, _)) in watched.iter().enumerate() {
-        let genres = traits.genres.iter().filter(|&&genre| !GENRES[genre].niche);
-        for &genre in genres {
-            let world = traits.world;
-            pool.entry(Taste { world, genre }).or_default().push(i);
+        for taste in said(traits) {
+            pool.entry(taste).or_default().push(i);
         }
     }
     pool.retain(|_, members| members.len() >= LEAST_WATCHED);
@@ -503,7 +544,7 @@ pub fn tastes(watched: &[(Traits, f64)], limit: usize) -> Vec<(Taste, Vec<usize>
         };
         let all_full = pool.keys().all(|taste| full(taste.world));
         let strength = |taste: &Taste, members: &[usize]| {
-            taste.of().weight * members.iter().map(|&i| left[i]).sum::<f64>()
+            taste.weight() * members.iter().map(|&i| left[i]).sum::<f64>()
         };
         // The taste itself breaks a tie, so the page is the same every time.
         let best = pool
@@ -695,11 +736,11 @@ mod tests {
         for _ in 0..2 {
             watched.push((title(true, &["Sci-Fi & Fantasy"], &[], "en"), 1.0));
         }
-        let rows = tastes(&watched, 10);
+        let rows = tastes(&watched, 10, Traits::tastes);
         assert_eq!(names(&rows)[0], "Adventure Anime");
         let place = names(&rows)
             .iter()
-            .position(|name| name == "Sci-Fi & Fantasy Series");
+            .position(|name| name == "Sci-Fi & Fantasy Shows");
         assert_eq!(place, Some(1), "{:?}", names(&rows));
         assert_eq!(
             rows[0].1.len(),
@@ -735,15 +776,15 @@ mod tests {
         };
         use World::{Anime, Series};
         assert_eq!(
-            worlds(tastes(&watched, 6)),
+            worlds(tastes(&watched, 6, Traits::tastes)),
             [Anime, Series, Anime, Series, Anime, Series]
         );
         // The others have four tastes: the places they leave go back to anime.
-        let ten = worlds(tastes(&watched, 10));
+        let ten = worlds(tastes(&watched, 10, Traits::tastes));
         assert_eq!(ten.iter().filter(|w| **w == Series).count(), 4);
         assert!(ten.len() > 8, "{ten:?}");
         // Somebody who watches nothing else still gets a full page.
-        assert_eq!(worlds(tastes(&anime_only, 6)), [Anime; 6]);
+        assert_eq!(worlds(tastes(&anime_only, 6, Traits::tastes)), [Anime; 6]);
     }
 
     #[test]
@@ -768,7 +809,7 @@ mod tests {
             (title(true, &["Crime"], &[], "en"), 5.0),
             (title(false, &["Crime"], &[], "en"), 5.0),
         ];
-        assert!(tastes(&watched, 10).is_empty());
+        assert!(tastes(&watched, 10, Traits::tastes).is_empty());
     }
 
     #[test]
@@ -792,12 +833,8 @@ mod tests {
 
     #[test]
     fn row_ids_are_plain_words() {
-        for (genre, _) in GENRES.iter().enumerate() {
-            let id = Taste {
-                world: World::Anime,
-                genre,
-            }
-            .id();
+        for taste in Taste::all_of(World::Anime) {
+            let id = taste.id();
             assert!(
                 id.chars().all(|c| c.is_ascii_lowercase() || c == '-'),
                 "{id}"
@@ -808,9 +845,12 @@ mod tests {
     #[test]
     fn row_titles_are_in_title_case() {
         for world in [World::Anime, World::Cartoons, World::Series, World::Films] {
-            for (genre, _) in GENRES.iter().enumerate() {
-                let title = Taste { world, genre }.title();
-                moss_platform::title_case::assert_title_case([title.as_str()]);
+            for taste in Taste::all_of(world)
+                .into_iter()
+                .chain([Taste::whole(world)])
+            {
+                let title = taste.title();
+                moss_platform::title_case::assert_title_case([&title, taste.heading()]);
             }
         }
     }

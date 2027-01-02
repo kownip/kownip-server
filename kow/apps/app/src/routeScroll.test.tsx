@@ -14,6 +14,7 @@ function App() {
       <button onClick={() => void navigate('/calendar')}>Calendar</button>
       <button onClick={() => void navigate(-1)}>Back</button>
       <button onClick={() => void navigate('?tab=2')}>Tab</button>
+      <button onClick={() => void navigate('?genre=noir', { state: { fromTop: true } })}>Genre</button>
       <button onClick={() => void navigate('?filter=1', { replace: true })}>Filter</button>
       <Routes><Route path="*" element={<p>{location.pathname}</p>} /></Routes>
     </>
@@ -58,4 +59,20 @@ test('Back to a page whose query was replaced after the last scroll returns to w
   fireEvent.click(screen.getByText('Back'))
   await screen.findByText('/')
   expect(y).toBe(480)
+})
+
+test('a link that says so starts at the top although only the query changes, and Back returns', async () => {
+  let y = 0
+  vi.stubGlobal('scrollTo', (_x: number, to: number) => { y = to })
+  location.hash = '#/discover'
+  render(<HashRouter useTransitions={false}><App /></HashRouter>)
+  vi.stubGlobal('scrollY', 900)
+  fireEvent.scroll(document)
+  y = 900
+  fireEvent.click(screen.getByText('Genre'))
+  await waitFor(() => expect(location.hash).toBe('#/discover?genre=noir'))
+  expect(y).toBe(0)
+  fireEvent.click(screen.getByText('Back'))
+  await waitFor(() => expect(location.hash).toBe('#/discover'))
+  await waitFor(() => expect(y).toBe(900))
 })
