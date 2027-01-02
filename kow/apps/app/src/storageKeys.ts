@@ -1,5 +1,5 @@
 import { defineKey } from '@kow/shared'
-import { isRowKey, type RowKey } from './home/rowOrder'
+import { isRowKey, type RowKey, type ShownRows } from './home/rowOrder'
 
 /** The viewer's localStorage keys, as they have always been written (a saved setting survives only if its key string
     and its shape stay as they are). The shared package's keys are in `@kow/shared` (`STORAGE_KEYS`), the portal's in
@@ -28,27 +28,29 @@ export const ACQUISITION_SEEN = defineKey<boolean>('kow.acquisition.seen', false
 /** What Home shows, and the order of its rows. A field that is left out has its default. */
 export interface HomeLayout {
   heroBanner?: boolean
-  continueWatching?: boolean
-  rowOrder?: 'default' | 'custom'
-  /** The person's own order. It stays while `rowOrder` is `default`. */
+  /** The person's own order. Empty is the default order. */
   customOrder?: RowKey[]
+  /** The rows that the person turned on or off. */
+  shownRows?: ShownRows
 }
 
 /** The parts of a stored Home layout that fit; one that does not fit is left out. */
 export function parseHomeLayout(raw: unknown): HomeLayout | undefined {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return undefined
-  const { heroBanner, continueWatching, rowOrder, customOrder } = raw as Record<string, unknown>
+  const { heroBanner, customOrder, shownRows } = raw as Record<string, unknown>
   return {
     ...(typeof heroBanner === 'boolean' && { heroBanner }),
-    ...(typeof continueWatching === 'boolean' && { continueWatching }),
-    ...((rowOrder === 'default' || rowOrder === 'custom') && { rowOrder }),
     ...(Array.isArray(customOrder) && { customOrder: customOrder.filter(isRowKey) }),
+    ...(typeof shownRows === 'object' && shownRows !== null && !Array.isArray(shownRows) && {
+      shownRows: Object.fromEntries(Object.entries(shownRows).filter((entry): entry is [RowKey, boolean] => isRowKey(entry[0]) && typeof entry[1] === 'boolean')),
+    }),
   }
 }
 
 /** Home's layout, as this browser last knew it. moss holds it for the user (`preferences/follow/docs.ts`). `null` until moss
-    has answered once: Home then waits, so that it never shows a banner or an order that the person did not choose. */
-export const HOME_LAYOUT = defineKey<HomeLayout | null>('kow.home.layout', null, parseHomeLayout)
+    has answered once: Home then waits, so that it never shows a banner or a row that the person turned off. A new shape gets a new key
+    for the same reason: what the old key says cannot be read as the new shape (`APP_KEYS.legacyHomeLayout`). */
+export const HOME_LAYOUT = defineKey<HomeLayout | null>('kow.home.layout.v2', null, parseHomeLayout)
 
 /** The width of the libraries page's server pane, in px. */
 export const LIBRARIES_PANE = defineKey<number>('kow.libraries.pane', 240, (raw) => (typeof raw === 'number' && Number.isFinite(raw) ? raw : undefined))
@@ -86,6 +88,8 @@ export const APP_KEYS = {
   homeCopyPrefix: 'kow.home.copy:',
   /** What Home saved before the copy was one document: one key for each server and user. Deleted once, when the copy is first written. */
   legacyHomeRowsPrefix: 'kow.home.rows.v1:',
+  /** The layout of Home with one switch for Continue Watching and a choice of order. Deleted with the keys above, never read. */
+  legacyHomeLayout: 'kow.home.layout',
   /** The moss keys that this browser has already moved to moss for a user (one key for each user id). Device only. */
   prefsSeededPrefix: 'kow.prefs.seeded.',
   /** The user id whose settings the followed local keys hold (the last person who signed in or changed one here). Device only. */

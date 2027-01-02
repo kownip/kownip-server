@@ -6878,7 +6878,7 @@ export interface paths {
                  *     | `browse` | yes | `pinnedLibraries`, `searchView` |
                  *     | `swipe-actions` | yes | `leftShort`, `leftLong`, `rightShort`, `rightLong` |
                  *     | `calendar` | yes | `enabled`, `view`, `weekStart`, `specials` |
-                 *     | `home` | yes | `heroBanner`, `continueWatching`, `rowOrder`, `customOrder` |
+                 *     | `home` | yes | `heroBanner`, `customOrder`, `shownRows` |
                  *     | `badges` | yes | `enabled`, `show`, `corner`, `look`, `ratingIn` |
                  *     | `discover` | yes | `pinned` |
                  *     | `recent-searches` | yes | `items` |
@@ -6929,7 +6929,7 @@ export interface paths {
          *     256 bytes for `swipe-actions` and the series and item keys, 64 for the
          *     language keys, 512 for `appearance` and `badges`, 1 KiB for `playback`, 2 KiB for
          *     `subtitle-style`, 16 KiB for `browse`, `recent-searches` and
-         *     `admin-portal`, and 32 KiB for `home`. All of one user's documents together may hold 2 MiB of
+         *     `admin-portal`, and 64 KiB for `home`. All of one user's documents together may hold 2 MiB of
          *     characters.
          */
         put: operations["putPreference"];
@@ -13490,27 +13490,35 @@ export interface components {
          * @enum {string}
          */
         DiscoverEra: "2020s" | "2010s" | "2000s" | "1990s" | "1980s" | "before-1980";
-        /** @description Key `home`. What the client's Home shows, and the order of its rows. */
+        /**
+         * @description Key `home`. What the client's Home shows, and the order of its rows. A
+         *     row is its kind, a colon and its id, such as `row:continue`,
+         *     `row:just_added` or `library:{id}`. `customOrder` says where a row is
+         *     and `shownRows` whether it shows. Neither says anything about the other.
+         */
         HomePreference: {
             /** @enum {integer} */
             version: 1;
             /** @description False hides the large featured title at the top of Home. Absent: shown. */
             heroBanner?: boolean;
-            /** @description False hides the Continue watching row of Home. The watch progress stays. Absent: shown. */
-            continueWatching?: boolean;
             /**
-             * @description `custom` uses `customOrder`. Absent: `default`, the client's own order.
-             * @enum {string}
-             */
-            rowOrder?: "default" | "custom";
-            /**
-             * @description The user's own order: a row is its kind, a colon and its id, such
-             *     as `row:continue`, `row:just_added` or `library:{id}`. It stays
-             *     stored while `rowOrder` is `default`. A client skips a row it does
-             *     not know or that the user may not see, and puts a row that is not
-             *     in the list beside the row that precedes it in the default order.
+             * @description The user's own order. Absent or empty: the client's own order. A
+             *     client skips a row it does not know or that the user may not see,
+             *     and puts a row that is not in the list beside the row that
+             *     precedes it in the default order. A row that is turned off keeps
+             *     its place.
              */
             customOrder?: string[];
+            /**
+             * @description The rows that the user turned on (`true`) or off (`false`). A row
+             *     that is absent has its own default, which is on for every row that
+             *     exists today. It is a map and not a list of hidden rows, so that a
+             *     later kind of row can be off until the user turns it on. The
+             *     `row:continue` row can be off while the watch progress stays.
+             */
+            shownRows?: {
+                [key: string]: boolean;
+            };
         };
         /** @description Key `badges`. The badges on posters (see `TitleBadges`). */
         BadgesPreference: {
@@ -26736,7 +26744,7 @@ export interface operations {
                  *     | `browse` | yes | `pinnedLibraries`, `searchView` |
                  *     | `swipe-actions` | yes | `leftShort`, `leftLong`, `rightShort`, `rightLong` |
                  *     | `calendar` | yes | `enabled`, `view`, `weekStart`, `specials` |
-                 *     | `home` | yes | `heroBanner`, `continueWatching`, `rowOrder`, `customOrder` |
+                 *     | `home` | yes | `heroBanner`, `customOrder`, `shownRows` |
                  *     | `badges` | yes | `enabled`, `show`, `corner`, `look`, `ratingIn` |
                  *     | `discover` | yes | `pinned` |
                  *     | `recent-searches` | yes | `items` |
@@ -26817,7 +26825,7 @@ export interface operations {
                  *     | `browse` | yes | `pinnedLibraries`, `searchView` |
                  *     | `swipe-actions` | yes | `leftShort`, `leftLong`, `rightShort`, `rightLong` |
                  *     | `calendar` | yes | `enabled`, `view`, `weekStart`, `specials` |
-                 *     | `home` | yes | `heroBanner`, `continueWatching`, `rowOrder`, `customOrder` |
+                 *     | `home` | yes | `heroBanner`, `customOrder`, `shownRows` |
                  *     | `badges` | yes | `enabled`, `show`, `corner`, `look`, `ratingIn` |
                  *     | `discover` | yes | `pinned` |
                  *     | `recent-searches` | yes | `items` |
@@ -26911,7 +26919,7 @@ export interface operations {
                  *     | `browse` | yes | `pinnedLibraries`, `searchView` |
                  *     | `swipe-actions` | yes | `leftShort`, `leftLong`, `rightShort`, `rightLong` |
                  *     | `calendar` | yes | `enabled`, `view`, `weekStart`, `specials` |
-                 *     | `home` | yes | `heroBanner`, `continueWatching`, `rowOrder`, `customOrder` |
+                 *     | `home` | yes | `heroBanner`, `customOrder`, `shownRows` |
                  *     | `badges` | yes | `enabled`, `show`, `corner`, `look`, `ratingIn` |
                  *     | `discover` | yes | `pinned` |
                  *     | `recent-searches` | yes | `items` |

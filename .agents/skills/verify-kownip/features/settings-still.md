@@ -9,7 +9,7 @@ does not move away. This covers Glass buttons, Blur strength, the badges on post
 - `ss-blur` Blur strength, Reduce transparency.
 - `ss-badges` the switches of the list, the position and the style. A row keeps its place when its switch is used. A change that is
   not saved is told over the foot of the picture.
-- `ss-home` Continue watching, Hero banner, Row order. A move that is not saved is told under the list, in view.
+- `ss-home` the ticks of Home Rows, and Hero Banner. A move that is not saved is told under the list, in view.
 
 ## How to get to it (user POV)
 

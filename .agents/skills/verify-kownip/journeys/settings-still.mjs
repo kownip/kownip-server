@@ -45,7 +45,7 @@ export default async function settingsStill({ page, app, expect, step, evidence,
 
   step('ss-badges: each switch, the position and the style, also when a change is not saved')
   await page.goto(app('/preferences/layout?tab=library'))
-  const badges = (row) => [...switches(row, ['Quality', 'New', 'HDR', 'Star Rating']), ...radios(row, ['Bottom Left', 'Top Right', 'Light', 'Dark'])]
+  const badges = (row) => [...switches(row, ['Quality', 'New', 'HDR', 'Star Rating in Discover']), ...radios(row, ['Bottom Left', 'Top Right', 'Light', 'Dark'])]
   await use('badges', badges)
   await refuse('badges')
   await use('badges', (row) => switches(row, ['HDR']))
@@ -54,22 +54,22 @@ export default async function settingsStill({ page, app, expect, step, evidence,
   await page.unroute('**/me/preferences/badges')
   still()
 
-  step('ss-home: the switches and Row order, also when a move is not saved')
+  step('ss-home: the ticks of Home Rows and the banner switch, also when a move is not saved')
   await page.goto(app('/preferences/layout?tab=home'))
-  await use('row-continue', (row) => switches(row, ['Continue Watching']))
+  await expect(page.locator('[data-setting="home-rows"] .ro-row').first()).toBeVisible()
+  await use('home-rows', (row) => ['Continue Watching', 'Just Added'].map((name) => [name, row.getByRole('checkbox', { name: `${name} on Home` })]))
   await use('hero', (row) => switches(row, ['Hero Banner']))
-  await use('row-order', (row) => radios(row, ['Custom']))
-  const order = page.locator('[data-setting="row-order"]')
-  await expect(order.locator('.ro-row').first()).toBeVisible()
+  const order = page.locator('[data-setting="home-rows"]')
   await refuse('home')
   const list = order.locator('.ro-list')
-  await list.scrollIntoViewIfNeeded()
+  const grip = order.getByRole('button', { name: 'Move Just Added', exact: true })
+  await grip.focus() // the browser scrolls to what gets the focus: do that before the list is measured
   await page.waitForTimeout(500)
   const top = (await list.boundingBox()).y
-  await order.getByRole('button', { name: 'Move Just added up' }).click()
+  await grip.press('ArrowUp')
   await expect(order.getByRole('alert')).toBeInViewport()
   await page.waitForTimeout(700)
-  moved.push({ setting: 'row-order', control: 'the list, move refused', time: 1, dx: 0, dy: Math.round((await list.boundingBox()).y - top) })
+  moved.push({ setting: 'home-rows', control: 'the list, move refused', time: 1, dx: 0, dy: Math.round((await list.boundingBox()).y - top) })
   await evidence(page, 'ss-home-refused')
   await page.unroute('**/me/preferences/home')
   still()

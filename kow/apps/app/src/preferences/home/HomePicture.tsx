@@ -9,27 +9,20 @@ import './HomePicture.css'
 const ROWS = 6
 const POSTERS = 14
 
-/** A miniature Home for the settings of Layout > Home: the banner, Continue Watching and the person's own rows, in their
-    order. It draws all the settings as they are now, and lights the part that the setting (`of`) changes. While that part is
-    off, the rest is not dimmed. For Continue Watching the rows are in the default order: in another one that row can be too
-    far down to be in the picture. */
-export function HomePicture({ of }: { of: 'banner' | 'continue' | 'order' }) {
-  const { all, shown: mine, standard, layout } = useHomeRowList()
-  const shown = of === 'continue' ? standard : mine
-  const { heroBanner, continueWatching, rowOrder } = layout
-  const places = useMemo(() => new Map(shown.map((row, i) => [row.key, i])), [shown])
-  const names = shown.slice(0, ROWS).map((row) => row.name).join(', ')
-  /** Whether the part that the setting changes is there to be lit. */
-  const there = of === 'banner' ? heroBanner : of === 'continue' ? continueWatching : true
-  const caption = of === 'banner'
-    ? heroBanner ? 'Home with a large featured title above its rows.' : 'Home without a banner: the first row is at the top.'
-    : of === 'continue'
-      ? continueWatching ? 'Home with the Continue Watching row.' : 'Home without the Continue Watching row.'
-      : `The rows of Home in ${rowOrder === 'custom' ? 'your own' : 'the default'} order: ${names}.`
+/** A miniature Home for the settings of Layout > Home: the banner and the rows that are on, in the person's order. It draws both
+    settings as they are now, and lights the part that the setting (`of`) changes. While the banner is off, its picture does not
+    dim the rest. */
+export function HomePicture({ of }: { of: 'banner' | 'rows' }) {
+  const { all, rows, heroBanner } = useHomeRowList()
+  const places = useMemo(() => new Map(rows.filter((row) => row.on).map((row, i) => [row.key, i])), [rows])
+  const names = rows.filter((row) => row.on).slice(0, ROWS).map((row) => row.name).join(', ')
+  const caption = of === 'rows'
+    ? names ? `The rows of Home: ${names}.` : 'Home with no rows.'
+    : heroBanner ? 'Home with a large featured title above its rows.' : 'Home without a banner: the first row is at the top.'
   return (
     <PreviewStage caption={caption}>
       <PreviewScreen className="hp">
-        <div className="hp-banner" data-off={!heroBanner || undefined} data-dim={(there && of !== 'banner') || undefined}>
+        <div className="hp-banner" data-off={!heroBanner || undefined} data-dim={of === 'rows' || undefined}>
           <DrawnArt scene={3} />
           <span className="hp-title" /><span className="hp-line" /><span className="hp-play" />
         </div>
@@ -38,9 +31,8 @@ export function HomePicture({ of }: { of: 'banner' | 'continue' | 'order' }) {
           {all.map((row, i) => {
             const place = places.get(row.key)
             const wide = row.key === CONTINUE_ROW
-            const lit = of === 'order' || (of === 'continue' && wide)
             return (
-              <div key={row.key} className="hp-row" data-off={place === undefined || place >= ROWS || undefined} data-dim={(there && !lit) || undefined} data-lit={(of === 'continue' && wide) || undefined} style={{ '--at': Math.min(place ?? 0, ROWS) } as CSSProperties}>
+              <div key={row.key} className="hp-row" data-off={place === undefined || place >= ROWS || undefined} data-dim={(of === 'banner' && heroBanner) || undefined} style={{ '--at': Math.min(place ?? 0, ROWS) } as CSSProperties}>
                 <span className="hp-name">{row.name}</span>
                 <span className="hp-posters">
                   {Array.from({ length: wide ? POSTERS / 2 : POSTERS }, (_, n) => (

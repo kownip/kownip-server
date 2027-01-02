@@ -3,7 +3,7 @@ import { queryOptions, useQuery } from '@tanstack/react-query'
 import { librariesQuery, type components } from '@kow/shared'
 import type { Title } from './model'
 import { readHomeCopy } from './homeCopy'
-import { CONTINUE_ROW, orderRows, rowKey, type RowKey } from './rowOrder'
+import { isRowShown, orderRows, rowKey, type RowKey, type ShownRows } from './rowOrder'
 import { loadLibraryTitles, type Library } from '../queries/libraries'
 import { homeCollectionsQuery, loadRow } from '../queries/rows'
 import { continueQuery } from '../queries/titles'
@@ -135,18 +135,17 @@ export const allRows = (shelves: readonly DeferredRow[]): DeferredRow[] => [
 /** How many rows at the top of Home load at once. The others load when they come near the window. */
 export const FIRST_ROWS = 3
 
-/** The rows of Home in the person's order. While `ready` is false the libraries and the collections are not known: the
+/** The rows that Home shows, in the person's order. While `ready` is false the libraries and the collections are not known: the
     order then ends before the first row that cannot be named yet, so that no row is pushed down later. `first` has the
     ids of moss's rows that are at the top. */
-export function orderedRows({ custom, shelves, ready, showContinue }: {
-  custom?: readonly RowKey[]
+export function orderedRows({ custom, shownRows, shelves, ready }: {
+  custom: readonly RowKey[]
+  shownRows: ShownRows
   shelves: readonly DeferredRow[]
   ready: boolean
-  showContinue: boolean
 }): { rows: DeferredRow[]; first: ReadonlySet<string> } {
   const all = new Map(allRows(shelves).map((row) => [rowKey(row), row]))
-  const order = orderRows(custom ?? [], [...all.keys()])
-    .filter((key) => (all.has(key) ? key !== CONTINUE_ROW || showContinue : !ready))
+  const order = orderRows(custom, [...all.keys()]).filter((key) => isRowShown(shownRows, key) && (all.has(key) || !ready))
   const end = order.findIndex((key) => !all.has(key))
   return {
     rows: (end < 0 ? order : order.slice(0, end)).map((key) => all.get(key)!),

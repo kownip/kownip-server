@@ -10105,7 +10105,7 @@ paths:
           | `browse` | yes | `pinnedLibraries`, `searchView` |
           | `swipe-actions` | yes | `leftShort`, `leftLong`, `rightShort`, `rightLong` |
           | `calendar` | yes | `enabled`, `view`, `weekStart`, `specials` |
-          | `home` | yes | `heroBanner`, `continueWatching`, `rowOrder`, `customOrder` |
+          | `home` | yes | `heroBanner`, `customOrder`, `shownRows` |
           | `badges` | yes | `enabled`, `show`, `corner`, `look`, `ratingIn` |
           | `discover` | yes | `pinned` |
           | `recent-searches` | yes | `items` |
@@ -10199,7 +10199,7 @@ paths:
         256 bytes for `swipe-actions` and the series and item keys, 64 for the
         language keys, 512 for `appearance` and `badges`, 1 KiB for `playback`, 2 KiB for
         `subtitle-style`, 16 KiB for `browse`, `recent-searches` and
-        `admin-portal`, and 32 KiB for `home`. All of one user's documents together may hold 2 MiB of
+        `admin-portal`, and 64 KiB for `home`. All of one user's documents together may hold 2 MiB of
         characters.
       tags: [admin, user]
       security:
@@ -19535,25 +19535,38 @@ components:
       description: When a film came out, or a series began.
     HomePreference:
       type: object
-      description: Key `home`. What the client's Home shows, and the order of its rows.
+      description: |
+        Key `home`. What the client's Home shows, and the order of its rows. A
+        row is its kind, a colon and its id, such as `row:continue`,
+        `row:just_added` or `library:{id}`. `customOrder` says where a row is
+        and `shownRows` whether it shows. Neither says anything about the other.
       additionalProperties: false
       required: [version]
       properties:
         version: { type: integer, enum: [1] }
         heroBanner: { type: boolean, description: "False hides the large featured title at the top of Home. Absent: shown." }
-        continueWatching: { type: boolean, description: "False hides the Continue watching row of Home. The watch progress stays. Absent: shown." }
-        rowOrder: { type: string, enum: [default, custom], description: "`custom` uses `customOrder`. Absent: `default`, the client's own order." }
         customOrder:
           type: array
           maxItems: 200
           uniqueItems: true
           items: { type: string, maxLength: 139, pattern: "^(row|collection|library):[A-Za-z0-9_-]{1,128}$" }
           description: |
-            The user's own order: a row is its kind, a colon and its id, such
-            as `row:continue`, `row:just_added` or `library:{id}`. It stays
-            stored while `rowOrder` is `default`. A client skips a row it does
-            not know or that the user may not see, and puts a row that is not
-            in the list beside the row that precedes it in the default order.
+            The user's own order. Absent or empty: the client's own order. A
+            client skips a row it does not know or that the user may not see,
+            and puts a row that is not in the list beside the row that
+            precedes it in the default order. A row that is turned off keeps
+            its place.
+        shownRows:
+          type: object
+          maxProperties: 200
+          propertyNames: { maxLength: 139, pattern: "^(row|collection|library):[A-Za-z0-9_-]{1,128}$" }
+          additionalProperties: { type: boolean }
+          description: |
+            The rows that the user turned on (`true`) or off (`false`). A row
+            that is absent has its own default, which is on for every row that
+            exists today. It is a map and not a list of hidden rows, so that a
+            later kind of row can be off until the user turns it on. The
+            `row:continue` row can be off while the watch progress stays.
     BadgesPreference:
       type: object
       description: Key `badges`. The badges on posters (see `TitleBadges`).

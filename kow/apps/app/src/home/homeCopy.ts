@@ -85,7 +85,7 @@ let legacyDropped = false
 export function saveHomeCopy(scope: string, now: Now) {
   if (!legacyDropped) {
     legacyDropped = true
-    for (const key of storedKeys(APP_KEYS.legacyHomeRowsPrefix)) clearStored({ key })
+    for (const key of [...storedKeys(APP_KEYS.legacyHomeRowsPrefix), APP_KEYS.legacyHomeLayout]) clearStored({ key })
   }
   const next: HomeCopy = { v: 1, at: Date.now(), fixed: now.fixed, shelves: now.shelves.slice(0, MAX_SHELVES), deferred: { ...now.deferred }, continue: now.continue?.slice(0, MAX_CONTINUE), heroes: Object.fromEntries(Object.entries(now.heroes ?? {}).map(([id, hero]) => [id, { ...hero, overview: hero.overview?.slice(0, MAX_OVERVIEW) }])) }
   const tooBig = () => JSON.stringify(next).length * 2 > MAX_BYTES
