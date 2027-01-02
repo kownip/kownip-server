@@ -5,7 +5,7 @@ import { PAGE_TABS, TabName, barTabs } from '../phone/PhoneChrome'
 import { BOTTOM_BAR, type BarPage } from '../storageKeys'
 import { DrawnArt } from './preview/DrawnArt'
 import { PreviewStage } from './preview/PreviewStage'
-import { SortableList } from './SortableList'
+import { PickCount, SortableList } from './SortableList'
 import './BottomBar.css'
 
 /** How wide the bottom bar is on a touch tablet. */
@@ -38,7 +38,7 @@ export function BottomBarPreview() {
 
 export function BarPageCount() {
   const { inBar } = useBarPages()
-  return <span className="bb-count">{inBar.length} of {MAX_PAGES}</span>
+  return <PickCount on={inBar.length} of={MAX_PAGES} />
 }
 
 /** Every page in the person's order. The ticked ones have a tab. A full bar takes no more, and the last page stays. */
@@ -56,7 +56,7 @@ export function BarPageList() {
         } }
       })}
       onPlace={(key, place) => move(key as BarPage, place(available.indexOf(key as BarPage)))}
-      onReset={reset} reset="Reset" resetSaid="The bottom bar has its first pages and order."
+      onReset={reset} resetSaid="The bottom bar has its first pages and order."
     />
   )
 }

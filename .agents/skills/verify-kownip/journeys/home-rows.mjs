@@ -1,4 +1,4 @@
-// Feature map: features/home-rows.md. Preferences > Layout > Home: Hero banner, Continue watching and Row order, and what Home
+// Feature map: features/home-rows.md. Preferences > Layout > Home: Hero Banner and Home Rows, and what Home
 // does with them: at once, in another tab, at the first paint, for a new sign-in and for another user.
 // Run after `launch --fresh`: node <skill>/bin/verify-kownip.mjs drive home-rows   (and with --phone)
 import { cpSync, mkdirSync } from 'node:fs'
@@ -78,21 +78,28 @@ export default async function homeRows({ page, open, app, expect, step, evidence
   const settings = await page.context().newPage()
   if (!phone) await settings.setViewportSize({ width: 1400, height: 900 })
   await settings.goto(app('/preferences/layout'))
-  const list = settings.getByRole('list', { name: 'Order of the Rows on Home' })
+  const list = settings.getByRole('list', { name: 'Rows of Home' })
   const names = () => list.locator('.ro-name').allTextContents()
+  const tick = (name) => list.locator('li', { has: settings.getByRole('checkbox', { name: `${name} on Home`, exact: true }) }).locator('.ro-pick')
 
-  step('hr-list: Custom shows every row that Home can show, by name')
+  step('hr-list: one list has every row that Home can show, by name, ticked, with the handle at the right edge')
   await expect(settings.getByRole('switch', { name: 'Hero Banner' })).toBeChecked()
   await expect(settings.getByText('Row scrolling')).toHaveCount(0)
-  await settings.locator('[data-setting="row-order"]').scrollIntoViewIfNeeded()
-  await settings.waitForTimeout(900)
-  await evidence(settings, `settings-default-${size}`, { fullPage: true })
-  await settings.locator('[data-setting="row-order"]').getByRole('radio', { name: 'Custom' }).click()
   await expect(list).toBeVisible()
+  await list.scrollIntoViewIfNeeded()
+  await settings.waitForTimeout(900)
   const first = await names()
   expect(first.slice(0, 3)).toEqual(['Continue Watching', 'Just Added', 'Top Rated'])
   expect(first).toHaveLength(3 + 6 + libraries.length)
-  await evidence(settings, `settings-custom-${size}`, { fullPage: true })
+  await expect(list.getByRole('checkbox', { checked: true })).toHaveCount(first.length)
+  const edges = await list.locator('li').first().evaluate((li) => {
+    const box = (q) => li.querySelector(q).getBoundingClientRect()
+    return { row: li.getBoundingClientRect().right, tick: box('.kow-check').right, name: box('.ro-name').left, label: box('.ro-pick').height, handle: box('.ro-handle').right, width: box('.ro-handle').width }
+  })
+  expect(edges.tick).toBeLessThan(edges.name)
+  expect(edges.row - edges.handle).toBeLessThan(8)
+  expect(Math.min(edges.label, edges.width)).toBeGreaterThanOrEqual(44)
+  await evidence(settings, `settings-rows-${size}`, { fullPage: true })
 
   step('hr-drag: a drag by the handle, with the page scrolling at the edge, moves Extra 12 to the top')
   const handle = (name) => settings.getByRole('button', { name: `Move ${name}`, exact: true })
@@ -159,18 +166,21 @@ export default async function homeRows({ page, open, app, expect, step, evidence
   expect(moved.indexOf('Extra 12')).toBe(3)
   await expect.poll(async () => (await stored()).customOrder.filter((id) => id !== `library:${last.id}`).length).toBe(moved.length - 1)
   await expect.poll(async () => (await stored()).customOrder.indexOf(`library:${last.id}`)).toBe(3)
-  await settings.getByRole('button', { name: 'Move Extra 12 up' }).click({ clickCount: 3, delay: 20 })
+  for (let i = 0; i < 3; i++) await settings.keyboard.press('ArrowUp')
   await expect.poll(async () => (await stored()).customOrder.indexOf(`library:${last.id}`)).toBe(0)
   await expect(settings.locator('.ro-said')).toHaveText('Extra 12: place 1 of 23.')
 
   step('hr-refused: a save that fails is taken back and says so')
-  await settings.route('**/me/preferences/home', (r) => (r.request().method() === 'PUT' ? r.fulfill({ status: 500, body: '{}' }) : r.continue()))
-  await settings.getByRole('button', { name: 'Move Extra 12 down' }).click()
-  await expect(settings.locator('[data-setting="row-order"]').getByRole('alert')).toBeVisible()
+  // In every tab: each open tab saves a change, so one that got through would keep it.
+  await page.context().route('**/me/preferences/home', (r) => (r.request().method() === 'PUT' ? r.fulfill({ status: 500, body: '{}' }) : r.continue()))
+  await handle('Extra 12').focus()
+  await settings.keyboard.press('ArrowDown')
+  await expect(settings.locator('[data-setting="home-rows"]').getByRole('alert')).toBeVisible()
   await expect.poll(async () => (await names())[0]).toBe('Extra 12')
   await settings.waitForTimeout(700)
   await evidence(settings, `settings-refused-${size}`)
-  await settings.unroute('**/me/preferences/home')
+  expect((await names())[0]).toBe('Extra 12')
+  await page.context().unroute('**/me/preferences/home')
 
   step('hr-paint: a reload paints the custom order at once, also before moss answers')
   await page.addInitScript(watchFrames)
@@ -181,10 +191,13 @@ export default async function homeRows({ page, open, app, expect, step, evidence
   saveJson(`frames-reload-${size}`, reload)
   expect(reload.filter((f) => f.names.length > 0 && f.names[0] !== 'Extra 12')).toEqual([])
 
-  step('hr-continue-off: Home has no Continue watching row, and the banner still shows the title to resume')
-  await settings.getByRole('switch', { name: 'Continue Watching' }).click()
+  step('hr-continue-off: Home has no Continue Watching row, the list keeps its place, and the banner still shows the title to resume')
+  const before = await names()
+  const order = (await stored()).customOrder
+  await tick('Continue Watching').click()
   await expect.poll(() => shelves(page)).not.toContain('Continue Watching')
-  await expect.poll(async () => (await names()).includes('Continue Watching')).toBe(false)
+  expect(await names()).toEqual(before)
+  await expect.poll(stored).toEqual({ version: 1, customOrder: order, shownRows: { 'row:continue': false } })
   await expect(page.getByRole('region', { name: /^Resume / })).toBeVisible()
   await evidence(page, `home-continue-off-${size}`)
 
@@ -205,24 +218,41 @@ export default async function homeRows({ page, open, app, expect, step, evidence
   saveJson(`requests-hero-off-${size}`, requests)
   await evidence(page, `home-hero-off-${size}`)
 
-  step('hr-matrix: the banner, Continue watching and the order, together, at three widths')
-  const order = [`library:${films.id}`, 'row:top_rated', 'row:just_added', 'row:continue']
+  step('hr-all-off: with every row off too, Home says so and leads to the list, and Reset brings every row back')
+  // By place: several rows can have the same name.
+  for (const row of await list.locator('li').all()) if (await row.getByRole('checkbox').isChecked()) await row.locator('.ro-pick').click()
+  await expect(list.getByRole('checkbox', { checked: true })).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Every Row Is Off' })).toBeVisible()
+  await expect(page.locator('.hm-main h2')).toHaveCount(0)
+  await evidence(page, `home-all-off-${size}`)
+  await evidence(settings, `settings-all-off-${size}`, { fullPage: true })
+  await expect(page.getByRole('link', { name: 'Choose Rows' })).toHaveAttribute('href', /preferences\/layout\?tab=home/)
+  await settings.getByRole('switch', { name: 'Hero Banner' }).click()
+  await expect(banner(page)).toBeVisible()
+  await ready(page)
+  await evidence(page, `home-banner-alone-${size}`)
+  await settings.getByRole('button', { name: 'Reset', exact: true }).click()
+  await expect.poll(stored).toEqual({ version: 1, heroBanner: true, customOrder: [], shownRows: {} })
+  await expect.poll(async () => (await shelves(page)).slice(0, 2)).toEqual(['Continue Watching', 'Just Added'])
+
+  step('hr-matrix: the banner, Continue Watching and the order, together, at three widths')
+  const mine = [`library:${films.id}`, 'row:top_rated', 'row:just_added', 'row:continue']
   const views = phone ? [['390', { phone: true }]] : [['1400', { viewport: { width: 1400, height: 900 } }], ['3440', { viewport: { width: 3440, height: 1440 } }]]
   for (const [label, view] of views) {
-    for (const heroBanner of [true, false]) for (const continueWatching of [true, false]) for (const rowOrder of ['default', 'custom']) {
-      await viewer.put('/api/v1/me/preferences/home', { value: { version: 1, heroBanner, continueWatching, rowOrder, customOrder: order } })
+    for (const heroBanner of [true, false]) for (const continueOn of [true, false]) for (const order of ['default', 'custom']) {
+      await viewer.put('/api/v1/me/preferences/home', { value: { version: 1, heroBanner, customOrder: order === 'custom' ? mine : [], shownRows: { 'row:continue': continueOn } } })
       const p = await open('viewer', view)
       await quiet(p)
       await p.addInitScript(watchFrames)
       await p.goto(app('/'))
-      await expect.poll(async () => (await shelves(p))[0]).toBe(rowOrder === 'custom' ? 'Films' : continueWatching ? 'Continue Watching' : 'Just Added')
+      await expect.poll(async () => (await shelves(p))[0]).toBe(order === 'custom' ? 'Films' : continueOn ? 'Continue Watching' : 'Just Added')
       await ready(p)
-      const name = `matrix-${label}-hero-${heroBanner ? 'on' : 'off'}-continue-${continueWatching ? 'on' : 'off'}-${rowOrder}`
+      const name = `matrix-${label}-hero-${heroBanner ? 'on' : 'off'}-continue-${continueOn ? 'on' : 'off'}-${order}`
       await evidence(p, name)
       // A new sign-in on a browser that knows nothing: no banner and no row that is off, in any frame.
       const seen = await frames(p)
       if (!heroBanner) expect(seen.some((f) => f.hero)).toBe(false)
-      if (!continueWatching) expect(seen.some((f) => f.names.includes('Continue Watching'))).toBe(false)
+      if (!continueOn) expect(seen.some((f) => f.names.includes('Continue Watching'))).toBe(false)
       const m = await p.evaluate(() => {
         const box = (q) => { const b = document.querySelector(q)?.getBoundingClientRect(); return b && { top: Math.round(b.top), bottom: Math.round(b.bottom) } }
         return { bar: box('.hm-bar') ?? box('.phone-bar, .pb'), hero: box('.hm-main .hero'), first: box('.hm-main .hm-shelf h2') && { top: box('.hm-main .hm-shelf h2').top, bottom: box('.hm-main .hm-shelf').bottom }, width: document.documentElement.scrollWidth, window: innerWidth, height: innerHeight }
@@ -237,15 +267,15 @@ export default async function homeRows({ page, open, app, expect, step, evidence
 
   step('hr-requests: a custom order adds at most one request at the start')
   const counts = {}
-  for (const rowOrder of ['default', 'custom']) {
-    await viewer.put('/api/v1/me/preferences/home', { value: { version: 1, rowOrder, customOrder: [...libraries.slice(-4).map((l) => `library:${l.id}`), 'row:continue'] } })
+  for (const order of ['default', 'custom']) {
+    await viewer.put('/api/v1/me/preferences/home', { value: { version: 1, customOrder: order === 'custom' ? [...libraries.slice(-4).map((l) => `library:${l.id}`), 'row:continue'] : [] } })
     const p = await open('viewer', phone ? { phone: true } : { viewport: { width: 1400, height: 900 } })
     const calls = []
     p.on('request', (r) => { if (/\/api\/v1\/(rows|libraries\/|continue)/.test(r.url())) calls.push(r.url().replace(/^.*\/api\/v1/, '')) })
     await p.goto(app('/'))
     await expect(banner(p)).toBeVisible()
     await ready(p)
-    counts[rowOrder] = calls
+    counts[order] = calls
     await p.context().close()
   }
   saveJson(`requests-${size}`, counts)
@@ -253,7 +283,7 @@ export default async function homeRows({ page, open, app, expect, step, evidence
   expect(counts.custom.length).toBeLessThanOrEqual(counts.default.length + 1)
 
   step('hr-slow: on a new browser with a slow moss, Home shows rows with no names after 300 ms, and a fast answer shows none')
-  await viewer.put('/api/v1/me/preferences/home', { value: { version: 1, heroBanner: false, continueWatching: false } })
+  await viewer.put('/api/v1/me/preferences/home', { value: { version: 1, heroBanner: false, shownRows: { 'row:continue': false } } })
   for (const wait of [2500, 0]) {
     const p = await open('viewer', phone ? { phone: true } : { viewport: { width: 1400, height: 900 } })
     await quiet(p)
@@ -283,7 +313,7 @@ export default async function homeRows({ page, open, app, expect, step, evidence
   }
 
   step('hr-user: another user on the same browser has their own Home, and never a name of this one')
-  await viewer.put('/api/v1/me/preferences/home', { value: { version: 1, heroBanner: false, rowOrder: 'custom', customOrder: [...libraries.map((l) => `library:${l.id}`), 'row:continue'] } })
+  await viewer.put('/api/v1/me/preferences/home', { value: { version: 1, heroBanner: false, customOrder: [...libraries.map((l) => `library:${l.id}`), 'row:continue'] } })
   await page.reload()
   await expect.poll(async () => (await shelves(page))[0]).toBe(libraries[0].name)
   await page.context().request.post(`${state.appUrl}/api/v1/auth/logout`)
@@ -311,7 +341,6 @@ export default async function homeRows({ page, open, app, expect, step, evidence
   await settings.reload()
   await expect(settings.getByRole('switch', { name: 'Hero Banner' })).toBeEnabled()
   await settings.getByRole('switch', { name: 'Hero Banner' }).click()
-  await settings.locator('[data-setting="row-order"]').getByRole('radio', { name: 'Custom' }).click()
   await expect(list.locator('li')).toHaveCount(3)
   await evidence(settings, `settings-no-library-${size}`, { fullPage: true })
   await page.reload()

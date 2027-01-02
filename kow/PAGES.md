@@ -106,36 +106,45 @@ settings Sharing tab) use one set of parts from `packages/shared/src/components/
   - One preview for a whole section goes in `demo` of its group (`plan.tsx`): the first row of the section. **Glass buttons** (Player, Video)
     has one for its seven rows. It stays at the top while the rows scroll under it, in a window of 700px or taller. It is drawn by the
     player's own renderer over a drawn film (`glassScene.ts`), and the film moves only under `[data-playing]`, as in each other preview.
-- **Home settings** (`apps/app/src/preferences/home/`): Hero banner, Continue watching and Row order are the fields of the preference
-  document `home`. `useHomeLayout` (`home/layout.ts`) is the one way to read and change them.
+- **Home settings** (`apps/app/src/preferences/home/`): Hero Banner and Home Rows are the preference document `home`. `useHomeLayout`
+  (`home/layout.ts`) is the one way to read and change it.
   - A row has an id of its kind: `row:continue`, `row:just_added`, `row:top_rated`, `collection:<id>` or `library:<id>`. The id never holds a name.
-  - `orderRows` (`home/rowOrder.ts`) puts the rows in order. A row that the saved order does not have goes directly after the row that
+  - **Place and visibility are two facts.** `customOrder` says where a row is, and `shownRows` whether it shows. A tick never writes the order, and a move never
+    writes a tick. So a row that is off keeps its place.
+  - `isRowShown` (`home/rowOrder.ts`) is the one place that decides if a row shows. `shownRows` names only the rows that differ from their default, which is on for
+    every row there is today. A later kind of row can be off by default: give it its default there.
+  - `orderRows` puts the rows in order. A row that the saved order does not have goes directly after the row that
     precedes it in the default order. Home skips a saved id that the person has no row for, but the document keeps it.
   - The first three places are drawn in the first frame and load at once. Each lower row loads when it comes near the window. So a custom
-    order adds at most one request at the start: the Continue watching list, which the banner needs when that row is far down.
-  - Hero banner off: Home draws no banner (`Billboard`, `PhoneHero`) and asks for nothing that only the banner needs. The banner takes its titles from
-    Continue watching, else from Just added, else from Top rated. The order and the Continue watching setting do not change that.
+    order adds at most one request at the start: the Continue Watching list, which the banner needs when that row is far down.
+  - A row that is off asks for nothing, except for the banner. The banner takes its titles from Continue Watching, else from Just Added, else from Top Rated,
+    whatever rows are on. Hero Banner off: Home draws no banner (`Billboard`, `PhoneHero`) and asks for nothing that only the banner needs.
+  - With nothing to draw, `HomeEmpty` says why: every row is off, or the rows that are on have no titles now. Both lead to Home Rows.
   - Home draws no banner and no row until the layout is known. That takes one answer from moss, and only at the first sign-in of a person in a
     browser. When the answer takes more than 300 ms, `LayoutWaits` shows rows of blocks with no names.
-  - `RowOrderList` shows below the setting (`below` in `plan.tsx`). It is a `SortableList`, the one list for an order that a person sets; Layout, Bottom bar has it
-    too, with a tick box in each row (`pick`). Drag a row by its handle, press the up and down buttons, or use the Up and
-    Down arrow keys on the handle. A status line says the new place. A button at an end is `aria-disabled`, so it keeps the focus.
+  - `HomeRowList` shows below the setting (`below` in `plan.tsx`), with every row that Home can show. It is a `SortableList`, the one list for rows that a person
+    ticks and orders; Layout, Bottom Bar has it too. In each row: the tick box, the icon and the name are one target, and the handle is at the right edge. A row that is
+    off is muted. The control of the setting counts the ticks (`PickCount`). Each row of Home has a note, so that a tick does not change its height.
+  - Drag a row by its handle, or use the Up and Down arrow keys on the handle. A screen reader also finds a Move up and a Move down button, because a phone has no such
+    keys. They are not drawn, and Tab does not stop on them. A status line says the new place. A button at an end is `aria-disabled`, so it keeps the focus.
+  - Reset puts back the order and the ticks. It shows only when something differs.
   - A save that moss refuses is taken back, and the message shows at its own setting (`SaveProblem`).
-  - `HomePicture` is the one drawing in the previews of all three settings.
+  - `HomePicture` is the one drawing in the previews of both settings.
 - **Choices that change the first frame** (the Home layout, the badges): keep them in one local key as `oneKey` in `follow/docs.ts`, an exact
   document, and read them with `useFollowed`. Draw nothing that depends on them until `known` is true. The key holds only what the person
-  chose, so a default can change later. Put a `SaveProblem` in the setting.
+  chose, so a default can change later. Put a `SaveProblem` in the setting. When the shape of the document changes, give the local key a new
+  name: an old value must not decide the first frame.
 - **Drag by a handle**: use the shared `useHandleDrag` (`packages/shared/src/gesture/handleDrag.ts`). It works for mouse, pen and finger, scrolls
   the page near an edge, and gives up on Escape. The handle has `touch-action: none`, so a finger beside it scrolls the page. Always
-  give a way without a drag too. The Row order list and the quality profile use it, and the admin Dashboard uses its scroll at the edge.
+  give a way without a drag too. The `SortableList` and the quality profile use it, and the admin Dashboard uses its scroll at the edge.
 - **A setting with many choices and one picture** (the badges on posters, `preferences/Badges.tsx`): one row has the main switch, the
   picture and the choices. The picture is sticky, beside the choices or above them, so a change is always in view. An order is changed
   with a Move up and a Move down button in each line: they keep the focus, are `aria-disabled` at the ends, and one `role="status"`
   text says the new place.
 - **A control stays under the finger that uses it.** Nothing may appear above a control, or change the height of what is above it, because
   the control was used. A line about the state of a setting (`note` in `plan.tsx`) and a `SaveProblem` are below the control, or lie over
-  something. A row that a switch turns on or off keeps its place and its room (`BadgeList`). In a list with move buttons, a run of clicks on
-  one spot moves one row (`useClickRun`). The journey `settings-still` checks each new setting.
+  something. A row that a switch turns on or off keeps its place and its room (`BadgeList`). In the list of the badges, which has move
+  buttons, a run of clicks on one spot moves one row (`useClickRun`). The journey `settings-still` checks each new setting.
 - **Where a setting is saved**: a text says it with `savedText(KEY)` (`preferences/follow/saved.ts`), which reads the list that decides
   it. Do not write "on this device" by hand; a test fails on it.
 - Preferences: General is one area of sections (a list, so a new section is one more entry). Appearance and Player

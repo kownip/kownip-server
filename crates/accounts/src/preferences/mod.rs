@@ -170,7 +170,7 @@ fn spec(key: &str) -> Option<(usize, Shape)> {
         keys::RECENT_SEARCHES => (16 << 10, Shape::RecentSearches),
         keys::CALENDAR => (256, Shape::Calendar),
         keys::DISCOVER => (4 << 10, Shape::Discover),
-        keys::HOME => (32 << 10, Shape::Home),
+        keys::HOME => (64 << 10, Shape::Home),
         keys::BADGES => (512, Shape::Badges),
         keys::ADMIN_PORTAL => (16 << 10, Shape::AdminPortal),
         _ => {

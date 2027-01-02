@@ -5,7 +5,7 @@ import { MAX_ROW, type Title } from './model'
 import { MAX_SHELVES, saveHomeCopy, type HomeCopy, type SavedHero } from './homeCopy'
 import { DEFERRED_ROW_KEY, HOME_ROWS, allRows, deferredRowKey, resumeCard, shelvesOf } from './useHomeRows'
 import { heroReadyKey, savedHero, type ReadyHero } from './heroReady'
-import { orderRows, rowKey, type RowKey } from './rowOrder'
+import { isRowShown, orderRows, rowKey, type RowKey, type ShownRows } from './rowOrder'
 import { homeCollectionsQuery } from '../queries/rows'
 import { continueKeys } from '../queries/titles'
 import type { ContinueItem } from '../queries/titleCalls'
@@ -18,9 +18,9 @@ const WATCHED = new Set<unknown>(['row', DEFERRED_ROW_KEY[0], homeCollectionsQue
 const watched = (key: QueryKey) => WATCHED.has(key[0]) || (key[0] === continueKeys.all[0] && key.length === 1)
 
 /** What Home has now, from answers that came from moss this visit, or nothing while a query is loading or one that Home
-    asked for, the libraries or the collections have not answered: a visit that failed keeps the copy it found. `order` is the
-    person's own order: a copy that cannot hold everything keeps the shelves at the top. */
-function collect(client: QueryClient, scope: string, order: readonly RowKey[]): Omit<HomeCopy, 'v' | 'at'> | undefined {
+    asked for, the libraries or the collections have not answered: a visit that failed keeps the copy it found. The copy has
+    the shelves that Home shows. One that cannot hold all of them keeps those at the top of the person's own order (`order`). */
+function collect(client: QueryClient, scope: string, order: readonly RowKey[], shownRows: ShownRows): Omit<HomeCopy, 'v' | 'at'> | undefined {
   if (client.isFetching({ predicate: (query) => watched(query.queryKey) })) return undefined
   const fresh = <T>(key: QueryKey): T | undefined => {
     const state = client.getQueryState<T>(key)
@@ -43,7 +43,7 @@ function collect(client: QueryClient, scope: string, order: readonly RowKey[]): 
     return hero ? [[`${t.kind}:${t.id}`, savedHero(hero)]] : []
   }))
   const all = new Map(shelvesOf(collections.items, libraries.items).map((shelf) => [rowKey(shelf), shelf]))
-  const top = orderRows(order, allRows([...all.values()]).map(rowKey)).filter((key) => all.has(key)).slice(0, MAX_SHELVES)
+  const top = orderRows(order, allRows([...all.values()]).map(rowKey)).filter((key) => all.has(key) && isRowShown(shownRows, key)).slice(0, MAX_SHELVES)
   return {
     fixed: Object.fromEntries(fixed.map(([id, items]) => [id, items!.slice(0, MAX_ROW)])),
     shelves: [...all].filter(([key]) => top.includes(key)).map(([, shelf]) => shelf),
@@ -56,17 +56,15 @@ function collect(client: QueryClient, scope: string, order: readonly RowKey[]): 
   }
 }
 
-const NO_ORDER: readonly RowKey[] = []
-
 /** Saves the copy of Home once its queries have settled, and again when they settle after a change. */
-export function useSaveHomeCopy(scope: string, order: readonly RowKey[] = NO_ORDER) {
+export function useSaveHomeCopy(scope: string, order: readonly RowKey[], shownRows: ShownRows) {
   const client = useQueryClient()
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined
     const settle = () => {
       clearTimeout(timer)
       timer = setTimeout(() => {
-        const now = collect(client, scope, order)
+        const now = collect(client, scope, order, shownRows)
         if (now) saveHomeCopy(scope, now)
       }, SETTLE_MS)
     }
@@ -75,5 +73,5 @@ export function useSaveHomeCopy(scope: string, order: readonly RowKey[] = NO_ORD
       if (event.type === 'updated' && (event.action.type === 'success' || event.action.type === 'error') && watched(event.query.queryKey)) settle()
     })
     return () => { stop(); clearTimeout(timer) }
-  }, [client, order, scope])
+  }, [client, order, scope, shownRows])
 }

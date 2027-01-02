@@ -115,6 +115,10 @@ const FROZEN: &[(&str, &str)] = &[
         "0024_discover_topics",
         "fddff62ac83bd4658135c50246ca547b25075b91c17f7c7228a6b6a9a638e079",
     ),
+    (
+        "0025_home_shown_rows",
+        "a106a5693b2bf4aa7652b1f32891354a6bdb8e5d4e2f4311784ef89e07537a93",
+    ),
 ];
 
 type Migrations = Vec<(&'static str, &'static str)>;
@@ -1923,4 +1927,81 @@ async fn the_double_episodes_migration_keeps_the_files() {
         ids("SELECT file_id AS id FROM video_file_episodes_unread").await,
         ["f1"]
     );
+}
+
+/// `0025_home_shown_rows` keeps what each person sees on Home: a row that was
+/// off stays off, an order that was in use stays, and one that was not in use
+/// does not come back. Nothing else of the preferences changes.
+#[tokio::test]
+async fn the_home_rows_migration_keeps_what_each_person_sees() {
+    let test = dbtest::open_empty_db().await;
+    let db = test.db();
+    migrate_with(db, through("0024_discover_topics"))
+        .await
+        .unwrap();
+    let order = serde_json::json!(["library:l1", "row:continue"]);
+    let cases = [
+        (
+            "custom",
+            "home",
+            serde_json::json!({"version": 1, "heroBanner": false, "continueWatching": false, "rowOrder": "custom", "customOrder": order}),
+            serde_json::json!({"version": 1, "heroBanner": false, "customOrder": order, "shownRows": {"row:continue": false}}),
+        ),
+        (
+            "left-order",
+            "home",
+            serde_json::json!({"version": 1, "rowOrder": "default", "customOrder": order}),
+            serde_json::json!({"version": 1}),
+        ),
+        (
+            "no-choice-of-order",
+            "home",
+            serde_json::json!({"version": 1, "continueWatching": false, "customOrder": order}),
+            serde_json::json!({"version": 1, "shownRows": {"row:continue": false}}),
+        ),
+        (
+            "continue-on",
+            "home",
+            serde_json::json!({"version": 1, "continueWatching": true, "rowOrder": "custom", "customOrder": order}),
+            serde_json::json!({"version": 1, "customOrder": order}),
+        ),
+        (
+            "banner-only",
+            "home",
+            serde_json::json!({"version": 1, "heroBanner": true}),
+            serde_json::json!({"version": 1, "heroBanner": true}),
+        ),
+        (
+            "other-key",
+            "badges",
+            serde_json::json!({"version": 1, "continueWatching": false, "rowOrder": "default", "customOrder": []}),
+            serde_json::json!({"version": 1, "continueWatching": false, "rowOrder": "default", "customOrder": []}),
+        ),
+    ];
+    for (user, key, before, _) in &cases {
+        exec(
+            db,
+            &format!(
+                "INSERT INTO user_preferences (user_id, key, value, updated_at) \
+                 VALUES ('{user}', '{key}', '{before}', 7)"
+            ),
+        )
+        .await;
+    }
+
+    migrate_with(db, MIGRATIONS).await.unwrap();
+
+    for (user, key, _, after) in &cases {
+        let row = db
+            .query("SELECT value, updated_at FROM user_preferences WHERE user_id = ? AND key = ?")
+            .bind(user.to_string())
+            .bind(key.to_string())
+            .fetch_one(db)
+            .await
+            .unwrap();
+        let value: serde_json::Value =
+            serde_json::from_str(&row.get::<String>("value").unwrap()).unwrap();
+        assert_eq!(&value, after, "{user}");
+        assert_eq!(row.get::<i64>("updated_at").unwrap(), 7, "{user}");
+    }
 }

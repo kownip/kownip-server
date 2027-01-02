@@ -34,8 +34,10 @@ function mossAnswers(over: { rows?: Record<string, unknown[]>; libraries?: { id:
 }
 
 /** What Home's top level does with the copy. */
-const useHome = (scope: string, first = TOP, asksContinue = true, order?: readonly string[]) => {
-  useSaveHomeCopy(scope, order)
+const NONE: readonly string[] = []
+const ALL_ON: Record<string, boolean> = {}
+const useHome = (scope: string, first = TOP, asksContinue = true, order = NONE, shownRows = ALL_ON) => {
+  useSaveHomeCopy(scope, order, shownRows)
   const resuming = useContinueWatching(scope, asksContinue)
   return { ...useHomeRows(scope, first, false), shelves: useDeferredRows(scope).shelves, resuming }
 }
@@ -66,9 +68,10 @@ test('the old per-row keys are deleted once, at the first write', async () => {
   vi.resetModules()
   const { saveHomeCopy: save } = await import('./homeCopy') // a new page load: nothing was deleted yet
   localStorage.setItem('kow.home.rows.v1:https://moss.test:alice', '{"fixed:just_added":{"updated":1,"items":[]}}')
+  localStorage.setItem('kow.home.layout', '{"continueWatching":false}')
   localStorage.setItem('kow.pins', '[]')
   save(A, { fixed: { just_added: [card('A')] }, shelves: [], deferred: {} })
-  expect(Object.keys(localStorage).filter((k) => k.startsWith('kow.home.rows.v1:'))).toEqual([])
+  expect(Object.keys(localStorage).filter((k) => k.startsWith('kow.home.rows.v1:') || k === 'kow.home.layout')).toEqual([])
   expect(localStorage.getItem('kow.pins')).toBe('[]')
   localStorage.setItem('kow.home.rows.v1:late', '{}')
   save(A, { fixed: { just_added: [card('B')] }, shelves: [], deferred: {} })
@@ -116,4 +119,11 @@ test('a copy that cannot hold every shelf keeps the ones at the top of the perso
   renderHook(() => useHome(A, TOP, true, order), { wrapper })
   await waitFor(() => expect(readHomeCopy(A)?.shelves).toHaveLength(32))
   expect(readHomeCopy(A)?.shelves.map((s) => s.id)).toEqual([...Array.from({ length: 31 }, (_, i) => `l${i}`), 'l39'])
+})
+
+test('a shelf that is off is not in the copy, and takes no place of one that shows', async () => {
+  mossAnswers({ libraries: Array.from({ length: 34 }, (_, i) => ({ id: `l${i}`, name: `Library ${i}` })) })
+  const off = { 'library:l0': false, 'library:l1': false }
+  renderHook(() => useHome(A, TOP, true, NONE, off), { wrapper })
+  await waitFor(() => expect(readHomeCopy(A)?.shelves.map((s) => s.id)).toEqual(Array.from({ length: 32 }, (_, i) => `l${i + 2}`)))
 })

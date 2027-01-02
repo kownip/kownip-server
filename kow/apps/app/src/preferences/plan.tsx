@@ -11,8 +11,8 @@ import { EmbeddedStyle } from './EmbeddedStyle'
 import { SaveProblem } from './follow/SaveProblem'
 import { SAVED_HERE, SAVED_TO_ACCOUNT, savedText } from './follow/saved'
 import { HomePicture } from './home/HomePicture'
-import { ContinueWatchingSwitch, HeroBannerSwitch, RowOrderChoice } from './home/HomeSettings'
-import { RowOrderList } from './home/RowOrderList'
+import { HomeRowCount, HomeRowList } from './home/HomeRowList'
+import { HeroBannerSwitch } from './home/HomeSettings'
 import { BlurStrengthControl, BlurStrengthNote, BlurStrengthPreview, ReduceMotionControl, ReduceTransparencyControl, SurfaceStyle } from './Effects'
 import { GlassPresetControl, GlassSlider, LiquidGlassControl, LiquidGlassNote, PlayerGlassPreview } from './PlayerGlassSettings'
 import { PosterSize } from './PosterSize'
@@ -59,22 +59,9 @@ export const LAYOUT: Tab[] = [
         title: 'Rows',
         rows: [
           {
-            id: 'row-continue', name: 'Continue Watching', desc: 'Titles you started and did not finish. If you hide the row, kownip keeps your place in each title.',
-            control: <ContinueWatchingSwitch />, preview: <HomePicture of="continue" />, below: <SaveProblem doc="home" fields={['continueWatching']} />,
+            id: 'home-rows', name: 'Home Rows', desc: 'Tick the rows you want on Home, and drag them into the order you like.',
+            control: <HomeRowCount />, preview: <HomePicture of="rows" />, below: <><HomeRowList /><SaveProblem doc="home" fields={['customOrder', 'shownRows']} /></>,
           },
-          {
-            id: 'row-order', name: 'Row Order', desc: 'Choose Custom to put the rows of Home in the order you like.',
-            control: <RowOrderChoice />, preview: <HomePicture of="order" />, below: <><RowOrderList /><SaveProblem doc="home" fields={['rowOrder', 'customOrder']} /></>,
-          },
-        ],
-      },
-      {
-        title: 'Collections',
-        rows: [
-          toggle('col-recent', 'Just Added', 'The newest titles across every library you can see.', true),
-          toggle('col-top', 'Top Rated', 'The highest rated movies and shows you can see.', false),
-          toggle('col-franchise', 'Franchises', 'Titles that belong together, such as a movie series, as a row each.', true),
-          choice('col-max', 'Collections on Home', 'How many collection rows Home shows before the rest move behind “See All”.', ['3', '5', '8', 'All'], '5'),
         ],
       },
       {

@@ -44,6 +44,14 @@ struct Case {
     bad: Vec<serde_json::Value>,
 }
 
+/// Every one of `rows` turned off.
+fn shown_rows(rows: &[String]) -> serde_json::Value {
+    rows.iter()
+        .map(|row| (row.clone(), json!(false)))
+        .collect::<serde_json::Map<_, _>>()
+        .into()
+}
+
 fn cases() -> Vec<Case> {
     let long_query = "q".repeat(201);
     let many_queries: Vec<String> = (0..21).map(|n| format!("search {n}")).collect();
@@ -338,19 +346,32 @@ fn cases() -> Vec<Case> {
             key: "home",
             good: vec![
                 json!({"version": 1}),
-                json!({"version": 1, "heroBanner": false, "continueWatching": false}),
-                json!({"version": 1, "rowOrder": "custom"}),
-                // The order stays while the default order is in use, and names rows that moss does not check.
-                json!({"version": 1, "rowOrder": "default", "customOrder": ["library:gone_1", "row:continue", "collection:5f-2"]}),
+                json!({"version": 1, "heroBanner": false}),
+                // moss does not check that the rows exist.
+                json!({"version": 1, "customOrder": ["library:gone_1", "row:continue", "collection:5f-2"]}),
                 json!({"version": 1, "customOrder": []}),
-                // The longest order there can be fits the size limit of the key.
-                json!({"version": 1, "heroBanner": false, "continueWatching": false, "rowOrder": "default", "customOrder": home_rows[..shapes::MAX_HOME_ROWS].to_vec()}),
+                json!({"version": 1, "shownRows": {}}),
+                json!({"version": 1, "shownRows": {"row:continue": false, "library:gone_1": true}}),
+                // The most rows there can be, in both places, fit the size limit of the key.
+                json!({
+                    "version": 1, "heroBanner": false,
+                    "customOrder": home_rows[..shapes::MAX_HOME_ROWS].to_vec(),
+                    "shownRows": shown_rows(&home_rows[..shapes::MAX_HOME_ROWS]),
+                }),
             ],
             bad: vec![
                 json!({"version": 1, "heroBanner": "off"}),
-                json!({"version": 1, "continueWatching": 0}),
-                json!({"version": 1, "rowOrder": "mine"}),
-                json!({"version": 1, "rowOrder": null}),
+                json!({"version": 1, "shownRows": ["row:continue"]}),
+                json!({"version": 1, "shownRows": null}),
+                json!({"version": 1, "shownRows": {"row:continue": "off"}}),
+                json!({"version": 1, "shownRows": {"row:continue": null}}),
+                json!({"version": 1, "shownRows": {"Films": true}}),
+                json!({"version": 1, "shownRows": {"shelf:l1": true}}),
+                json!({"version": 1, "shownRows": {format!("library:{}", "x".repeat(129)): true}}),
+                json!({"version": 1, "shownRows": shown_rows(&home_rows)}),
+                // The two fields that shownRows replaced.
+                json!({"version": 1, "continueWatching": false}),
+                json!({"version": 1, "rowOrder": "custom"}),
                 json!({"version": 1, "customOrder": "row:continue"}),
                 json!({"version": 1, "customOrder": [7]}),
                 json!({"version": 1, "customOrder": ["Films"]}),
