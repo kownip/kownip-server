@@ -74,12 +74,16 @@ pub struct Filter {
     pub service: Option<i64>,
     /// Films released since, or series with an episode since (ISO date).
     pub since: String,
+    /// With `since`: series with an episode from then to this day (ISO date).
+    pub aired_until: String,
     /// Films released, or series that began, on this day or later (ISO date).
     pub from: String,
     /// As `from`, on this day or before.
     pub until: String,
     /// The fewest votes.
     pub min_votes: i64,
+    /// The lowest mean vote, of 10.
+    pub min_rating: Option<i64>,
     /// The page, from 1.
     pub page: i64,
     /// The best rated first, not the most popular.
@@ -196,6 +200,9 @@ impl Client {
             };
             params.insert(field, filter.since.clone());
         }
+        if kind == Kind::Series && !filter.aired_until.is_empty() {
+            params.insert("air_date.lte", filter.aired_until.clone());
+        }
         let (from, until) = match kind {
             Kind::Movie => ("primary_release_date.gte", "primary_release_date.lte"),
             Kind::Series => ("first_air_date.gte", "first_air_date.lte"),
@@ -204,6 +211,9 @@ impl Client {
             if !day.is_empty() {
                 params.insert(field, day.clone());
             }
+        }
+        if let Some(least) = filter.min_rating {
+            params.insert("vote_average.gte", least.to_string());
         }
         if filter.min_votes > 0 {
             params.insert("vote_count.gte", filter.min_votes.to_string());

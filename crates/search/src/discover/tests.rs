@@ -99,6 +99,11 @@ fn catalogue() -> Vec<Title> {
 
 impl Setup {
     async fn new() -> Setup {
+        Setup::with(Vec::new()).await
+    }
+
+    /// TMDB has `more` besides the catalogue.
+    async fn with(more: Vec<Title>) -> Setup {
         let env = new_env().await;
         let shows = env.library("Shows", KIND_SHOWS).await;
         let films = env.library("Films", KIND_MOVIES).await;
@@ -117,7 +122,7 @@ impl Setup {
                 .expect("user");
         }
         Setup {
-            stub: Server::start(catalogue()).await,
+            stub: Server::start([catalogue(), more].concat()).await,
             env,
             shows,
             films,
@@ -460,6 +465,8 @@ async fn a_type_has_its_genres() {
         "?type=shows&genre=mystery&studio=mappa",
         "?type=movies&genre=anime&studio=trigger",
         "?type=movies&era=1800s",
+        "?type=movies&rating=5",
+        "?rating=8",
     ] {
         let (status, answer) = ask(&router, "ann", bad).await;
         assert_eq!(
@@ -959,4 +966,113 @@ async fn similar_titles_need_tmdb() {
         let (status, body) = ask_for(&router, "ann", &target).await;
         assert_eq!(status, wanted, "{body}");
     }
+}
+
+/// A season has what began in it, also when nobody has voted on it and when the
+/// user knows it, and then the older series that go on in it. Another season has
+/// none of these.
+#[tokio::test]
+async fn a_season_has_its_new_and_its_returning_shows() {
+    let show = |id: i64, date: &str, votes: Option<i64>| Title {
+        date: date.to_string(),
+        votes,
+        ..listed(id, "tv", &format!("Show {id}"), ANIME, "ja")
+    };
+    let goes_on = |id: i64, aired: &[&str]| {
+        let mut old = show(id, "2019-04-01", None);
+        let episode = |day: &&str| kownip_mocks::tmdb::Episode {
+            air_date: day.to_string(),
+            ..Default::default()
+        };
+        old.seasons.insert(1, aired.iter().map(episode).collect());
+        old
+    };
+    // 300 is the more popular one, and never stops.
+    let old = vec![
+        goes_on(300, &["2026-08-01", "2026-10-03"]),
+        goes_on(301, &["2026-10-04"]),
+    ];
+    let unrated = [(302, "2026-09-25"), (303, "2026-12-27")];
+    let unrated = unrated.map(|(id, date)| show(id, date, Some(0)));
+    let s = Setup::with([old, unrated.to_vec()].concat()).await;
+    for id in [1, 2] {
+        let series = s.series(id).await;
+        s.played("ann", &series, 20, 1).await;
+    }
+    let router = s.router(Lets::Requests, &[&s.shows, &s.films]).await;
+
+    let fall = page_of(&router, "ann", "?type=shows&genre=anime&era=fall-2026").await;
+    assert_eq!(
+        row_titles(&fall, "group"),
+        ["New Shows", "More New Shows", "Returning Shows"]
+    );
+    assert_eq!(fall["rows"].as_array().map(Vec::len), Some(3));
+    let new = items(&fall, "New Shows");
+    assert_eq!(new[..3], ["Anime 1", "Anime 2", "Anime 3"]);
+    assert_eq!(new.len(), 20);
+    let more = items(&fall, "More New Shows");
+    assert_eq!(more.len(), 11);
+    assert_eq!(more.last().map(String::as_str), Some("Show 302"));
+    assert_eq!(items(&fall, "Returning Shows"), ["Show 301", "Show 300"]);
+
+    let winter = page_of(&router, "ann", "?type=shows&genre=anime&era=winter-2027").await;
+    assert_eq!(row_titles(&winter, "group"), ["New Shows"]);
+    assert_eq!(items(&winter, "New Shows"), ["Show 303"]);
+
+    // Without a genre, a row for each.
+    let all = page_of(&router, "ann", "?type=shows&era=fall-2026").await;
+    let genres = row_titles(&all, "genre");
+    assert_eq!(genres[0], "Anime", "{genres:?}");
+    assert_eq!(items(&all, "Anime")[0], "Anime 1");
+    let eras = all["eras"].as_array().expect("eras");
+    assert_eq!(eras[0]["name"], "Latest Releases");
+}
+
+/// The latest have a row for each month, the newest first, and nothing that is
+/// not out yet.
+#[tokio::test]
+async fn the_latest_releases_are_by_month() {
+    let today = Timestamp::now();
+    let on = |days: i64| today.sub(days * DAY).rfc3339()[..10].to_string();
+    // The less popular one is the newer one.
+    let films = [(401, 1), (402, 0), (403, -3), (404, 62), (405, 400)];
+    let films = films.map(|(id, days)| Title {
+        date: on(days),
+        votes: Some(0),
+        ..listed(id, "movie", &format!("Film {id}"), &["Horror"], "en")
+    });
+    let s = Setup::with(films.to_vec()).await;
+    let router = s.router(Lets::Requests, &[&s.shows, &s.films]).await;
+    let latest = page_of(&router, "ann", "?type=movies&genre=horror&era=latest").await;
+    let rows = row_titles(&latest, "group");
+    let shown: Vec<String> = rows.iter().flat_map(|row| items(&latest, row)).collect();
+    assert_eq!(shown, ["Film 402", "Film 401", "Film 404"], "{rows:?}");
+}
+
+/// A rating leaves out what is rated lower, what few people voted on, and a
+/// title of a library that no list says the rating of.
+#[tokio::test]
+async fn a_rating_narrows_every_page() {
+    let film = |(id, rating, votes): (i64, f64, i64)| Title {
+        rating: Some(rating),
+        votes: Some(votes),
+        ..listed(id, "movie", &format!("Film {id}"), &["Horror"], "en")
+    };
+    let films = [
+        (501, 8.4, 900),
+        (502, 8.0, 50),
+        (503, 7.9, 900),
+        (504, 9.5, 10),
+    ];
+    let s = Setup::with(films.map(film).to_vec()).await;
+    let router = s.router(Lets::Requests, &[&s.shows, &s.films]).await;
+    for era in ["", "&era=fall-2026", "&era=2020s"] {
+        let query = format!("?type=movies&genre=horror&rating=8{era}");
+        let page = page_of(&router, "ann", &query).await;
+        let mut shown = items(&page, "Most Popular");
+        shown.sort();
+        assert_eq!(shown, ["Film 501", "Film 502"], "{era}");
+    }
+    let all = page_of(&router, "ann", "?type=movies&rating=8").await;
+    assert_eq!(all["rows"], serde_json::json!([]), "two are no row");
 }

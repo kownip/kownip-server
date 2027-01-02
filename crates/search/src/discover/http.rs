@@ -9,11 +9,12 @@ use http::StatusCode;
 use moss_metadata::tmdb::Showcase;
 use moss_platform::api::{self, Failure, Query as QueryString};
 use moss_platform::identity::{self, CurrentUser};
+use moss_platform::timestamp::Timestamp;
 use serde::Serialize;
 
-use super::build::{LEAST_VOTES, SHORTEST_ROW};
+use super::build::{days_before, LEAST_VOTES, SHORTEST_ROW};
 use super::studio::Studio;
-use super::topic::{Era, Language, Topic, Type, ERAS};
+use super::topic::{Era, EraChoice, Language, Topic, Type, RATINGS};
 use super::{taste, Reader, Reason, RowKind, Work};
 use crate::http::HitJson;
 use crate::{Handler, Scope};
@@ -146,7 +147,7 @@ struct DiscoverJson {
     genres: Vec<GenreJson>,
     studios: Vec<&'static Studio>,
     languages: Vec<&'static Language>,
-    eras: &'static [Era],
+    eras: Vec<EraChoice>,
     rows: Vec<RowJson>,
 }
 
@@ -200,6 +201,11 @@ impl Handler {
     }
 }
 
+/// The eras someone can choose from now.
+fn eras() -> Vec<EraChoice> {
+    Era::choices(&days_before(Timestamp::now(), 0))
+}
+
 /// The topic that `request` asks for.
 fn topic(request: &Request) -> Result<Option<Topic>, Failure> {
     let values = QueryString::parse(request.uri().query().unwrap_or_default())?;
@@ -210,7 +216,7 @@ fn topic(request: &Request) -> Result<Option<Topic>, Failure> {
             .allowed(allowed)
             .error(api::codes::INVALID_KIND, message)
     };
-    let narrows = ["genre", "studio", "language", "era"];
+    let narrows = ["genre", "studio", "language", "era", "rating"];
     let of = match given("type") {
         Some(name) => Type::ALL.into_iter().find(|of| of.id() == name),
         None if narrows.iter().all(|name| given(name).is_none()) => return Ok(None),
@@ -238,9 +244,14 @@ fn topic(request: &Request) -> Result<Option<Topic>, Failure> {
         topic = in_it.ok_or_else(|| refused("language", codes))?;
     }
     if let Some(id) = given("era") {
-        let ids = || ERAS.iter().map(|era| era.id.to_string()).collect();
+        let ids = || eras().into_iter().map(|era| era.id).collect();
         let in_it = topic.in_era(id);
         topic = in_it.ok_or_else(|| refused("era", ids()))?;
+    }
+    if let Some(least) = given("rating") {
+        let in_it = topic.in_rating(least);
+        let allowed = || RATINGS.map(|least| least.to_string()).to_vec();
+        topic = in_it.ok_or_else(|| refused("rating", allowed()))?;
     }
     Ok(Some(topic))
 }
@@ -287,7 +298,7 @@ pub(crate) async fn discover(
             genres,
             studios,
             languages,
-            eras: ERAS,
+            eras: eras(),
             rows: Vec::new(),
         };
         return Ok(api::write_json(StatusCode::OK, &none));
@@ -366,7 +377,7 @@ pub(crate) async fn discover(
         genres,
         studios,
         languages,
-        eras: ERAS,
+        eras: eras(),
         rows,
     };
     Ok(api::write_json(StatusCode::OK, &page))

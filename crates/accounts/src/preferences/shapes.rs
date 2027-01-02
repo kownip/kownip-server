@@ -54,7 +54,16 @@ const SEARCH_VIEWS: &[&str] = &["list", "cards"];
 const SUBTITLE_MODES: &[&str] = &["off", "foreign_only", "always"];
 const SWIPE_ACTIONS: &[&str] = &["none", "play", "restart", "watched", "search"];
 const DISCOVER_TYPES: &[&str] = &["movies", "shows"];
-const DISCOVER_ERAS: &[&str] = &["2020s", "2010s", "2000s", "1990s", "1980s", "before-1980"];
+const DISCOVER_ERAS: &[&str] = &[
+    "latest",
+    "2020s",
+    "2010s",
+    "2000s",
+    "1990s",
+    "1980s",
+    "before-1980",
+];
+const DISCOVER_SEASONS: &[&str] = &["winter", "spring", "summer", "fall"];
 /// How the Discover page shows its titles.
 const DISCOVER_VIEWS: &[&str] = &["bands", "shelves"];
 /// The most pins on the Discover page.
@@ -686,7 +695,11 @@ fn discover(map: &Map<String, Value>) -> Check {
     let pinned = list(pinned, "pinned", MAX_TOPICS)?;
     for (i, pin) in pinned.iter().enumerate() {
         let path = format!("pinned[{i}]");
-        let pin_map = object(pin, &path, &["type", "genre", "studio", "language", "era"])?;
+        let pin_map = object(
+            pin,
+            &path,
+            &["type", "genre", "studio", "language", "era", "rating"],
+        )?;
         if !pin_map.contains_key("type") {
             return Err(fail(
                 join(&path, "type"),
@@ -696,7 +709,17 @@ fn discover(map: &Map<String, Value>) -> Check {
             ));
         }
         one_of(pin_map, &path, "type", DISCOVER_TYPES)?;
-        one_of(pin_map, &path, "era", DISCOVER_ERAS)?;
+        let is_year = |year: &str| {
+            let plain = year.len() == 4 && year.bytes().all(|b| b.is_ascii_digit());
+            plain && (year.starts_with("19") || year.starts_with("20"))
+        };
+        let is_era = |id: &str| {
+            let season = id.split_once('-');
+            DISCOVER_ERAS.contains(&id)
+                || season.is_some_and(|(s, y)| DISCOVER_SEASONS.contains(&s) && is_year(y))
+        };
+        text(pin_map, &path, "era", 11, "the id of an era", is_era)?;
+        whole(pin_map, &path, "rating", 6, 8)?;
         let is_code = |code: &str| code.len() == 2 && code.bytes().all(|b| b.is_ascii_lowercase());
         text(pin_map, &path, "language", 2, "an ISO 639-1 code", is_code)?;
         let is_slug = |id: &str| {

@@ -183,6 +183,10 @@ pub struct Title {
     pub collection: String,
     /// The popularity score.
     pub popularity: f64,
+    /// How many people voted, as the lists say it; `None` answers 1000.
+    pub votes: Option<i64>,
+    /// Their mean vote, as the lists say it; `None` answers 7.5.
+    pub rating: Option<f64>,
     /// The alternative titles.
     pub aliases: Vec<Alias>,
     /// The seasons, for a series.

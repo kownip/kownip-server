@@ -6,7 +6,7 @@ import { sameStudios } from '../discover/topics'
     stay as they are while moss makes newer ones: those come the next time the page opens. */
 export const discoverQuery = (topic?: DiscoverTopic) =>
   queryOptions({
-    queryKey: ['discover', topic?.type ?? '', topic?.genre ?? '', topic?.language ?? '', topic?.era ?? '', topic?.studio ?? ''],
+    queryKey: ['discover', topic?.type ?? '', topic?.genre ?? '', topic?.language ?? '', topic?.era ?? '', topic?.studio ?? '', topic?.rating ?? ''],
     queryFn: () => getDiscover(topic),
     refetchInterval: (query) => (waiting(query.state.data) ? POLL.live : false),
   })

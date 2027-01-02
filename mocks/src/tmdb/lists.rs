@@ -1,6 +1,6 @@
 //! TMDB's lists over the stub's catalogue. The stub has no votes, keywords ids
 //! or streaming services of its own, so it makes them up: every title has 1000
-//! votes of 7.5, Netflix has every title, Apple TV those with an even id, and
+//! votes of 7.5 unless it says otherwise, Netflix has every title, Apple TV those with an even id, and
 //! no other service has any.
 
 use std::collections::BTreeMap;
@@ -63,6 +63,21 @@ fn ids(names: &[String], known: &[(&str, i64)]) -> Vec<i64> {
         .collect()
 }
 
+fn votes(title: &Title) -> i64 {
+    title.votes.unwrap_or(1000)
+}
+
+fn rating(title: &Title) -> f64 {
+    title.rating.unwrap_or(7.5)
+}
+
+/// Whether `day` is not outside the days that `params` asks for.
+fn within(params: &BTreeMap<String, String>, field: &str, day: &str) -> bool {
+    let asked = |end: &str| params.get(&format!("{field}.{end}"));
+    asked("gte").is_none_or(|from| day >= from.as_str())
+        && asked("lte").is_none_or(|until| day <= until.as_str())
+}
+
 /// One page, from 1, of `titles`, the most popular first.
 fn answer(state: &Arc<Mutex<State_>>, mut titles: Vec<Title>, page: usize) -> Response {
     titles.sort_by(|a, b| b.popularity.total_cmp(&a.popularity).then(a.id.cmp(&b.id)));
@@ -73,16 +88,18 @@ fn answer(state: &Arc<Mutex<State_>>, mut titles: Vec<Title>, page: usize) -> Re
         .map(|title| {
             let mut item = list_item(state, title);
             item["genre_ids"] = json!(ids(&title.genres, GENRES));
-            item["vote_average"] = json!(7.5);
-            item["vote_count"] = json!(1000);
+            item["vote_average"] = json!(rating(title));
+            item["vote_count"] = json!(votes(title));
             item
         })
         .collect();
     result_page(items)
 }
 
-/// `/discover/{movie|tv}`: genres, keywords, companies, networks,
-/// language, service and page.
+/// `/discover/{movie|tv}`: genres, keywords, companies, networks, language,
+/// votes, dates, service and page. An `air_date.gte` without an `air_date.lte`
+/// is left alone: the dates of the catalogue stand still, and what is new on a
+/// service would run out.
 pub(super) async fn discover(
     State(state): State<Arc<Mutex<State_>>>,
     Path(kind): Path<String>,
@@ -114,6 +131,22 @@ pub(super) async fn discover(
             title.kind == kind
                 && all.iter().all(|id| genres.contains(id))
                 && !none.iter().any(|id| genres.contains(id))
+                && params
+                    .get("vote_count.gte")
+                    .and_then(|least| least.parse().ok())
+                    .is_none_or(|least: i64| votes(title) >= least)
+                && params
+                    .get("vote_average.gte")
+                    .and_then(|least| least.parse().ok())
+                    .is_none_or(|least: f64| rating(title) >= least)
+                && within(&params, "first_air_date", &title.date)
+                && within(&params, "primary_release_date", &title.date)
+                && (!params.contains_key("air_date.lte")
+                    || title
+                        .seasons
+                        .values()
+                        .flatten()
+                        .any(|episode| within(&params, "air_date", &episode.air_date)))
                 && one_of(&any, ids(&title.keywords, KEYWORDS))
                 && one_of(&companies, ids(&title.companies, COMPANIES))
                 && one_of(&networks, ids(&title.networks, NETWORKS))
