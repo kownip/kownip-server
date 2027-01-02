@@ -305,6 +305,16 @@ impl Release {
         let today = days_before(now, 0);
         match topic.era()? {
             Era::Years(..) => None,
+            Era::Days(first, last) => {
+                let rows = [("popular", "Most Popular"), ("more", "More to Explore")];
+                let days = (first.to_string(), last.to_string());
+                let mut release = Release::new(&rows, days);
+                if release.days.until < new_since(now) {
+                    // Who liked it has voted by now.
+                    release.days.min_votes = least_votes(Some(topic));
+                }
+                Some(vec![release])
+            }
             Era::Season(season, year) => {
                 let days = season.days(year);
                 let rows: &[_] = if series {
@@ -357,8 +367,8 @@ impl Release {
             .collect()
     }
 
-    /// Nobody has voted on most of what is new, so that is no matter unless a
-    /// rating is asked for.
+    /// Nobody has voted on most of what is new, so that is no matter unless the
+    /// days are long ago or a rating is asked for.
     fn lists(days: &Filter, pages: i64, taste: Taste, topic: &Topic) -> Vec<Ask> {
         let series = topic.of.is_series();
         let filters = filters(taste, Some(topic), series).into_iter();
@@ -366,7 +376,7 @@ impl Release {
             .flat_map(|filter| {
                 (1..=pages).map(move |page| Filter {
                     page,
-                    min_votes: topic.rating().map_or(0, |_| LEAST_VOTES),
+                    min_votes: topic.rating().map_or(days.min_votes, |_| LEAST_VOTES),
                     since: days.since.clone(),
                     aired_until: days.aired_until.clone(),
                     from: days.from.clone(),

@@ -8437,7 +8437,8 @@ paths:
         popular first. `latest`
         has a row for each month (`December 2026`), the newest first, and for
         shows `Returning Shows` at the end. Without a `genre` each genre has a
-        row of what is new. A page of a `type`
+        row of what is new. Two days (`2019-03-01..2020-02-29`, both included)
+        are such an era too, with the rows of a season of movies. A page of a `type`
         alone is there at the first look; a narrower one is made when it is
         first asked for, which takes some seconds.
       tags: [user, admin]
@@ -17517,9 +17518,11 @@ components:
         eras:
           type: array
           description: |
-            The values of `era` to choose from, the newest first: `latest`, the
-            next season, this one and four before it, and the decades. An older
-            season can be asked for too.
+            The values of `era` to choose from, the newest first, in steps that
+            grow: `latest`, the seasons from the next one back through the two
+            full years before this one, single years down to the first of a
+            decade (at least ten), and the decades before that. An older season
+            or year and a newer decade can be asked for too.
           items:
             type: object
             required: [id, name]
@@ -19731,8 +19734,8 @@ components:
         not on it.
     DiscoverEra:
       type: string
-      pattern: "^(latest|(winter|spring|summer|fall)-(19|20)[0-9]{2}|20[012]0s|19[89]0s|before-1980)$"
-      examples: [latest, fall-2026, 1990s, before-1980]
+      pattern: "^(latest|(winter|spring|summer|fall)-(19|20)[0-9]{2}|(19|20)[0-9]{2}|20[0-9]0s|19[89]0s|before-1980|(19|20)[0-9]{2}-[0-9]{2}-[0-9]{2}[.]{2}(19|20)[0-9]{2}-[0-9]{2}-[0-9]{2})$"
+      examples: [latest, "2019-03-01..2020-02-29", fall-2026, "2019", 1990s, before-1980]
       description: |
         When a film came out, or a series began. Winter begins on December 22 of
         the year before, spring on March 22, summer on June 21 and fall on

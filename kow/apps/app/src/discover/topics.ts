@@ -10,7 +10,16 @@ export const TYPES: readonly { type: Type; name: string }[] = [
   { type: 'shows', name: 'Shows' },
 ]
 /** The latest releases, a season or some years. moss says which ones there are to choose from; a pin can have an older season. */
-const ERA = /^(?:latest|(?:winter|spring|summer|fall)-(?:19|20)\d\d|20[012]0s|19[89]0s|before-1980)$/
+const ERA = /^(?:latest|(?:winter|spring|summer|fall)-(?:19|20)\d\d|(?:19|20)\d\d|20\d0s|19[89]0s|before-1980)$/
+/** Two days that the person set, the first and the last: `2019-03-01..2020-02-29`. */
+const DAYS = /^((?:19|20)\d\d-\d\d-\d\d)\.\.((?:19|20)\d\d-\d\d-\d\d)$/
+const isDay = (day: string): boolean => { const at = new Date(`${day}T00:00:00Z`); return !Number.isNaN(at.getTime()) && at.toISOString().startsWith(day) }
+
+/** The first and the last day of an era that the person set; nothing for another era, or when they are no days or in the wrong order. */
+export function daysOf(era: string | undefined): [first: string, last: string] | undefined {
+  const [, first, last] = DAYS.exec(era ?? '') ?? []
+  return first && last && isDay(first) && isDay(last) && first <= last ? [first, last] : undefined
+}
 /** The lowest ratings to choose from, of 10. */
 export const RATINGS = [8, 7, 6] as const
 /** The most that moss keeps. */
@@ -51,7 +60,7 @@ export function parseTopic(raw: unknown): DiscoverTopic | undefined {
   const old = typeof raw.type === 'string' && Object.hasOwn(OLD_TYPES, raw.type) ? OLD_TYPES[raw.type] : undefined
   const type = old?.type ?? TYPES.find((one) => one.type === raw.type)?.type
   if (!type) return undefined
-  const era = typeof raw.era === 'string' && ERA.test(raw.era) ? raw.era : undefined
+  const era = typeof raw.era === 'string' && (ERA.test(raw.era) || daysOf(raw.era)) ? raw.era : undefined
   // A number in a pin, text in the address.
   const rating = RATINGS.find((one) => String(one) === String(raw.rating))
   const named = typeof raw.genre === 'string' && raw.genre.trim() ? genreId(raw.genre, old?.inside) : old?.inside
@@ -79,8 +88,15 @@ export const languageName = (code: string): string => new Intl.DisplayNames(['en
 
 const words = (id: string): string => id.split('-').filter(Boolean).map((word) => word[0]!.toUpperCase() + word.slice(1)).join(' ')
 
-/** "Fall 2026", "1990s", "Before 1980". */
-export const eraName = (id: string): string => (id === 'latest' ? 'Latest Releases' : /^\d/.test(id) ? id : words(id))
+const DATES = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeZone: 'UTC' })
+
+/** "Fall 2026", "2019", "1990s", "Before 1980", "Mar 1, 2019 – Feb 29, 2020". */
+export function eraName(id: string): string {
+  const days = daysOf(id)
+  // The spaces around its dash are thin ones.
+  return days ? DATES.formatRange(new Date(days[0]), new Date(days[1])).replace(/\s*–\s*/, ' – ') : wordsOfEra(id)
+}
+const wordsOfEra = (id: string): string => (id === 'latest' ? 'Latest Releases' : /^\d/.test(id) ? id : words(id))
 
 /** The names that the words of their id do not give. */
 const GENRE_NAMES: [id: string, name: string][] = [
@@ -105,9 +121,9 @@ export const studioName = (id: string): string => STUDIO_NAMES[id] ?? words(id)
 
 /** "French Noir Shows", "Fall 2026 Anime Shows", "Latest Movies", "1980s Movies", "Movies Before 1980", "Noir Movies Rated 8+". */
 export function topicName({ type, genre, studio, language, era, rating }: DiscoverTopic): string {
-  const old = era === 'before-1980'
+  const last = era === 'before-1980' || daysOf(era) !== undefined
   const name = TYPES.find((one) => one.type === type)!.name
-  return [era === 'latest' ? 'Latest' : !old && era && eraName(era), language && languageName(language), studio && studioName(studio), genre && genreName(genre), name, old && eraName(era), rating && `Rated ${rating}+`].filter(Boolean).join(' ')
+  return [era === 'latest' ? 'Latest' : !last && era && eraName(era), language && languageName(language), studio && studioName(studio), genre && genreName(genre), name, last && era && eraName(era), rating && `Rated ${rating}+`].filter(Boolean).join(' ')
 }
 
 /** How the page shows its titles: a band of tiles for each row, or a line for each. An older kownip had a third view, and who chose it gets bands. */

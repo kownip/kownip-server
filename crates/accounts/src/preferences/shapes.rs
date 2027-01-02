@@ -4,6 +4,7 @@
 //! default), so a client saves only what the person changed. A field the key
 //! does not name is refused: a new field needs a release of moss that names it.
 
+use moss_platform::timestamp::Timestamp;
 use std::collections::HashSet;
 
 use serde_json::{Map, Value};
@@ -54,15 +55,6 @@ const SEARCH_VIEWS: &[&str] = &["list", "cards"];
 const SUBTITLE_MODES: &[&str] = &["off", "foreign_only", "always"];
 const SWIPE_ACTIONS: &[&str] = &["none", "play", "restart", "watched", "search"];
 const DISCOVER_TYPES: &[&str] = &["movies", "shows"];
-const DISCOVER_ERAS: &[&str] = &[
-    "latest",
-    "2020s",
-    "2010s",
-    "2000s",
-    "1990s",
-    "1980s",
-    "before-1980",
-];
 const DISCOVER_SEASONS: &[&str] = &["winter", "spring", "summer", "fall"];
 /// How the Discover page shows its titles.
 const DISCOVER_VIEWS: &[&str] = &["bands", "shelves"];
@@ -715,10 +707,21 @@ fn discover(map: &Map<String, Value>) -> Check {
         };
         let is_era = |id: &str| {
             let season = id.split_once('-');
-            DISCOVER_ERAS.contains(&id)
+            let decade = id.strip_suffix("0s").map(|decade| format!("{decade}0"));
+            let is_day = |day: &str| {
+                let at = Timestamp::parse_rfc3339(&format!("{day}T00:00:00Z"));
+                let is_real = at.is_some_and(|at| at.rfc3339().starts_with(day));
+                is_real && day.get(..4).is_some_and(is_year)
+            };
+            if let Some((first, last)) = id.split_once("..") {
+                return is_day(first) && is_day(last) && first <= last;
+            }
+            ["latest", "before-1980"].contains(&id)
+                || is_year(id)
+                || decade.is_some_and(|first| is_year(&first) && *first >= *"1980")
                 || season.is_some_and(|(s, y)| DISCOVER_SEASONS.contains(&s) && is_year(y))
         };
-        text(pin_map, &path, "era", 11, "the id of an era", is_era)?;
+        text(pin_map, &path, "era", 22, "the id of an era", is_era)?;
         whole(pin_map, &path, "rating", 6, 8)?;
         let is_code = |code: &str| code.len() == 2 && code.bytes().all(|b| b.is_ascii_lowercase());
         text(pin_map, &path, "language", 2, "an ISO 639-1 code", is_code)?;
