@@ -11,9 +11,8 @@
 .rqt-list { display: flex; gap: 16px; margin: 0; padding: 18px var(--td-pad) 6px; overflow-x: auto; scroll-padding-inline: var(--td-pad); scroll-snap-type: x proximity; scrollbar-width: none; list-style: none; }
 .rqt-list li { flex: none; width: 216px; scroll-snap-align: start; }
 .rqt-card { display: block; width: 100%; padding: 0; border: 0; border-radius: var(--radius-item); background: none; color: var(--meta); font: inherit; text-align: start; cursor: pointer; }
-.rqt-pic { display: block; aspect-ratio: 16 / 9; overflow: hidden; border-radius: var(--radius-item); transition: scale var(--dur-base) var(--ease-press); }
+.rqt-pic { display: block; aspect-ratio: 16 / 9; overflow: hidden; border-radius: var(--radius-item); }
 .rqt-pic[data-material='tile'] { border: 0; background: var(--skeleton); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; }
-.rqt-card:active .rqt-pic { scale: 0.96; transition: scale var(--dur-instant) var(--ease-out); }
 .rqt-pic img { display: block; width: 100%; height: 100%; object-fit: cover; opacity: 0.72; transition: opacity var(--dur-fast) var(--ease-soft); }
 .rqt-card:is(:hover, [aria-pressed='true']) img { opacity: 1; }
 .rqt-mark { position: absolute; bottom: 8px; left: 8px; display: grid; place-items: center; min-width: 28px; height: 28px; border-radius: var(--radius-key); background: color-mix(in srgb, var(--ground) 74%, transparent); color: var(--text); font-size: var(--fs-2xs); font-weight: 600; }
