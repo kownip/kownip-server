@@ -301,15 +301,17 @@ fn cases() -> Vec<Case> {
             good: vec![
                 json!({"version": 1}),
                 json!({"version": 1, "pinned": []}),
-                json!({"version": 1, "view": "wall"}),
+                json!({"version": 1, "view": "shelves"}),
                 json!({"version": 1, "pinned": [
                     {"type": "movies", "era": "before-1980"},
                     {"type": "shows", "language": "fr", "era": "2010s", "genre": "noir"},
+                    {"type": "movies", "genre": "horror", "studio": "a24"},
                 ]}),
             ],
             bad: vec![
                 json!({"version": 1, "pinned": "movies"}),
                 json!({"version": 1, "view": "table"}),
+                json!({"version": 1, "view": "wall"}),
                 json!({"version": 1, "pinned": ["movies"]}),
                 json!({"version": 1, "pinned": [{"language": "fr"}]}),
                 json!({"version": 1, "pinned": [{"type": "anime"}]}),
@@ -317,6 +319,7 @@ fn cases() -> Vec<Case> {
                 json!({"version": 1, "pinned": [{"type": "movies", "era": "1800s"}]}),
                 json!({"version": 1, "pinned": [{"type": "movies", "language": "French"}]}),
                 json!({"version": 1, "pinned": [{"type": "movies", "genre": " "}]}),
+                json!({"version": 1, "pinned": [{"type": "movies", "genre": "horror", "studio": "A24"}]}),
                 json!({"version": 1, "pinned": [{"type": "shows", "genre": "anime"}, {"type": "shows", "genre": "anime"}]}),
                 json!({"version": 1, "pins": []}),
             ],

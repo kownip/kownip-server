@@ -1,16 +1,16 @@
 // `#/discover`: a band of titles for each thing the person likes to watch, then what is popular on streaming services. Movies and
-// Shows (`?type=shows`) have a band for each genre, and a genre (`&genre=noir`) only its own titles. moss makes the rows
+// Shows (`?type=shows`) have a band for each genre, and a genre (`&genre=noir`) only its own titles, also of one studio. moss makes the rows
 // (GET /api/v1/discover). A tile opens the title's details over the page, so that closing them leads back to the same place.
 import { useId, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router'
 import { Chips, ChevronIcon, Collapse, DiscoverIcon, EmptyState, ErrorPanel, Menu, PinIcon, SlidersIcon, tabPanelId, useAcquisition, ViewSwitch, type DiscoverAnswer, type DiscoverTopic, type MenuEntry } from '@kow/shared'
-import { discoverQuery, useGenres, waiting } from '../queries/discover'
+import { discoverQuery, useGenres, useStudios, waiting } from '../queries/discover'
 import { RequestCard } from '../search/RequestCard'
 import { Frame } from '../search/SearchPages'
-import { Band, BandSkeleton, Shelf, Wall } from './Band'
+import { Band, BandSkeleton, Shelf } from './Band'
 import type { Item, Row } from './Tile'
-import { MAX_PINS, TYPES, VIEWS, eraName, genreName, isNarrow, languageName, outerGenre, parseTopic, topicKey, topicName, topicSearch, withGenre } from './topics'
+import { MAX_PINS, TYPES, VIEWS, eraName, genreName, isNarrow, languageName, outerGenre, parseTopic, studioName, topicKey, topicName, topicSearch, withGenre } from './topics'
 import { useChoices } from './useChoices'
 import { useWidth } from './useWidth'
 import './DiscoverPage.css'
@@ -38,8 +38,8 @@ function Choice({ label, all, chosen, marked = chosen, options, nameOf, onChoose
   return <Menu label={label} alignStart selection="single" items={items} search={search} triggerClassName="btn" triggerLabel={`${label}: ${name}`}>{name}<ChevronIcon /></Menu>
 }
 
-/** The genre, and behind a button the years and the language: most people look for a genre only. Open from the start when one of those is set. */
-function Filters({ topic, page, genres, onChange }: { topic: DiscoverTopic; page: DiscoverAnswer | undefined; genres: DiscoverAnswer['genres']; onChange: (topic: DiscoverTopic) => void }) {
+/** The genre and its studio, and behind a button the years and the language: most people look for a genre only. Open from the start when one of those is set. */
+function Filters({ topic, page, genres, studios, onChange }: { topic: DiscoverTopic; page: DiscoverAnswer | undefined; genres: DiscoverAnswer['genres']; studios: DiscoverAnswer['studios']; onChange: (topic: DiscoverTopic) => void }) {
   const { pins, known, toggle } = useChoices()
   const id = useId()
   const set = [topic.era, topic.language].filter(Boolean).length
@@ -53,6 +53,7 @@ function Filters({ topic, page, genres, onChange }: { topic: DiscoverTopic; page
       <div>
         <Choice label="Genre" all="All Genres" chosen={topic.genre} marked={outerGenre(topic.genre)} options={genres} nameOf={genreName}
           onChoose={(genre) => onChange(withGenre(topic, genre))} />
+        {topic.genre && <Choice label="Studio" all="All Studios" chosen={topic.studio} options={studios} nameOf={studioName} onChoose={(studio) => onChange({ ...topic, studio })} />}
         <button type="button" className="btn" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
           <SlidersIcon /><span>More Filters</span>{' '}
           {!open && set > 0 && <span className="dv-count">{set} <span className="pb-names">set</span></span>}
@@ -83,6 +84,7 @@ export function DiscoverPage() {
   const topic = parseTopic(Object.fromEntries(params))
   const page = useQuery(discoverQuery(topic))
   const genres = useGenres(topic?.type, page.data)
+  const studios = useStudios(topic, page.data)
   const acquisition = useAcquisition()
   const { pins, view, show: showView } = useChoices()
   const [open, setOpen] = useState<Item | null>(null)
@@ -101,14 +103,14 @@ export function DiscoverPage() {
   const bandWidth = (width - (columns - 1) * COLUMN_GAP) / columns
   const rows = page.data?.rows ?? []
   // The name of a row opens all of it, with the language and the years that are set here.
-  const more = (row: Row) => row.topic && topicSearch(withGenre({ ...topic, type: row.topic.type }, row.topic.genre))
+  const more = (row: Row) => row.topic && topicSearch(withGenre({ ...topic, ...row.topic }, row.topic.genre))
   const services = rows.some((row) => row.kind === 'service')
   const loading = page.isPending || waiting(page.data)
   return (
     <Frame title="Discover" tools={<ViewSwitch label="View" views={VIEWS} value={view} onChange={showView} />}>
       <div className="dv sr-wide" ref={box}>
         <Chips label="Discover" tabs={tabs} value={tab} onChange={(id) => show(tabs.find((one) => one.id === id)?.topic)} />
-        {topic && <Filters topic={topic} page={page.data} genres={genres} onChange={show} />}
+        {topic && <Filters topic={topic} page={page.data} genres={genres} studios={studios} onChange={show} />}
         <div className="dv" role="tabpanel" id={tabPanelId(tab)} aria-labelledby={`tab-${tab}`}>
           {page.isError && !page.data && <ErrorPanel error={page.error} title="Couldn't load Discover" onRetry={() => void page.refetch()} />}
           {loading && <p className="sr-hint" role="status">{topic ? `Looking for ${topicName(topic)}…` : 'Looking for titles you may like…'}</p>}
@@ -118,11 +120,10 @@ export function DiscoverPage() {
           )}
           {page.data?.status === 'ready' && rows.length === 0 && (
             <EmptyState icon={<DiscoverIcon />}>
-              {topic ? `There are not enough titles of this kind. Choose another ${topic.language || topic.era ? 'language or other years' : 'genre'}.`
+              {topic ? `There are not enough titles of this kind. Choose another ${topic.studio ? 'studio' : topic.language || topic.era ? 'language or other years' : 'genre'}.`
                 : acquisition ? 'Watch a few films or series, and titles like them show here.' : 'Watch a few films or series, and titles like them from your libraries show here.'}
             </EmptyState>
           )}
-          {rows.length > 0 && view === 'wall' && <Wall rows={rows} seed={page.data?.built_at ?? ''} onOpen={setOpen} />}
           {rows.length > 0 && view === 'shelves' && <div className="dv-rows">{rows.map((row) => <Shelf key={row.id} row={row} more={more(row)} onOpen={setOpen} />)}</div>}
           {rows.length > 0 && view === 'bands' && (
             <div className="dv-rows" data-columns={columns}>

@@ -123,9 +123,10 @@ const home = followDoc<Schemas['HomePreference']>('home', { version: 1 }, [oneKe
 /** The badges on posters. */
 const badges = followDoc<Schemas['BadgesPreference']>('badges', { version: 1 }, [oneKey(BADGE_CHOICES)], { exact: true })
 
-/** What the person pinned on Discover. Pins of an older kownip have other types, and the names of genres. */
+/** What the person pinned on Discover, and the view. Pins of an older kownip have other types, and the names of genres, and it had a
+    view that is gone: moss would refuse a save that has any of them. */
 const discover = followDoc<Schemas['DiscoverPreference']>('discover', { version: 1 }, [oneKey(DISCOVER_CHOICES)], {
-  exact: true, upgrade: (doc) => ({ ...doc, ...DISCOVER_CHOICES.parse(doc) }),
+  exact: true, upgrade: (doc) => ({ version: doc.version, ...DISCOVER_CHOICES.parse(doc) }),
 })
 
 /** Every document whose settings live in localStorage too. The documents that the client reads from moss on demand

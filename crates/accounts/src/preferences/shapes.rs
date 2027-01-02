@@ -56,7 +56,7 @@ const SWIPE_ACTIONS: &[&str] = &["none", "play", "restart", "watched", "search"]
 const DISCOVER_TYPES: &[&str] = &["movies", "shows"];
 const DISCOVER_ERAS: &[&str] = &["2020s", "2010s", "2000s", "1990s", "1980s", "before-1980"];
 /// How the Discover page shows its titles.
-const DISCOVER_VIEWS: &[&str] = &["bands", "wall", "shelves"];
+const DISCOVER_VIEWS: &[&str] = &["bands", "shelves"];
 /// The most pins on the Discover page.
 const MAX_TOPICS: usize = 20;
 const CALENDAR_VIEWS: &[&str] = &["month", "week", "list"];
@@ -676,7 +676,7 @@ fn calendar(map: &Map<String, Value>) -> Check {
 }
 
 /// `pinned` holds what the user pinned on the Discover page, in their order.
-/// Which languages and genres there are is for that page to know.
+/// Which languages, genres and studios there are is for that page to know.
 fn discover(map: &Map<String, Value>) -> Check {
     top(map, &["pinned", "view"])?;
     one_of(map, "", "view", DISCOVER_VIEWS)?;
@@ -686,7 +686,7 @@ fn discover(map: &Map<String, Value>) -> Check {
     let pinned = list(pinned, "pinned", MAX_TOPICS)?;
     for (i, pin) in pinned.iter().enumerate() {
         let path = format!("pinned[{i}]");
-        let pin_map = object(pin, &path, &["type", "language", "era", "genre"])?;
+        let pin_map = object(pin, &path, &["type", "genre", "studio", "language", "era"])?;
         if !pin_map.contains_key("type") {
             return Err(fail(
                 join(&path, "type"),
@@ -704,6 +704,18 @@ fn discover(map: &Map<String, Value>) -> Check {
             !id.is_empty() && id.bytes().all(plain)
         };
         text(pin_map, &path, "genre", 40, "the id of a genre", is_slug)?;
+        let is_studio = |id: &str| {
+            let plain = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-';
+            !id.is_empty() && id.bytes().all(plain)
+        };
+        text(
+            pin_map,
+            &path,
+            "studio",
+            40,
+            "the id of a studio",
+            is_studio,
+        )?;
         if pinned[..i].contains(pin) {
             return Err(fail(
                 path.clone(),

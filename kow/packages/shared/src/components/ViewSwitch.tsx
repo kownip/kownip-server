@@ -2,12 +2,12 @@ import { useRef, useState, type ReactNode } from 'react'
 import { Segmented } from './Fields'
 import { ViewBandsIcon, ViewCardsIcon, ViewListIcon, ViewShelvesIcon, ViewTableIcon } from '../icons'
 
-export type ViewKind = 'list' | 'cards' | 'table' | 'bands' | 'wall' | 'shelves'
+export type ViewKind = 'list' | 'cards' | 'table' | 'bands' | 'shelves'
 
-const LABELS: Record<ViewKind, string> = { list: 'List', cards: 'Cards', table: 'Table', bands: 'Bands', wall: 'Wall', shelves: 'Shelves' }
+const LABELS: Record<ViewKind, string> = { list: 'List', cards: 'Cards', table: 'Table', bands: 'Bands', shelves: 'Shelves' }
 const ICONS: Record<ViewKind, ReactNode> = {
   list: <ViewListIcon />, cards: <ViewCardsIcon />, table: <ViewTableIcon />,
-  bands: <ViewBandsIcon />, wall: <ViewCardsIcon />, shelves: <ViewShelvesIcon />,
+  bands: <ViewBandsIcon />, shelves: <ViewShelvesIcon />,
 }
 
 /** The switch between the ways to show the same items: a `Segmented` capsule of icons. The search page, the episodes of

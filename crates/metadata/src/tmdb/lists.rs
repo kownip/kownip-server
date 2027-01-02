@@ -63,6 +63,10 @@ pub struct Filter {
     pub without_genres: Vec<i64>,
     /// Keyword ids a title has at least one of.
     pub keywords: Vec<i64>,
+    /// Company ids, of which one made a title.
+    pub companies: Vec<i64>,
+    /// Network ids, of which one showed a series first. Films have none.
+    pub networks: Vec<i64>,
     /// The original language, ISO 639-1.
     pub language: String,
     /// The streaming service that has the title in the client's region, in its
@@ -170,6 +174,12 @@ impl Client {
         }
         if !filter.keywords.is_empty() {
             params.insert("with_keywords", joined(&filter.keywords, "|"));
+        }
+        if !filter.companies.is_empty() {
+            params.insert("with_companies", joined(&filter.companies, "|"));
+        }
+        if !filter.networks.is_empty() {
+            params.insert("with_networks", joined(&filter.networks, "|"));
         }
         if !filter.language.is_empty() {
             params.insert("with_original_language", filter.language.clone());

@@ -1,0 +1,15 @@
+/* A list that scrolls sideways (SideScroll.tsx). It never shows a scroll bar. */
+.side-scroll { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; }
+.side-scroll > ul { grid-area: 1 / 1; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+.side-scroll > ul::-webkit-scrollbar { display: none; }
+
+/* The buttons stand over the ends of the list, and show for a mouse that is over it and for the keyboard. */
+.icon-btn.side-step { grid-area: 1 / 1; z-index: 2; justify-self: start; margin: 0 var(--space-sm); opacity: 0; color: var(--text); pointer-events: none; transition: opacity var(--dur-fast) var(--ease-soft), background-color var(--dur-fast) var(--ease-soft); }
+.side-step[data-end='after'] { justify-self: end; }
+.side-step[aria-disabled='true']:not(:focus, :hover) { visibility: hidden; }
+.side-step:focus-visible:where([data-input-mode="keyboard"] *) { opacity: 1; }
+@media (hover: hover) and (pointer: fine) {
+  .side-scroll:hover > .side-step:not([aria-disabled='true']) { opacity: 1; pointer-events: auto; }
+  /* At the end of the list the button stays under a pointer that is on it, so that one more click does not open the title behind it. */
+  .side-step[aria-disabled='true']:hover { opacity: 0.4; pointer-events: auto; }
+}

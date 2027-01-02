@@ -8410,6 +8410,18 @@ paths:
         `genre` rows of their own instead, such as `adventure-anime`, and each
         of these is a `genre` with `group` rows.
 
+        Between those rows are up to six `studio` rows, each of what one studio,
+        or for live-action shows mostly one network, made of the genre. They are
+        other studios each day, and a title of theirs can be in another row too.
+        With a `studio` the page has only the titles of that studio, in `group`
+        rows. What the libraries hold does not say its studio, so such a page has
+        only titles that TMDB lists for it.
+
+        Each row that the server ranks itself, so each one but a `service` row,
+        is a mix: eight of its first ten titles and six of the next ten are from
+        the better rated part of the titles it could have, and the order within
+        each ten is random. It changes once a day (UTC).
+
         `language` and `era` narrow all of it, so
         `type=shows&genre=noir&language=fr` has French noir shows, and
         `type=movies&era=before-1980` old movies by genre. A page of a `type`
@@ -8426,6 +8438,10 @@ paths:
             The `id` of one of the answer's `genres`, or of a genre inside anime
             or cartoons, as in the `topic` of a row. Needs a `type`.
           schema: { type: string, examples: [noir, adventure-anime] }
+        - name: studio
+          in: query
+          description: The `id` of one of the answer's `studios`. Needs a `genre`.
+          schema: { type: string, examples: [mappa] }
         - name: language
           in: query
           description: A `code` of the answer's `languages`. Needs a `type`.
@@ -17440,7 +17456,7 @@ components:
       additionalProperties: { type: string }
     DiscoverPage:
       type: object
-      required: [status, built_at, genres, languages, eras, rows]
+      required: [status, built_at, genres, studios, languages, eras, rows]
       properties:
         status:
           type: string
@@ -17463,6 +17479,15 @@ components:
             properties:
               id: { type: string, examples: [sci-fi-fantasy] }
               name: { type: string, examples: [Sci-Fi & Fantasy] }
+        studios:
+          type: array
+          description: The studios this page can be narrowed to, by name. Empty without a `genre`.
+          items:
+            type: object
+            required: [id, name]
+            properties:
+              id: { type: string, examples: [mappa] }
+              name: { type: string, examples: [MAPPA] }
         languages:
           type: array
           description: The languages this page can be asked for in, by name. Empty for anime, and without a `type`.
@@ -17491,12 +17516,13 @@ components:
         id: { type: string, examples: [adventure-anime, netflix] }
         kind:
           type: string
-          enum: [taste, service, genre, group]
-        title: { type: string, examples: [Adventure Anime, Popular on Netflix] }
+          enum: [taste, service, genre, group, studio]
+        title: { type: string, examples: [Adventure Anime, Popular on Netflix, MAPPA] }
         topic:
           description: |
-            The page that has more of the row: its `type` and `genre`. Of `taste`
-            and `genre` rows only. A client adds the `language` and the `era` of
+            The page that has more of the row: its `type` and `genre`, and the
+            `studio` of a `studio` row. `service` and `group` rows have none. A
+            client adds the `language` and the `era` of
             the page that the row is on.
           $ref: "#/components/schemas/DiscoverTopic"
         because:
@@ -17514,7 +17540,9 @@ components:
             none has a rating.
         items:
           type: array
-          description: Films and series, best first.
+          description: |
+            Films and series: mostly well rated ones first, and in a `service` row
+            the most popular first.
           items: { $ref: "#/components/schemas/DiscoverItem" }
     DiscoverItem:
       allOf:
@@ -19657,7 +19685,7 @@ components:
           maxItems: 20
           description: In the user's order, each one once.
           items: { $ref: "#/components/schemas/DiscoverTopic" }
-        view: { type: string, enum: [bands, wall, shelves], description: "`bands`: staggered tiles for each row. `wall`: all titles mixed. `shelves`: a line for each row that scrolls sideways. Absent: `bands`." }
+        view: { type: string, enum: [bands, shelves], description: "`bands`: staggered tiles for each row. `shelves`: a line for each row that scrolls sideways. Absent: `bands`." }
     DiscoverTopic:
       type: object
       description: A mix of `getDiscover`'s parameters.
@@ -19666,6 +19694,7 @@ components:
       properties:
         type: { $ref: "#/components/schemas/DiscoverType" }
         genre: { type: string, maxLength: 40, pattern: "^[a-z-]+$", description: "The `id` of a genre.", examples: [noir] }
+        studio: { type: string, maxLength: 40, pattern: "^[a-z0-9-]+$", description: "The `id` of a studio of the genre.", examples: [mappa] }
         language: { type: string, pattern: "^[a-z]{2}$", description: A `code` of the page's `languages`. }
         era: { $ref: "#/components/schemas/DiscoverEra" }
     DiscoverType:

@@ -197,14 +197,18 @@ test('a value moss refuses keeps the local value, is logged, and does not stop l
   expect(readStored(CARD_SIZE)).toBe('large')
 })
 
-test('Discover pins of an older kownip are read as today\'s, and a save of another field does not send them as they were', async () => {
-  moss.docs.set('discover', { version: 1, pinned: [{ type: 'anime' }, { type: 'series', language: 'fr', genre: 'Noir' }, { type: 'films' }] })
+test('Discover pins and the wall view of an older kownip are read as today\'s, and a save does not send them as they were', async () => {
+  moss.docs.set('discover', { version: 1, pinned: [{ type: 'anime' }, { type: 'series', language: 'fr', genre: 'Noir' }, { type: 'films' }], view: 'wall' })
   await signIn()
   const pinned = [{ type: 'shows', genre: 'anime' }, { type: 'shows', genre: 'noir', language: 'fr' }]
   expect(readStored(DISCOVER_CHOICES)).toEqual({ pinned })
-  writeStored(DISCOVER_CHOICES, { ...readStored(DISCOVER_CHOICES), view: 'wall' })
+  // The view that is gone would make moss refuse every later save.
+  writeStored(DISCOVER_CHOICES, { ...readStored(DISCOVER_CHOICES), pinned: pinned.slice(1) } as typeof DISCOVER_CHOICES.initial)
   await followers.at(-1)!.idle()
-  expect(moss.docs.get('discover')).toEqual({ version: 1, pinned, view: 'wall' })
+  expect(moss.docs.get('discover')).toEqual({ version: 1, pinned: pinned.slice(1) })
+  writeStored(DISCOVER_CHOICES, { ...readStored(DISCOVER_CHOICES), view: 'shelves' })
+  await followers.at(-1)!.idle()
+  expect(moss.docs.get('discover')).toEqual({ version: 1, pinned: pinned.slice(1), view: 'shelves' })
 })
 
 test('a clear of the recent searches follows the user as an empty list', async () => {

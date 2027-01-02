@@ -8,6 +8,8 @@ use moss_metadata::Kind;
 use moss_platform::timestamp::{Timestamp, DAY};
 
 use super::lists::Ask;
+use super::order::{mixed, woven, Dice, POOL};
+use super::studio::{Ids, Studio};
 use super::taste::{self, Profile, Taste, Traits, World, ANIMATION};
 use super::topic::{Topic, Type};
 use super::{Discover, Match, Page, Reader, Reason, Row, RowKind};
@@ -21,6 +23,12 @@ const TASTE_ROWS: usize = 10;
 const ROW_LENGTH: usize = 20;
 /// A row with fewer titles is left out.
 pub(super) const SHORTEST_ROW: usize = 4;
+/// The most rows of studios on the page of a genre, and the fewest titles of a
+/// studio that has one.
+const STUDIO_ROWS: usize = 6;
+const LEAST_OF_STUDIO: usize = 6;
+/// A list of TMDB that is this long has another page.
+const FULL_LIST: usize = 20;
 /// The watched titles of a taste whose recommendations are asked for.
 const LED_BY: usize = 6;
 /// The watched titles a row names.
@@ -240,6 +248,63 @@ struct Scorer {
     profile: Profile,
     /// The keys of its lists of popular titles.
     popular: Vec<String>,
+    /// It is of one studio. Only `popular` says which titles those are: what is
+    /// known of a title does not name its studio.
+    of_studio: bool,
+}
+
+/// A studio that can have a row on the page of a genre.
+struct Maker {
+    studio: &'static Studio,
+    /// The page that has all of it.
+    topic: Topic,
+    /// The lists of its titles.
+    asks: Vec<Ask>,
+    scorer: Scorer,
+}
+
+impl Maker {
+    /// The studios of the page's genre. `watched` is what the user watched of
+    /// that, and `members` the places in it, heaviest first.
+    fn all(topic: &Topic, watched: &[(Traits, f64)], members: &[usize]) -> Vec<Maker> {
+        let Some(taste) = topic.genre().filter(|_| topic.studio().is_none()) else {
+            return Vec::new();
+        };
+        let series = topic.of.is_series();
+        let maker = |studio: &'static Studio| {
+            let of_studio = topic.clone().in_studio(studio.id)?;
+            let filters = filters(taste, Some(&of_studio), series).into_iter();
+            let asks: Vec<Ask> = filters
+                .map(|filter| Ask::Popular(kind_of(series), filter))
+                .collect();
+            let scorer = Scorer {
+                taste,
+                members: Vec::new(),
+                profile: Profile::new(watched, members),
+                popular: asks.iter().map(Ask::key).collect(),
+                of_studio: true,
+            };
+            let genre = Topic::of(topic.of).in_genre(&taste.genre_id())?;
+            Some(Maker {
+                studio,
+                topic: genre.in_studio(studio.id)?,
+                asks,
+                scorer,
+            })
+        };
+        topic.studios().into_iter().filter_map(maker).collect()
+    }
+
+    /// Adds the second page of each of its lists that has one, and answers them.
+    fn ask_more(&mut self, lists: &HashMap<String, Vec<Listed>>) -> Vec<Ask> {
+        let full = |ask: &&Ask| {
+            let list = lists.get(&ask.key());
+            list.is_some_and(|list| list.len() >= FULL_LIST)
+        };
+        let more: Vec<Ask> = self.asks.iter().filter(full).map(second_page).collect();
+        self.scorer.popular.extend(more.iter().map(Ask::key));
+        more
+    }
 }
 
 fn names(list: Option<String>) -> Vec<String> {
@@ -341,6 +406,14 @@ fn all_of(taste: Taste, topic: &Topic, now: Timestamp) -> Vec<Ask> {
         .collect()
 }
 
+/// The page after the first one of a list.
+fn second_page(ask: &Ask) -> Ask {
+    match ask.clone() {
+        Ask::Popular(kind, filter) => Ask::Popular(kind, Filter { page: 2, ..filter }),
+        like => like,
+    }
+}
+
 /// The first day of what is new, ISO.
 fn new_since(now: Timestamp) -> String {
     days_before(now, NEW_DAYS)
@@ -373,6 +446,11 @@ fn filters(taste: Taste, topic: Option<&Topic>, series: bool) -> Vec<Filter> {
     }
     if let Some(era) = topic.and_then(Topic::era) {
         (base.from, base.until) = era.days();
+    }
+    match topic.and_then(Topic::studio).map(|studio| &studio.ids) {
+        Some(Ids::Companies(ids)) => base.companies = ids.to_vec(),
+        Some(Ids::Networks(ids)) => base.networks = ids.to_vec(),
+        None => {}
     }
     match taste.world {
         World::Anime => {
@@ -432,7 +510,8 @@ fn by_turns<T>(a: Vec<T>, b: Vec<T>) -> Vec<T> {
 impl Discover {
     /// Makes the page of `reader`: of everything, rows of their tastes and then
     /// of the services; of a topic, a row for each of its genres, and those the
-    /// user watches come first; of one genre, its titles in a few groups.
+    /// user watches come first; of one genre, its titles in a few groups. Between
+    /// the rows of a page with a genre are some of studios that made it.
     pub(super) async fn build(&self, reader: &Reader, now: Timestamp) -> Result<Page> {
         let held = self.held(reader).await?;
         let topic = reader.topic.as_ref();
@@ -460,12 +539,11 @@ impl Discover {
         // The one genre of the page.
         let only = topic.filter(|topic| topic.parts().is_none());
         let only = only.and_then(Topic::genre);
+        // All that the user watched of the topic, heaviest first.
+        let mut all: Vec<usize> = (0..watched.len()).collect();
+        all.sort_by(|&a, &b| watched[b].1.total_cmp(&watched[a].1).then(a.cmp(&b)));
         let tastes = match (only, topic.and_then(Topic::parts)) {
-            (Some(taste), _) => {
-                let mut members: Vec<usize> = (0..watched.len()).collect();
-                members.sort_by(|&a, &b| watched[b].1.total_cmp(&watched[a].1).then(a.cmp(&b)));
-                vec![(taste, members)]
-            }
+            (Some(taste), _) => vec![(taste, all.clone())],
             (None, None) => taste::tastes(&watched, TASTE_ROWS, Traits::tastes),
             (None, Some(parts)) => {
                 // Anime is one genre of shows, and has its own on its own page.
@@ -508,14 +586,41 @@ impl Discover {
                 members,
                 profile,
                 popular,
+                of_studio: topic.is_some_and(|topic| topic.studio().is_some()),
             });
+        }
+        let mut makers = topic.map_or_else(Vec::new, |topic| Maker::all(topic, &watched, &all));
+        if !makers.is_empty() {
+            asks.extend(makers.iter().flat_map(|maker| maker.asks.clone()));
+            asks.extend(all.iter().take(LED_BY).filter_map(|&i| like(keys[i])));
         }
         // What the services have is of every topic.
         let services = if topic.is_none() { SERVICES } else { &[] };
         for (_, _, ids) in services {
             asks.extend(ids.iter().flat_map(|&id| on_service(id, now)));
         }
-        let (lists, mut complete) = self.lists(asks, now).await?;
+        let (mut lists, mut complete) = self.lists(asks, now).await?;
+
+        // Another order, and other studios, each day.
+        let dice = Dice::new((reader.key(), days_before(now, 0)));
+        let leads_of = |members: &[usize], lists: &HashMap<String, Vec<Listed>>| {
+            let from = members.iter().take(LED_BY);
+            let from: Vec<_> = from.map(|&i| (i, keys[i], watched[i].1)).collect();
+            Leads::new(&from, lists)
+        };
+        let to_all = leads_of(&all, &lists);
+        let none = HashSet::new();
+        makers.retain(|maker| {
+            let found = candidates(reader, &held, &lists, &maker.scorer, &to_all, &none);
+            found.len() >= LEAST_OF_STUDIO
+        });
+        dice.of("studios")
+            .shuffle(&mut makers, |maker| maker.studio.id);
+        makers.truncate(STUDIO_ROWS);
+        let more = makers.iter_mut().flat_map(|maker| maker.ask_more(&lists));
+        let (more, all_there) = self.lists(more.collect(), now).await?;
+        lists.extend(more);
+        complete &= all_there;
 
         let mut ids: HashMap<Key, String> = HashMap::new();
         let mut rows = Vec::new();
@@ -524,21 +629,18 @@ impl Discover {
         let mut shown: HashMap<Key, Traits> = HashMap::new();
         let mut leads: Vec<Leads> = scorers
             .iter()
-            .map(|scorer| {
-                let from = scorer.members.iter().take(LED_BY);
-                let from: Vec<_> = from.map(|&i| (i, keys[i], watched[i].1)).collect();
-                Leads::new(&from, &lists)
-            })
+            .map(|scorer| leads_of(&scorer.members, &lists))
             .collect();
         let mut drafts: Vec<Draft<'_>> = Vec::new();
         for (scorer, leads) in scorers.iter().zip(&leads) {
             let Scorer { taste, members, .. } = scorer;
             let mut found = candidates(reader, &held, &lists, scorer, leads, &used);
             if only.is_some() {
-                drafts.extend(grouped(found, members, now));
+                drafts.extend(grouped(found, members, now, &dice));
                 continue;
             }
-            found.truncate(ROW_LENGTH);
+            found.truncate(POOL);
+            let (found, _) = mixed(found, ROW_LENGTH, quality, &dice.of(&taste.id()));
             if found.len() < SHORTEST_ROW {
                 continue;
             }
@@ -560,7 +662,23 @@ impl Discover {
                 titles: found,
             });
         }
-        for draft in drafts {
+        // A studio takes no title from the other rows: its row without what it is
+        // known for, or that genre without it, would look wrong.
+        makers.truncate(drafts.len());
+        let of_studios = makers.iter().map(|maker| {
+            let mut found = candidates(reader, &held, &lists, &maker.scorer, &to_all, &none);
+            found.truncate(POOL);
+            let Studio { id, name, .. } = maker.studio;
+            Draft {
+                id: id.to_string(),
+                kind: RowKind::Studio,
+                title: name.to_string(),
+                topic: Some(maker.topic.clone()),
+                members: &[],
+                titles: mixed(found, ROW_LENGTH, quality, &dice.of(id)).0,
+            }
+        });
+        for draft in woven(drafts, of_studios.collect()) {
             let mut titles = Vec::with_capacity(draft.titles.len());
             for (key, candidate) in draft.titles {
                 used.insert(key.clone());
@@ -967,8 +1085,8 @@ fn best_match(
     Some((percent, by))
 }
 
-/// The titles that can be in a taste's row, best first: those the user does not
-/// know and no row above has.
+/// The titles that can be in a row, best first: those the user does not know and
+/// no row in `used` has.
 fn candidates<'a>(
     reader: &Reader,
     held: &'a HashMap<Key, Held>,
@@ -979,6 +1097,11 @@ fn candidates<'a>(
 ) -> Vec<(Key, Candidate<'a>)> {
     let taste = scorer.taste;
     let topic = reader.topic.as_ref();
+    let named: Option<HashSet<Key>> = scorer.of_studio.then(|| {
+        let named = scorer.popular.iter().filter_map(|key| lists.get(key));
+        let key = |item: &Listed| Key::Tmdb(item.series, item.id);
+        named.flatten().map(key).collect()
+    });
     let mut candidates: HashMap<Key, Candidate<'a>> = held
         .iter()
         .filter(|(_, title)| title.visible)
@@ -1035,6 +1158,7 @@ fn candidates<'a>(
             candidate.traits.fits(taste)
                 && candidate.traits.is_of(topic)
                 && !used.contains(key)
+                && named.as_ref().is_none_or(|named| named.contains(key))
                 && !held.get(key).is_some_and(|title| title.known)
         })
         .map(|(key, candidate)| {
@@ -1050,21 +1174,23 @@ fn candidates<'a>(
 }
 
 /// The rows of the page of one genre, from its titles, those nearest what the
-/// user watches first. A title is in one row. `members` are the watched titles
-/// of the genre.
+/// user watches first. A title is in one of them. `members` are the watched
+/// titles of the genre.
 fn grouped<'a>(
     titles: Vec<(Key, Candidate<'a>)>,
     members: &'a [usize],
     now: Timestamp,
+    dice: &Dice,
 ) -> Vec<Draft<'a>> {
     type Test<'t> = &'t dyn Fn(&Candidate<'_>) -> bool;
     type Value = fn(&Candidate<'_>) -> f64;
-    /// Moves the titles that pass `test` out of `from`, those with the highest
-    /// value first and at most a row of them; none when they are too few for one.
+    /// Moves a row of the titles that pass `test` out of `from`: of those with
+    /// the highest value, and none when they are too few for a row.
     fn take<'a>(
         from: &mut Vec<(Key, Candidate<'a>)>,
         test: Test<'_>,
         value: Value,
+        dice: &Dice,
     ) -> Vec<(Key, Candidate<'a>)> {
         let (mut fit, others): (Vec<_>, Vec<_>) = from.drain(..).partition(|(_, c)| test(c));
         fit.sort_by(|a, b| {
@@ -1074,11 +1200,13 @@ fn grouped<'a>(
         let rest = fit.split_off(if fit.len() < SHORTEST_ROW {
             0
         } else {
-            fit.len().min(ROW_LENGTH)
+            fit.len().min(POOL)
         });
+        let (row, left) = mixed(fit, ROW_LENGTH, quality, dice);
         *from = others;
+        from.extend(left);
         from.extend(rest);
-        fit
+        row
     }
 
     let mut rows = Vec::new();
@@ -1101,7 +1229,7 @@ fn grouped<'a>(
         // All of a small genre, in one row or in two that are as long.
         n if n <= ROW_LENGTH => n,
         n if small => n.div_ceil(2),
-        _ => ROW_LENGTH,
+        _ => POOL,
     };
     let (id, title) = if members.is_empty() {
         left.sort_by(|a, b| popularity(&b.1).total_cmp(&popularity(&a.1)));
@@ -1110,24 +1238,32 @@ fn grouped<'a>(
         ("picked", "Picked for You")
     };
     let rest = left.split_off(first);
-    add(id, title, members, std::mem::replace(&mut left, rest));
-    let high: Test<'_> = &|title| small || quality(title) >= HIGH_QUALITY;
-    let rated = take(&mut left, high, quality);
+    let (row, others) = mixed(left, ROW_LENGTH, quality, &dice.of(id));
+    left = others;
+    left.extend(rest);
+    add(id, title, members, row);
+    if small {
+        let more = take(&mut left, all, popularity, &dice.of("more"));
+        add("more", "More to Explore", &[], more);
+        return rows;
+    }
+    let high: Test<'_> = &|title| quality(title) >= HIGH_QUALITY;
+    let rated = take(&mut left, high, quality, &dice.of("rated"));
     add("rated", "Highest Rated", &[], rated);
     let since = new_since(now);
     let new: Test<'_> = &|title| title.listed.is_some_and(|item| item.date >= since);
-    let new = take(&mut left, new, popularity);
+    let new = take(&mut left, new, popularity, &dice.of("new"));
     add("new", "New Releases", &[], new);
     let gem: Test<'_> = &|title| {
         quality(title) >= GEM_QUALITY && title.listed.is_some_and(|item| item.votes <= GEM_VOTES)
     };
-    let gems = take(&mut left, gem, quality);
+    let gems = take(&mut left, gem, quality, &dice.of("gems"));
     add("gems", "Hidden Gems", &[], gems);
     let until = last_classic_year(now);
     let old: Test<'_> = &|title| title.traits.year.is_some_and(|year| year <= until);
-    let classics = take(&mut left, old, popularity);
+    let classics = take(&mut left, old, popularity, &dice.of("classics"));
     add("classics", "Classics", &[], classics);
-    let more = take(&mut left, all, popularity);
+    let more = take(&mut left, all, popularity, &dice.of("more"));
     add("more", "More to Explore", &[], more);
     rows
 }
@@ -1194,7 +1330,7 @@ mod tests {
             };
             (Key::Tmdb(item.series, item.id), candidate)
         });
-        let rows = grouped(titles.collect(), members, now).into_iter();
+        let rows = grouped(titles.collect(), members, now, &Dice::new("a day")).into_iter();
         let ids = |row: &Draft<'_>| {
             let id = |(key, _): &(Key, Candidate<'_>)| match key {
                 Key::Tmdb(_, id) => *id,
@@ -1207,31 +1343,37 @@ mod tests {
 
     #[test]
     fn a_large_genre_has_a_row_for_each_thing_to_look_for() {
-        let mut listed: Vec<Listed> = (1..=25).map(|i| of_genre(i, 2015, 900, 7.0)).collect();
+        let mut listed: Vec<Listed> = (1..=30).map(|i| of_genre(i, 2015, 900, 7.0)).collect();
         listed.extend((101..=105).map(|i| of_genre(i, 2015, 5000, 8.5)));
         listed.extend((201..=205).map(|i| of_genre(i, 2026, 900, 7.0)));
         listed.extend((301..=305).map(|i| of_genre(i, 2015, 200, 7.8)));
         listed.extend((401..=405).map(|i| of_genre(i, 1950, 900, 7.0)));
         let rows = groups(&listed, &[]);
-        let firsts: Vec<(&str, i64, usize)> = rows
+        // The hundreds of its ids, and how many titles it has.
+        let of: Vec<(&str, Vec<i64>, usize)> = rows
             .iter()
-            .map(|(title, ids)| (title.as_str(), ids[0], ids.len()))
+            .map(|(title, ids)| {
+                let mut hundreds: Vec<i64> = ids.iter().map(|id| id / 100).collect();
+                hundreds.sort();
+                hundreds.dedup();
+                (title.as_str(), hundreds, ids.len())
+            })
             .collect();
         assert_eq!(
-            firsts,
+            of,
             [
-                ("Most Popular", 1, 20),
-                ("Highest Rated", 101, 5),
-                ("New Releases", 201, 5),
-                ("Hidden Gems", 301, 5),
-                ("Classics", 401, 5),
-                ("More to Explore", 21, 5),
+                ("Most Popular", vec![0], 20),
+                ("Highest Rated", vec![1], 5),
+                ("New Releases", vec![2], 5),
+                ("Hidden Gems", vec![3], 5),
+                ("Classics", vec![4], 5),
+                ("More to Explore", vec![0], 10),
             ]
         );
         // Without enough old ones they are among the others.
-        let rows = groups(&listed[..42], &[]);
+        let rows = groups(&listed[..47], &[]);
         assert!(rows.iter().all(|(title, _)| title != "Classics"));
-        assert_eq!(rows.last().map(|(_, ids)| ids.len()), Some(7));
+        assert_eq!(rows.last().map(|(_, ids)| ids.len()), Some(12));
     }
 
     #[test]
@@ -1246,7 +1388,7 @@ mod tests {
             sizes(22, &[0]),
             [
                 ("Picked for You".to_string(), 11),
-                ("Highest Rated".to_string(), 11)
+                ("More to Explore".to_string(), 11)
             ]
         );
         assert_eq!(sizes(2, &[]), [("Most Popular".to_string(), 2)]);

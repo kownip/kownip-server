@@ -39,7 +39,7 @@ impl Ask {
         match self {
             Ask::Like(kind, id) => format!("like/{}/{id}", name(kind)),
             Ask::Popular(kind, f) => format!(
-                "{}/{}/g{:?}/x{:?}/k{:?}/l{}/s{}/r{}/v{}/p{}{}{}",
+                "{}/{}/g{:?}/x{:?}/k{:?}/l{}/s{}/r{}/v{}/c{:?}/n{:?}/p{}{}{}",
                 if f.best_rated { "rated" } else { "popular" },
                 name(kind),
                 f.genres,
@@ -49,6 +49,8 @@ impl Ask {
                 f.service.unwrap_or(0),
                 !f.since.is_empty(),
                 f.min_votes,
+                f.companies,
+                f.networks,
                 f.page,
                 f.from,
                 f.until,

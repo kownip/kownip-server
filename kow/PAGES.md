@@ -1406,7 +1406,15 @@ Cartoons are genres of both.
 - **Genre first:** the first button under the tabs is a menu of all genres with a search. A chosen genre shows only itself, in every
   view, with rows such as Most Popular, Highest Rated and Hidden Gems. Anime and Cartoons have a row for each genre inside them. The
   button names such an inner genre ("Adventure Anime"), and the menu marks Anime. The language menu has a search too when it is long.
-- **The name of a row** is a link to its genre (`topic` of the row) and keeps the language and years. It opens at the top of the
+- **Studios:** between the rows of a genre are up to six rows of a studio (or, for live-action shows, mostly a network), and others the
+  next day. The name opens the titles of that studio only (`&studio=mappa`). The Studio menu beside Genre is there when a genre is
+  chosen: All Studios leads back to the whole genre. Another genre keeps the studio when it has the same studios (`sameStudios`). The
+  table of studios is on moss (`crates/search/src/discover/studio.rs`); `studioName` in `topics.ts` has the names before moss answers,
+  and `topics.test.ts` compares the two.
+- **The order** is made by moss (`order.rs`): eight of the first ten titles of a row and six of the next ten are from its better rated
+  part, in a random order that changes each day. Service rows are in order of popularity. The web app does not sort them again, except
+  to choose who gets a large tile.
+- **The name of a row** is a link to its genre or studio (`topic` of the row) and keeps the language and years. It opens at the top of the
   page (`state.fromTop`, which `routeScroll.tsx` reads), and Back returns to where the person was. Service rows and the rows of a
   chosen genre have no page of their own.
 - **More Filters** opens the years and the language. It is open at the start when one is set, and says how many are set while it
@@ -1414,15 +1422,18 @@ Cartoons are genres of both.
 - **The address** has the topic (`?type=shows&genre=noir&language=fr`). `topics.ts` reads it, and turns an address or a pin of an
   older kownip into the same topic (`series`, `films`, `anime`, `cartoons`).
 - **Pin** makes a tab of a topic (the `discover` preference on moss). Movies and Shows are tabs already and cannot be pinned.
-- **Three views** (`ViewSwitch`, saved with the account as `view` of the `discover` preference): Bands is the default, Wall mixes the
-  posters of all rows without names, and Shelves has a line for each row that scrolls sideways. All of them draw a title with
-  `Tile.tsx`.
+- **Two views** (`ViewSwitch`, saved with the account as `view` of the `discover` preference): Bands is the default, and Shelves has a
+  line for each row that scrolls sideways. Both draw a title with `Tile.tsx`. An older kownip had a third view, Wall: who chose it
+  gets Bands, and the next save removes the old value.
+- **A shelf has no scroll bar** (`SideScroll.tsx`). A mouse that cannot scroll sideways gets a button at each end that has more, while it
+  is over the shelf. The keyboard reaches the same buttons.
 - **Width:** on an ultrawide window the page takes 90% of the room beside the rail (`wide="most"` of the Shell).
 - **Tiles:** the patterns are in `patterns.ts`, made by `scripts/dev/discover-tiles.py`, and `tiling.test.ts` checks them: no
   straight line cuts a band and no four corners meet. There is one set for phone, tablet and desktop, chosen by the width of the
   band and not of the window. On an ultrawide window two bands stand beside each other.
 - **Who gets a large tile:** four of the five largest go to the best rated titles, and one to a title of the lower half.
-- **The best rated title** of a band (`best`, from moss) has a golden shimmer, on a tile that is neither the largest nor small.
+- **The best rated title** of a band (`best`, from moss) has a golden shimmer, on a tile that is neither the largest nor small. Its glow is a
+  shadow around the tile. Do not put a gold box behind the picture: Safari sometimes painted one over it.
 - **A wide tile** has the wide picture with the logo, a tall one the poster. A tag says Requested or In Library.
 - A click opens the title's details (`RequestCard`) over the page, for a title of a library too, and closing them leads back to the
   same place. Nothing happens on hover.

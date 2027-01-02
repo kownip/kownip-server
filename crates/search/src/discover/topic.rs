@@ -1,9 +1,10 @@
 //! What a Discover page is of when it is not of everything: shows or movies,
-//! and of these only those of one genre, in one language or from one time, such
-//! as noir shows, or French movies of the 1980s.
+//! and of these only those of one genre, by one studio, in one language or from
+//! one time, such as noir shows, or French movies of the 1980s.
 
 use serde::{Deserialize, Serialize};
 
+use super::studio::{self, Studio};
 use super::taste::{Taste, World};
 
 /// Shows or movies.
@@ -199,6 +200,9 @@ pub struct Topic {
     /// One of [`Type::genre_ids`]. None: every genre.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     genre: Option<String>,
+    /// The id of one of [`Topic::studios`]. None: every studio.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    studio: Option<String>,
     /// A code of [`Topic::languages`]. None: every language.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     language: Option<String>,
@@ -213,16 +217,28 @@ impl Topic {
         Topic {
             of,
             genre: None,
+            studio: None,
             language: None,
             era: None,
         }
     }
 
-    /// Only the titles of a genre, when its type has that.
+    /// Only the titles of a genre, when its type has that, by any studio.
     pub fn in_genre(self, id: &str) -> Option<Topic> {
         let known = self.of.pages().iter().any(|genre| genre.genre_id() == id);
         let genre = Some(id.to_string());
-        known.then_some(Topic { genre, ..self })
+        known.then_some(Topic {
+            genre,
+            studio: None,
+            ..self
+        })
+    }
+
+    /// Only the titles of a studio, when its genre has that.
+    pub fn in_studio(self, id: &str) -> Option<Topic> {
+        let found = self.studios().into_iter().find(|s| s.id == id)?;
+        let studio = Some(found.id.to_string());
+        Some(Topic { studio, ..self })
     }
 
     /// Only the titles in a language, when its genre has that.
@@ -236,6 +252,13 @@ impl Topic {
     pub fn in_era(self, id: &str) -> Option<Topic> {
         let era = Some(ERAS.iter().find(|era| era.id == id)?.id.to_string());
         Some(Topic { era, ..self })
+    }
+
+    /// The studios it can be narrowed to: none without a genre, because those of
+    /// anime and of films have nothing in common.
+    pub fn studios(&self) -> Vec<&'static Studio> {
+        let genre = self.genre();
+        genre.map_or_else(Vec::new, |genre| studio::studios(self.of, genre.world))
     }
 
     /// The languages it can be narrowed to. Anime has only one.
@@ -259,8 +282,11 @@ impl Topic {
     }
 
     /// The genres its page has a row for each of. None: its genre has no others
-    /// in it, and the page is of that one.
+    /// in it, or only one studio of it is asked for, and the page is of that one.
     pub fn parts(&self) -> Option<Vec<Taste>> {
+        if self.studio.is_some() {
+            return None;
+        }
         let mut parts = match self.genre() {
             None => self.of.genres(),
             Some(whole) if whole.genre.is_none() => Taste::all_of(whole.world),
@@ -270,6 +296,11 @@ impl Topic {
             parts.retain(|part| speaks(part.world, language.code));
         }
         Some(parts)
+    }
+
+    /// Its studio.
+    pub fn studio(&self) -> Option<&'static Studio> {
+        self.studio.as_deref().and_then(studio::by_id)
     }
 
     /// Its language.
@@ -288,6 +319,7 @@ impl Topic {
     pub fn id(&self) -> String {
         let narrowed = [
             ("genre", &self.genre),
+            ("studio", &self.studio),
             ("language", &self.language),
             ("era", &self.era),
         ];
@@ -300,8 +332,8 @@ impl Topic {
         id
     }
 
-    /// Its name for a person: "Shows", "French Noir Shows", "Movies, Before
-    /// 1980".
+    /// Its name for a person: "Shows", "French Noir Shows", "MAPPA Anime
+    /// Shows", "Movies, Before 1980".
     pub fn name(&self) -> String {
         let genre = self.genre().map(|genre| match genre.world {
             World::Anime | World::Cartoons => genre.title(),
@@ -309,6 +341,7 @@ impl Topic {
         });
         let words = [
             self.language().map(|language| language.name.to_string()),
+            self.studio().map(|studio| studio.name.to_string()),
             genre,
             Some(self.of.name().to_string()),
         ];
@@ -374,6 +407,27 @@ mod tests {
         assert!(anime.languages().is_empty());
         let old = Topic::of(Type::Movies).in_era("before-1980").expect("old");
         assert_eq!(old.name(), "Movies, Before 1980");
+    }
+
+    #[test]
+    fn a_studio_belongs_to_the_genres_that_it_makes() {
+        let of = |of: Type, genre: &str| Topic::of(of).in_genre(genre).expect("genre");
+        let anime = of(Type::Shows, "anime");
+        let mappa = anime.clone().in_studio("mappa").expect("MAPPA");
+        assert_eq!(mappa.id(), "shows/genre=anime/studio=mappa");
+        assert_eq!(mappa.name(), "MAPPA Anime Shows");
+        assert!(anime.parts().is_some() && mappa.parts().is_none());
+        assert!(of(Type::Shows, "isekai-anime").in_studio("mappa").is_some());
+        let horror = of(Type::Movies, "horror").in_language("fr").expect("fr");
+        let horror = horror.in_studio("a24").expect("A24");
+        assert_eq!(horror.name(), "French A24 Horror Movies");
+        // Films only, another world, and no genre.
+        assert!(anime.in_studio("studio-ghibli").is_none());
+        assert!(of(Type::Shows, "crime").in_studio("mappa").is_none());
+        assert!(Topic::of(Type::Movies).in_studio("a24").is_none());
+        // Another genre is of every studio.
+        let other = mappa.in_genre("noir").expect("noir");
+        assert_eq!(other.id(), "shows/genre=noir");
     }
 
     /// Anime has no row on the page of French shows, and the rest has one.
