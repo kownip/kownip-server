@@ -339,22 +339,31 @@ async fn a_failed_write_of_a_left_open_row_is_retried() {
         let rows = env.store.open_rows().await.expect("rows");
         assert_eq!(rows.len(), 1);
     }
-    env._db
-        .db()
-        .execute(
-            "CREATE TRIGGER block BEFORE UPDATE ON playback_history \
-             BEGIN SELECT RAISE(ABORT, 'blocked'); END",
+    let db = env._db.db();
+    let (block, unblock) = if db.is_postgres() {
+        db.execute(
+            "CREATE FUNCTION block() RETURNS trigger LANGUAGE plpgsql AS \
+             $$ BEGIN RAISE EXCEPTION 'blocked'; END $$",
         )
         .await
-        .expect("trigger");
+        .expect("function");
+        (
+            "CREATE TRIGGER block BEFORE UPDATE ON playback_history \
+             FOR EACH ROW EXECUTE FUNCTION block()",
+            "DROP TRIGGER block ON playback_history",
+        )
+    } else {
+        (
+            "CREATE TRIGGER block BEFORE UPDATE ON playback_history \
+             BEGIN SELECT RAISE(ABORT, 'blocked'); END",
+            "DROP TRIGGER block",
+        )
+    };
+    db.execute(block).await.expect("trigger");
     assert_eq!(restarted.close_left_open().await.expect("list"), 1);
     assert_eq!(env.stored(&id).await.ended_at, None);
     assert_eq!(restarted.tracked(), 1);
-    env._db
-        .db()
-        .execute("DROP TRIGGER block")
-        .await
-        .expect("drop");
+    db.execute(unblock).await.expect("drop");
     restarted.tick().await;
     assert_eq!(env.stored(&id).await.end_reason, "crashed");
     restarted.tick().await;
