@@ -1,14 +1,15 @@
 /* The trailer takes the place of the details' head (RequestCard.tsx). The bar over it leaves room for the panel's own X. */
-.rqt { margin: 0 calc(-1 * var(--td-pad)); }
-.rqt-head { display: flex; align-items: center; min-height: 72px; padding: 0 72px 0 var(--td-pad); }
+.rqt-head { display: flex; align-items: center; min-height: 72px; padding: 0 72px 0 var(--rqc-pad); }
+/* The panel's own round Back stands there. */
+.rqc-panel:has(> .drawer-head--float > .drawer-back) .rqt-head { padding-left: 72px; }
 .rqt-head svg { width: 16px; height: 16px; rotate: 180deg; }
 /* As wide as the panel, and never so tall that the names of the other trailers leave the window. */
-.rqt-frame { position: relative; overflow: hidden; height: min(calc((100cqi * var(--cq-fix, 1) + 2 * var(--td-pad)) * 9 / 16), calc(var(--rqc-h) - 272px)); background: #000; }
+.rqt-frame { position: relative; overflow: hidden; height: min(calc(100cqi * var(--cq-fix, 1) * 9 / 16), calc(var(--rqc-h) - 272px)); background: #000; }
 /* The player takes the panel's zoom (Drawer.css) back off: Safari draws a page inside a zoomed frame larger than the frame, which cuts off its
    right and bottom edges. */
 .rqt-frame iframe { position: absolute; top: 0; left: 0; width: 100%; height: 100%; border: 0; zoom: calc(1 / var(--hero-scale, 1)); }
 /* The choices: a still of each video with its name, in a row that scrolls sideways. */
-.rqt-list { display: flex; gap: 16px; margin: 0; padding: 18px var(--td-pad) 6px; overflow-x: auto; scroll-padding-inline: var(--td-pad); scroll-snap-type: x proximity; scrollbar-width: none; list-style: none; }
+.rqt-list { display: flex; gap: 16px; margin: 0; padding: 18px var(--rqc-pad) 6px; overflow-x: auto; scroll-padding-inline: var(--rqc-pad); scroll-snap-type: x proximity; scrollbar-width: none; list-style: none; }
 .rqt-list li { flex: none; width: 216px; scroll-snap-align: start; }
 .rqt-card { display: block; width: 100%; padding: 0; border: 0; border-radius: var(--radius-item); background: none; color: var(--meta); font: inherit; text-align: start; cursor: pointer; }
 .rqt-pic { display: block; aspect-ratio: 16 / 9; overflow: hidden; border-radius: var(--radius-item); }
@@ -20,5 +21,4 @@
 .rqt-card[aria-pressed='true'] .rqt-mark { padding: 0 9px; background: var(--text); color: var(--ground); }
 .rqt-name { display: -webkit-box; overflow: hidden; margin-top: 8px; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; font-size: var(--fs-sm); font-weight: 500; line-height: 1.35; }
 .rqt-card:is(:hover, [aria-pressed='true']) .rqt-name { color: var(--text); }
-.drawer-bottom .rqt-head { padding: 0 var(--td-pad) 0 72px; }
 .drawer-bottom .rqt-list li { width: 168px; }

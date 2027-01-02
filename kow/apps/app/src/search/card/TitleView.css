@@ -1,0 +1,82 @@
+/* A title's window (RequestCard.tsx): the hero over its scenes, then the shelves. It has the episode details' panel
+   (title/TitleDetail.css) and is as large. Its height is fixed, up to the window, so what arrives later never resizes it. The body has no
+   padding of its own: what stands in it keeps --rqc-pad from the edges, and pictures and rows run to them. */
+.td-details-panel.rqc-panel { --modal-w: var(--modal-w-title); --rqc-pad: clamp(20px, calc(4.2cqi * var(--cq-fix, 1)), 60px); --rqc-h: calc(100cqb * var(--cq-fix, 1)); --rqc-ground: color-mix(in oklab, var(--surface) 55%, var(--ground)); background: var(--rqc-ground); }
+.rqc-panel.drawer .drawer-body { container-type: size; padding: 0; scrollbar-width: none; }
+.rqc[hidden], .rqc-hero[hidden] { display: none; }
+
+/* The hero is as tall as the window less the head of the first shelf. */
+.rqc-hero { position: relative; isolation: isolate; display: grid; grid-template-columns: minmax(0, 680px) minmax(0, 1fr); align-items: end; gap: 24px; min-height: max(480px, calc(var(--rqc-h) - 172px)); padding: 72px var(--rqc-pad) 32px; overflow: hidden; }
+.rqc-hero > .rqr, .rqc-shade, .rqc-ambient { position: absolute; inset: 0; z-index: -1; }
+.rqc-hero > .rqr { isolation: isolate; }
+.rqc-ambient { background-position: center; background-size: cover; filter: blur(28px) saturate(1.3); scale: 1.25; animation: rqc-in var(--dur-slow) var(--ease-soft); --reduced-animation: var(--reduced-fade); }
+@keyframes rqc-in { from { opacity: 0; } }
+/* Clear at the top, where nothing stands on it. Dark at the foot and the lower left, so that the words read over a bright scene. */
+.rqc-shade { pointer-events: none; background:
+  linear-gradient(transparent 44%, color-mix(in srgb, var(--rqc-ground) 74%, transparent) 80%, var(--rqc-ground)),
+  radial-gradient(78% 74% at 0 100%, color-mix(in srgb, var(--ground) 93%, transparent) 20%, color-mix(in srgb, var(--ground) 60%, transparent) 55%, transparent); }
+
+/* Over the poster's shadow. */
+.rqc-text { position: relative; min-width: 0; }
+/* The words keep to a short line; the buttons may take more. */
+.rqc-text > :not(.rqa) { max-width: 480px; }
+.rqc-text h2, .rqc-poster { opacity: 0; transition: opacity var(--dur-slow) var(--ease-soft); }
+.rqc-hero[data-ready] :is(h2, .rqc-poster) { opacity: 1; }
+.rqc-text h2 { margin: 0 0 14px; outline: 0; font-size: clamp(30px, calc(3.4cqi * var(--cq-fix, 1)), 46px); font-weight: 750; letter-spacing: -0.02em; line-height: 1.06; overflow-wrap: anywhere; text-wrap: balance; }
+.rqc-text h2[data-long] { font-size: clamp(24px, calc(2.5cqi * var(--cq-fix, 1)), 34px); line-height: 1.12; }
+.rqc-text h2 img { display: block; max-width: min(400px, 100%); max-height: 130px; filter: drop-shadow(0 3px 18px color-mix(in srgb, var(--ground) 60%, transparent)); }
+.rqc-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 0; margin: 0; font-size: var(--fs-sm); font-weight: 600; }
+.rqc-line span:has(+ span:not(.rqc-rated))::after { content: '·'; margin: 0 var(--rqc-dot, 9px); color: var(--text); opacity: 0.5; }
+.rqc-rating { color: var(--gold); }
+.rqc-rated { margin-left: 9px; padding: 0 5px; border: 1px solid color-mix(in srgb, var(--text) 50%, transparent); border-radius: 4px; font-size: var(--fs-2xs); line-height: 17px; }
+.rqc-match { margin: 6px 0 0; color: var(--meta); font-size: 14px; }
+.rqc-match > b { margin-right: 7px; color: var(--accent); font-weight: 700; }
+.rqc-match strong { color: var(--text); font-weight: 600; }
+.rqc-overview { position: relative; margin: 9px 0 18px; color: var(--meta); font-size: 15px; line-height: 1.45; }
+.rqc-overview p { display: -webkit-box; overflow: hidden; margin: 0; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+.rqc-overview p[data-open] { display: block; }
+/* More stands at the end of the second line, and the line fades out before it. */
+.rqc-overview[data-cut] p { --rqc-last: 1.45em; -webkit-mask: linear-gradient(#000 0 0) top / 100% calc(100% - var(--rqc-last)) no-repeat, linear-gradient(90deg, #000 calc(100% - 100px), transparent calc(100% - 50px)) bottom / 100% var(--rqc-last) no-repeat; mask: linear-gradient(#000 0 0) top / 100% calc(100% - var(--rqc-last)) no-repeat, linear-gradient(90deg, #000 calc(100% - 100px), transparent calc(100% - 50px)) bottom / 100% var(--rqc-last) no-repeat; }
+.rqc-overview[data-cut] button { position: absolute; right: 0; bottom: 0; padding: 0; line-height: 22px; }
+.rqc-overview button { padding: 2px 0; border: 0; background: none; color: var(--text); font: inherit; font-size: var(--fs-xs); font-weight: 600; cursor: pointer; }
+.rqc-line + .rqa, .rqc-match + .rqa { margin-top: 18px; }
+
+.rqc-side { display: grid; justify-items: end; justify-self: end; gap: 14px; }
+.rqc-stars { max-width: 230px; margin: 0; color: var(--muted); font-size: 13.5px; line-height: 1.45; text-align: right; }
+.rqc-stars b { color: var(--text); font-weight: 500; }
+
+/* No scene: the poster beside the words, over itself blurred, and the hero is as tall as what is in it. */
+.rqc-hero[data-plain] { grid-template-columns: 220px minmax(0, 560px); align-items: center; gap: 32px; min-height: 0; padding-block: 72px 40px; }
+.rqc-hero[data-plain] .rqc-side { display: none; }
+.rqc-hero[data-plain] .rqc-shade { background: linear-gradient(color-mix(in srgb, var(--rqc-ground) 62%, transparent), var(--rqc-ground)); }
+.rqc-poster { position: relative; display: grid; place-items: center; aspect-ratio: 2 / 3; overflow: hidden; border-radius: var(--radius-nested); background: var(--surface); box-shadow: var(--shadow-float); }
+.rqc-poster img { width: 100%; height: 100%; object-fit: cover; }
+.rqc-poster::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--surface-line); }
+.rqc-poster span { padding: 12px; color: var(--muted); font-weight: 600; text-align: center; overflow-wrap: anywhere; }
+
+.rqc-failed { margin: 0 0 24px; padding: 0 var(--rqc-pad); color: var(--muted); font-size: var(--fs-sm); }
+.rqc-facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px 30px; margin: 0 var(--rqc-pad); padding: 22px 0 46px; border-top: 1px solid var(--surface-line); font-size: 13.5px; }
+.rqc-facts dt { color: var(--muted); }
+.rqc-facts dd { margin: 1px 0 0; font-weight: 500; line-height: 1.45; overflow-wrap: anywhere; }
+.rqc-facts a { margin-right: 14px; }
+.rqc-facts a:hover { text-decoration: underline; }
+
+/* A narrow window: the words take the whole width, the scene is the upper part and melts into the ground, and the bars stand under
+   the buttons. */
+@container (max-width: 820px) {
+  .rqc-hero { grid-template-columns: minmax(0, 1fr); grid-template-rows: 1fr auto; gap: 14px; min-height: calc(var(--rqc-h) - 128px); padding-bottom: 20px; }
+  .rqc-hero > .rqr { bottom: 16%; -webkit-mask-image: linear-gradient(#000 70%, transparent); mask-image: linear-gradient(#000 70%, transparent); }
+  .rqc-hero > .rqr img { object-position: 64% 0; }
+  .rqc-shade { background: linear-gradient(transparent 30%, color-mix(in srgb, var(--rqc-ground) 80%, transparent) 62%, var(--rqc-ground) 88%); }
+  .rqc-text > :not(.rqa) { max-width: none; }
+  .rqc-text h2:not([data-long]) { font-size: 30px; }
+  .rqc-text h2 img { max-height: 104px; }
+  .rqc-line { --rqc-dot: 6px; font-size: 13.5px; }
+  .rqc-rated { margin-left: 6px; }
+  .rqc-match { font-size: 12.5px; }
+  .rqc-side { justify-self: center; }
+  .rqc-stars { display: none; }
+  .rqc-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .rqc-hero[data-plain] { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; gap: 20px; }
+  .rqc-hero[data-plain] .rqc-poster { width: 148px; }
+}

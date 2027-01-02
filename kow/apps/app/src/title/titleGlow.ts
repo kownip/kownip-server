@@ -57,5 +57,5 @@ export function glowOf(data: Uint8ClampedArray): Glow {
 
 /** Gives the glow behind the page the colours of this picture. Until it has loaded, and without one, the glow has the person's palette. */
 export function useTitleGlow(picture: string | undefined) {
-  useGlow(usePictureReading(picture, SIZE, glowOf).value)
+  useGlow(usePictureReading(picture, SIZE, glowOf))
 }

@@ -1,0 +1,20 @@
+/* The scenes of the hero (Reel.tsx). The next one lies there unseen until it has loaded, and then fades in over the one before. */
+.rqr, .rqr img { position: absolute; inset: 0; }
+.rqr img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 22%; opacity: 0; }
+.rqr img:is([data-scene='shown'], [data-scene='under']) { opacity: 1; animation: rqr-in var(--dur-scene-fade) var(--ease-turn), rqr-drift var(--dur-scene-drift) var(--ease-turn) both; --reduced-animation: var(--reduced-fade); }
+.rqr img[data-scene='shown'] { z-index: 1; }
+.rqr[data-paused] img { animation-play-state: paused; }
+@keyframes rqr-in { from { opacity: 0; } }
+@keyframes rqr-drift { from { scale: 1.02; } to { scale: 1.11; } }
+
+/* Thin to look at, tall enough to press. */
+.rqr-bars { display: flex; gap: 7px; }
+.rqr-bars button { width: 34px; padding: 8px 0; border: 0; background: none; cursor: pointer; }
+.rqr-bars button { position: relative; display: block; }
+.rqr-bars i { display: block; height: 4px; overflow: hidden; border-radius: var(--radius-control); background: color-mix(in srgb, var(--text) 28%, transparent); transition: background-color var(--dur-fast) var(--ease-soft); }
+.rqr-bars button:hover i { background: color-mix(in srgb, var(--text) 50%, transparent); }
+.rqr-bars i::after { content: ''; display: block; height: 100%; border-radius: inherit; background: var(--text); translate: -101% 0; }
+.rqr-bars i[data-fill]::after { translate: none; }
+.rqr-bars i[data-fill='runs']::after { animation: rqr-fill var(--dur-scene) var(--ease-turn); }
+.rqr-bars[data-paused] i::after { animation-play-state: paused; }
+@keyframes rqr-fill { from { translate: -101% 0; } }
