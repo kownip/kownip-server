@@ -7,6 +7,7 @@ const options = (libraryId: string | null): Options => ({
   metadata_id: 'm1',
   kind: 'movie',
   advanced: false,
+  needs_approval: false,
   libraries: [
     { id: 'a', name: 'Alpha', profile_id: null, default: libraryId === 'a', seasons: [] },
     { id: 'z', name: 'Zeta', profile_id: null, default: libraryId === 'z', seasons: [] },

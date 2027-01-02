@@ -51,7 +51,7 @@ This feature runs against a real server, not a private `launch`: by default **kn
 ## How to get to it (user POV)
 
 - Admin: Library settings → add a movie library on a writable folder, set its quality profile. Search for a film,
-  open its card under "Not in your library", Request…, Request. Watch Admin › Download, then Admin › Download ›
+  open its card under "Not in your library", the options button, Request. Watch Admin › Download, then Admin › Download ›
   History, Requests, Libraries, Insights.
 - Viewer: Browse libraries → the library; or Search → the film → Open → Play.
 

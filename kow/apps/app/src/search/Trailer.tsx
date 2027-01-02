@@ -4,6 +4,30 @@ import { useEffect, useRef } from 'react'
 import { ChevronIcon, PlayIcon, type components } from '@kow/shared'
 import './Trailer.css'
 
+/** The cards of the trailers, in a row that scrolls sideways. `picture` gives a card its still. */
+export function TrailerCards({ trailers, playing, picture, onPlay }: {
+  trailers: readonly Trailer[]; playing?: Trailer; picture: (trailer: Trailer, index: number) => string | undefined; onPlay: (trailer: Trailer) => void
+}) {
+  return (
+    <ul className="rqt-list">
+      {trailers.map((trailer, i) => {
+        const src = picture(trailer, i)
+        return (
+          <li key={trailer.youtube_id}>
+            <button type="button" className="rqt-card" aria-pressed={playing && trailer === playing} onClick={() => onPlay(trailer)}>
+              <span className="rqt-pic" data-material="tile">
+                {src && <img src={src} alt="" loading="lazy" decoding="async" />}
+                <span className="rqt-mark" aria-hidden="true">{trailer === playing ? 'Now Playing' : <PlayIcon filled />}</span>
+              </span>
+              <span className="rqt-name">{trailer.name}</span>
+            </button>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
 export type Trailer = NonNullable<components['schemas']['TitleDetails']['trailers']>[number]
 
 export function TrailerPlayer({ trailers, playing, onPlay, onClose }: {
@@ -24,19 +48,7 @@ export function TrailerPlayer({ trailers, playing, onPlay, onClose }: {
       </div>
       {/* YouTube's own stills. It already knows of the visit here: its player is open. */}
       {trailers.length > 1 && (
-        <ul className="rqt-list">
-          {trailers.map((trailer) => (
-            <li key={trailer.youtube_id}>
-              <button type="button" className="rqt-card" aria-pressed={trailer === playing} onClick={() => onPlay(trailer)}>
-                <span className="rqt-pic" data-material="tile">
-                  <img src={`https://i.ytimg.com/vi/${encodeURIComponent(trailer.youtube_id)}/mqdefault.jpg`} alt="" decoding="async" />
-                  <span className="rqt-mark" aria-hidden="true">{trailer === playing ? 'Now Playing' : <PlayIcon filled />}</span>
-                </span>
-                <span className="rqt-name">{trailer.name}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
+        <TrailerCards trailers={trailers} playing={playing} onPlay={onPlay} picture={(trailer) => `https://i.ytimg.com/vi/${encodeURIComponent(trailer.youtube_id)}/mqdefault.jpg`} />
       )}
     </section>
   )

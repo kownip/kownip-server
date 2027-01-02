@@ -223,6 +223,7 @@ fn image_refs(arts: &[Artwork], kind: i64, lang: &str, textless_first: bool) -> 
             width: a.width,
             height: a.height,
             language: a.language.as_deref().map(code2).unwrap_or_default(),
+            votes: 0,
         })
         .collect()
 }

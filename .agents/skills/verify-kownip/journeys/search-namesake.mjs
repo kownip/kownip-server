@@ -67,7 +67,7 @@ export default async function searchNamesake({ page, api, app, expect, step, evi
   await press(region.getByRole('button', { name: /^Dune.*1984/ }))
   const card = page.getByRole('dialog', { name: 'Dune', exact: true })
   await expect(card.getByText(LINE)).toBeVisible()
-  await expect(card.getByRole('button', { name: 'Quick Request' })).toBeEnabled()
+  await expect(card.getByRole('button', { name: 'Request', exact: true })).toBeEnabled()
   await isTarget(link(card))
   await page.waitForTimeout(1200) // the art fades in
   await evidence(page, 'sn-card')

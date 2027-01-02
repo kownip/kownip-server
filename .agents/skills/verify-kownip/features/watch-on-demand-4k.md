@@ -13,7 +13,7 @@ Each drive uses a different 4K film (the rotation below), so a drive can find a 
   files (`DELETE /api/v1/admin/movies/<id>?delete_files=true`), open grabs and open requests.
 - `rot-pick` the drive takes a film from `films-4k.json` that no earlier drive used (`bin/rotation.mjs`) and names
   it in `steps.log` and `rot-pick.json`.
-- `add-request` the search card of a film that is not in a library: Request… → Request movie, Quality profile
+- `add-request` the search card of a film that is not in a library: the options button → Request movie, Quality profile
   `Ultra-HD`, Library `Movies 4K`, Request. `POST /api/v1/requests` answers with the request.
 - `add-import` the request's grab reaches `imported` (`GET /api/v1/admin/grabs?request=<id>`), and the library
   folder has no file.
@@ -23,7 +23,7 @@ Each drive uses a different 4K film (the rotation below), so a drive can find a 
 
 ## How to get to it (user POV)
 
-- Admin: search for the film, open its card under "Not in your library", Request…, choose the profile, Request.
+- Admin: search for the film, open its card under "Not in your library", the options button, choose the profile, Request.
 - Viewer: search for the film, choose it under "In your library", Open in its details dialog, Play. Seek with the
   Seek slider.
 

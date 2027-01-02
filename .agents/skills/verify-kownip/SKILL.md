@@ -202,7 +202,7 @@ What these runs do not isolate:
 
 - Online search (`/api/v1/search/online`) and title details call the real metadata providers (TMDB, TVDB) with the
   keys in `~/.config`. Only the search words leave the machine.
-- A request (Quick request, Request…) is written to the copy only. With no indexers and no download clients,
+- A request (Request, or its options) is written to the copy only. With no indexers and no download clients,
   nothing is searched or downloaded.
 - The media files in `.content` are read, never written. moss can scan them, as the real moss does.
 - `launch --usenet` uses the real indexers and the real Usenet account (4 connections at most; `doctor` checks

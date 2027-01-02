@@ -19,13 +19,5 @@ export function tintOf(data: Uint8ClampedArray): string | undefined {
 }
 
 export function usePosterTint(url: string | undefined): string | undefined {
-  return usePosterTintState(url).color
-}
-
-/** The picture's tint, and whether the reading is over: `done` once the picture has loaded or failed (a picture with
-    no tint, a tainted canvas or a load error ends with no colour). A panel that shows its art and tint together waits
-    for it. */
-export function usePosterTintState(url: string | undefined): { color?: string; done: boolean } {
-  const { value, done } = usePictureReading(url, SIZE, tintOf)
-  return { color: value, done }
+  return usePictureReading(url, SIZE, tintOf)
 }

@@ -31,7 +31,7 @@ const META = {
   detailed: true, fetched_at: '2026-11-01T00:00:00Z', aliases: [], library_items: [], cast: [], crew: [], external_ids: {},
 }
 const OPTIONS = {
-  metadata_id: 'meta-c', kind: 'movie', advanced: false, libraries: [{ id: 'films', name: 'Films', profile_id: 'p1', default: true, seasons: [] }], profiles: [], clients: [], tags: [], seasons: [],
+  metadata_id: 'meta-c', kind: 'movie', advanced: false, needs_approval: false, libraries: [{ id: 'films', name: 'Films', profile_id: 'p1', default: true, seasons: [] }], profiles: [], clients: [], tags: [], seasons: [],
   defaults: { library_id: 'films', profile_id: 'p1', client_id: null, tags: [], folder: null, search: true, monitor: null, monitor_new_seasons: null, series_type: null, minimum_availability: 'released', seasons: [] },
 }
 

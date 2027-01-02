@@ -201,7 +201,7 @@ test('the card says how close the title is to what the person watches, and the p
   fireEvent.click(poster)
   const card = await screen.findByRole('dialog')
   expect(within(card).getByText('87% match')).toBeInTheDocument()
-  expect(within(card).getByText('Because you watched Silo and Severance')).toBeInTheDocument()
+  expect(card).toHaveTextContent('Because you watched Silo and Severance')
   cleanup()
   // A title that is close to nothing they watch has no number.
   mount(PAGE)

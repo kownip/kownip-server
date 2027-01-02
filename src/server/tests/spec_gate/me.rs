@@ -127,7 +127,7 @@ pub(super) async fn run() -> Report {
         ),
         (
             "home",
-            json!({"version": 1, "heroBanner": false, "continueWatching": true, "rowOrder": "custom", "customOrder": ["library:lib_1", "row:continue", "collection:c-1"]}),
+            json!({"version": 1, "heroBanner": false, "shownRows": {"row:continue": false}, "customOrder": ["library:lib_1", "row:continue", "collection:c-1"]}),
             json!({"version": 1, "customOrder": ["Films"]}),
         ),
         (

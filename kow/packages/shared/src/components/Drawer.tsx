@@ -44,7 +44,8 @@ interface DrawerProps {
   footer?: ReactNode
   /** A back arrow in place of the X (a view inside the drawer goes back to the one before). The bottom sheet shows it on
       the left of its header; the side and modal panels show it before the title. Escape and the backdrop still call
-      `onClose`: a caller that shows a view passes an `onClose` that goes back. */
+      `onClose`: a caller that shows a view passes an `onClose` that goes back. With `head="float"` it is a round button at the
+      top left, and the X stays. */
   back?: { label: string; onBack: () => void; /** Going back drops the changes too, so it asks about `unsaved` first. */ asks?: boolean }
   /** What Escape (and the Android back gesture) does in place of `onClose`: go back one view. The X, the backdrop and a drag
       down still close. */
@@ -56,6 +57,8 @@ interface DrawerProps {
       sheet gets a grab pill and a round X at its top left (a title page in a sheet); a side or modal panel gets its
       `actions` and a round X at its top right (the episode details). The title stays the dialog's name. */
   head?: 'row' | 'float'
+  /** With `head="float"`: a bottom sheet has its X at the top right too, for a panel whose top left is for `back`. */
+  closeEnd?: boolean
   /** False: the sheet is in place at once, with no slide in (a picture that grows into it supplies the motion). */
   enter?: boolean
   /** Bottom sheet. False: a press on the X, the backdrop or Escape calls `onClose` at once, and the caller supplies the motion (a title
@@ -79,7 +82,7 @@ interface DrawerProps {
 /** A glass panel on the right, or with `variant="modal"` a wide one in the middle. It is a native modal dialog: the page
     behind is inert and focus stays inside. Escape and the backdrop close it; focus goes in on open and back to whatever
     opened it on close. */
-export function Drawer({ title, onClose: onClosed, unsaved = false, children, className, variant = 'side', description, footer, back, onEscape, actions, head: headKind = 'row', enter = true, exit = true, onRest, fade = false, addressed, address, leavesFor, bodyRef }: DrawerProps) {
+export function Drawer({ title, onClose: onClosed, unsaved = false, children, className, variant = 'side', description, footer, back, onEscape, actions, head: headKind = 'row', closeEnd = false, enter = true, exit = true, onRest, fade = false, addressed, address, leavesFor, bodyRef }: DrawerProps) {
   const panel = useRef<HTMLDivElement>(null)
   const press = useRef<{ x: number; y: number; moved: boolean } | null>(null)
   const [leaving, setLeaving] = useState(false)
@@ -146,12 +149,12 @@ export function Drawer({ title, onClose: onClosed, unsaved = false, children, cl
             <button type="button" className="icon-btn drawer-back drawer-float-x" data-material="control" aria-label="Back" onClick={onClose}><BackIcon /></button>
             <h1 id={titleId} className="sr">{title}</h1>
           </header>
-        ) : bottom && headKind === 'float' ? (
+        ) : bottom && headKind === 'float' && !closeEnd ? (
           <header ref={head} className="drawer-head--float">
             <button type="button" className="icon-btn drawer-close drawer-float-x" data-material="control" aria-label="Close" onClick={onClose}><CloseIcon /></button>
             <h1 id={titleId} className="sr">{title}</h1>
           </header>
-        ) : bottom ? (
+        ) : bottom && headKind !== 'float' ? (
           <header ref={head} className="drawer-head drawer-head--sheet">
             <span className="drawer-head-side">
               {back
@@ -164,6 +167,7 @@ export function Drawer({ title, onClose: onClosed, unsaved = false, children, cl
         ) : headKind === 'float' ? (
           <header ref={head} className="drawer-head--float drawer-head--float-end">
             <h1 id={titleId} className="sr">{title}</h1>
+            {back && <button type="button" className="icon-btn drawer-back drawer-float-x" data-material="control" aria-label={back.label} onClick={onBack}><BackIcon /></button>}
             {actions}
             <button type="button" className="icon-btn drawer-close drawer-float-x" data-material="control" aria-label="Close" onClick={onClose}><CloseIcon /></button>
           </header>
