@@ -5,7 +5,7 @@ import { BarList, CHART_COLOR, LineChart } from '../../components/charts'
 import { Rows } from '../../components/Rows'
 import { ISSUES_PATH } from '../../components/navItems'
 import { Link } from '../../router'
-import { endReasonText, methodText, refusalText, transcodeReasonText } from './deliveryModel'
+import { endReasonText, errorCodeText, methodText, refusalText, transcodeReasonText } from './deliveryModel'
 import { Card, CardEmpty, Item, Kpis, MiniTable, Pair, TabBody, type TabProps } from './InsightsParts'
 import { BUCKET_WORD, bucketNames, count, countTick, formatDuration, plural, shareOf, sinceHistory } from './insightsModel'
 import { momentText } from '../../dates'
@@ -121,7 +121,7 @@ export function ProblemsTab({ filters, all }: TabProps) {
               <BarList
                 label="Player Reports By Error Code"
                 ordered
-                items={data.player_reports.errors.map((e) => ({ key: e.name, name: <span className="ins-mono">{e.name}</span>, value: e.count, display: plural(e.count, 'report', 'reports') }))}
+                items={data.player_reports.errors.map((e) => ({ key: e.name, name: <span title={e.name}>{errorCodeText(e.name)}</span>, value: e.count, display: plural(e.count, 'report', 'reports') }))}
                 empty="No player reported an error in this range."
               />
               {data.player_reports.recent.length > 0 && (
@@ -129,7 +129,7 @@ export function ProblemsTab({ filters, all }: TabProps) {
                   {data.player_reports.recent.map((r) => (
                     <Item
                       key={r.session_id}
-                      name={r.error_code ? <span className="ins-mono">{r.error_code}</span> : 'No Error'}
+                      name={r.error_code ? <span title={r.error_code}>{errorCodeText(r.error_code)}</span> : 'No Error'}
                       desc={`${r.user} · ${r.client_name}${r.error_message ? ` · ${r.error_message}` : ''}`}
                       details={`${r.first_frame_ms === null ? 'No Picture' : `${count(r.first_frame_ms)} ms to the first picture`} · ${plural(r.stall_count, 'stall', 'stalls')} · ${formatDuration(r.played_ms)} played`}
                       meta={<time dateTime={r.reported_at}>{momentText(r.reported_at)}</time>}
@@ -143,7 +143,7 @@ export function ProblemsTab({ filters, all }: TabProps) {
               <BarList
                 label="Reported Issues By Error Code"
                 ordered
-                items={data.codes.map((c) => ({ key: c.name, name: <span className="ins-mono">{c.name}</span>, value: c.count, display: `${count(c.count)} ${c.count === 1 ? 'issue' : 'issues'}` }))}
+                items={data.codes.map((c) => ({ key: c.name, name: <span title={c.name}>{errorCodeText(c.name)}</span>, value: c.count, display: `${count(c.count)} ${c.count === 1 ? 'issue' : 'issues'}` }))}
                 empty="Nobody reported an issue in this range."
               />
             </Card>
@@ -160,7 +160,7 @@ export function ProblemsTab({ filters, all }: TabProps) {
                     <Item
                       key={i.id}
                       name={<Link className="ins-link" to={ISSUES_PATH}>{i.title}</Link>}
-                      desc={<><span className="ins-mono">{i.code}</span> · sent by {i.reporter}</>}
+                      desc={<><span title={i.code}>{errorCodeText(i.code)}</span> · sent by {i.reporter}</>}
                       meta={<time dateTime={i.created_at}>{momentText(i.created_at)}</time>}
                       end={<Pill tone={i.status === 'open' ? 'warning' : 'positive'}>{i.status === 'open' ? 'Open' : 'Resolved'}</Pill>}
                     />
