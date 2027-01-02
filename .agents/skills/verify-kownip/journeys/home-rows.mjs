@@ -171,14 +171,16 @@ export default async function homeRows({ page, open, app, expect, step, evidence
   await expect(settings.locator('.ro-said')).toHaveText('Extra 12: place 1 of 23.')
 
   step('hr-refused: a save that fails is taken back and says so')
-  await settings.route('**/me/preferences/home', (r) => (r.request().method() === 'PUT' ? r.fulfill({ status: 500, body: '{}' }) : r.continue()))
+  // In every tab: each open tab saves a change, so one that got through would keep it.
+  await page.context().route('**/me/preferences/home', (r) => (r.request().method() === 'PUT' ? r.fulfill({ status: 500, body: '{}' }) : r.continue()))
   await handle('Extra 12').focus()
   await settings.keyboard.press('ArrowDown')
   await expect(settings.locator('[data-setting="home-rows"]').getByRole('alert')).toBeVisible()
   await expect.poll(async () => (await names())[0]).toBe('Extra 12')
   await settings.waitForTimeout(700)
   await evidence(settings, `settings-refused-${size}`)
-  await settings.unroute('**/me/preferences/home')
+  expect((await names())[0]).toBe('Extra 12')
+  await page.context().unroute('**/me/preferences/home')
 
   step('hr-paint: a reload paints the custom order at once, also before moss answers')
   await page.addInitScript(watchFrames)
@@ -217,7 +219,9 @@ export default async function homeRows({ page, open, app, expect, step, evidence
   await evidence(page, `home-hero-off-${size}`)
 
   step('hr-all-off: with every row off too, Home says so and leads to the list, and Reset brings every row back')
-  for (const name of await names()) if (await list.getByRole('checkbox', { name: `${name} on Home`, exact: true }).isChecked()) await tick(name).click()
+  // By place: several rows can have the same name.
+  for (const row of await list.locator('li').all()) if (await row.getByRole('checkbox').isChecked()) await row.locator('.ro-pick').click()
+  await expect(list.getByRole('checkbox', { checked: true })).toHaveCount(0)
   await expect(page.getByRole('heading', { name: 'Every Row Is Off' })).toBeVisible()
   await expect(page.locator('.hm-main h2')).toHaveCount(0)
   await evidence(page, `home-all-off-${size}`)
