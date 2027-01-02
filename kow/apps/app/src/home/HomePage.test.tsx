@@ -27,6 +27,7 @@ afterEach(() => {
   libraries = FILMS
   noTitles = false
   broken = ''
+  requests = []
   justAdded = undefined
   asAdmin = false
   rowDelay = 0
@@ -52,6 +53,8 @@ let libraries: object[] | 'error' = FILMS
 let noTitles = false
 /** A path of moss that fails. */
 let broken = ''
+/** The caller's requests. */
+let requests: object[] = []
 /** While set, the titles of Just added, with nothing to resume. */
 let justAdded: object[] | undefined
 /** How long moss takes to answer each of those, in ms. */
@@ -99,6 +102,7 @@ async function home(withPlayer = false, continueGate?: Promise<void>, backdrop =
     if (path.includes('/api/v1/libraries/l1/titles')) return json({ items: gone.has('t1') ? [] : [added], has_more: false })
     if (path.includes('/api/v1/libraries')) return libraries === 'error' ? new Response('{}', { status: 500 }) : json({ items: libraries })
     if (broken && path.includes(broken)) return new Response('{}', { status: 500 })
+    if (path.endsWith('/api/v1/requests')) return json({ items: requests, others: [] })
     if (path.includes('/api/v1/collections')) return json({ items: [{ id: 'c1', library_id: 'l1', name: 'Slow-burn mysteries', item_count: 2 }] })
     if (path.includes('/api/v1/rows/just_added')) return json({ items: [...(gone.has('t1') ? [] : [added]), ...(withSeries ? [{ ...added, kind: 'series', id: 'series1', title: 'A series with a poster' }] : [])], has_more: false })
     if (path.includes('/api/v1/rows/')) return json({ items: [], has_more: false })
@@ -446,6 +450,39 @@ test('search leaves Tab to the browser and supports arrows within results', asyn
   } finally {
     localStorage.removeItem('kow.recentSearches')
   }
+})
+
+/** A request of the caller, as moss lists it. */
+const request = (id: string, title: string, extra: object = {}) => ({
+  id, user_id: 'u2', requested_by: 'Bo', metadata_id: `meta-${id}`, title, year: 2020, kind: 'movie', library_id: 'l1', title_id: null, profile_id: 'p1', season: null, episodes: [],
+  state: 'pending', reason: null, grab_id: null, approved_by: null, searched_at: null, created_at: '2026-12-20T10:00:00Z', updated_at: '2026-12-20T10:00:00Z', options: {}, searching: false,
+  job_id: null, episodes_total: null, episodes_covered: null, next_search_at: null, ...extra,
+})
+
+test('the search is a dialog with a name, and My Requests finds the requests of the caller', async () => {
+  requests = [request('r1', 'Dune'), request('r2', 'Heat', { state: 'available', title_id: 't1' })]
+  await home()
+  await screen.findByRole('button', { name: 'Search' })
+  fireEvent.keyDown(document.body, { key: '/' })
+  const search = within(await screen.findByRole('dialog', { name: 'Search' }))
+  fireEvent.click(search.getByRole('button', { name: 'My Requests' }))
+  expect(await search.findByRole('button', { name: /^Dune/ })).toBeInTheDocument()
+  fireEvent.change(search.getByRole('searchbox'), { target: { value: 'hea' } })
+  expect(search.queryByRole('button', { name: /^Dune/ })).toBeNull()
+  fireEvent.click(search.getByRole('button', { name: /^Heat/ }))
+  await waitFor(() => expect(where()).toContain('/title/t1'))
+})
+
+test('My Requests in the search says when none fits, and when they could not be loaded', async () => {
+  await home()
+  await screen.findByRole('button', { name: 'Search' })
+  fireEvent.keyDown(document.body, { key: '/' })
+  const search = within(await screen.findByRole('dialog', { name: 'Search' }))
+  fireEvent.click(search.getByRole('button', { name: 'My Requests' }))
+  expect(await search.findByText('The movies and series that you request show here.')).toBeInTheDocument()
+  broken = '/api/v1/requests'
+  await act(() => lastClient.resetQueries({ queryKey: ['my-requests'] }))
+  expect(await search.findByText('unavailable')).toBeInTheDocument()
 })
 
 test('Browse libraries goes straight to the library page', async () => {

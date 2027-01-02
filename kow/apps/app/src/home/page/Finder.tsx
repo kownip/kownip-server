@@ -9,6 +9,9 @@ import { SlashTip } from '../SlashTip'
 import { fitSpot, getSpot, keptResults, resetSpot, setSpot, getLarge, toggleLarge, useLarge, useSpot, type Spot } from '../finderSpot'
 import { settingAreasQuery } from '../../queries/search'
 import { requestable, useMarkRequested } from '../../search/requests'
+import type { CardHit } from '../../search/card/useTitle'
+import type { RequestEntry } from '../../requests/model'
+import { RequestResults } from './RequestResults'
 
 /** Whether a key press is going into a text field, where `/` is just a character. */
 export function isTyping(target: EventTarget | null) {
@@ -42,7 +45,7 @@ function SearchResult({ hit, onOpen }: { hit: SearchHit; onOpen: () => void }) {
 
 /** The search panel. A film or series that no library holds goes to `onRequest` (its request card opens); any other
     hit opens its page. */
-export function Finder({ close, onRequest }: { close: () => void; onRequest: (hit: SearchHit) => void }) {
+export function Finder({ close, onRequest }: { close: () => void; onRequest: (hit: CardHit) => void }) {
   const { Pane } = useChrome()
   const [q, setQ] = useState('')
   const field = useRef<HTMLInputElement>(null)
@@ -71,6 +74,12 @@ export function Finder({ close, onRequest }: { close: () => void; onRequest: (hi
     const path = searchHitPath(hit)
     if (requestable(hit)) onRequest(hit)
     else if (path) navigate(path)
+    close()
+  }
+  const openRequest = (entry: RequestEntry) => {
+    if (needle) rememberSearch(q)
+    if (entry.titleId) navigate(`/title/${encodeURIComponent(entry.titleId)}`)
+    else onRequest({ id: entry.metadataId, kind: entry.kind, title: entry.title ?? '', year: entry.year ?? undefined, poster_url: entry.posterUrl })
     close()
   }
   const showTitles = chip === 'All' || chip === 'Titles'
@@ -232,7 +241,7 @@ export function Finder({ close, onRequest }: { close: () => void; onRequest: (hi
     }
   }
   return (
-    <Pane label="Search" wide>
+    <Pane wide>
      <div ref={panel} className="hm-finder" data-large={large || undefined}>
       <button type="button" className="hm-grip" aria-label={`Move search: drag, or use the arrow keys. ${large ? 'Double-click or press Enter to make it smaller' : 'Double-click or press Enter to make it larger'}. Triple-click or press Home to put it back`} onPointerDown={grab} onPointerMove={carry} onPointerUp={() => { drag.current = null }} onPointerCancel={() => { drag.current = null }} onClick={tap} onKeyDown={nudge}>
         <span className="tip" aria-hidden="true" data-material="tip">
@@ -285,7 +294,7 @@ export function Finder({ close, onRequest }: { close: () => void; onRequest: (hi
         {(chip === 'All' || chip === SYSTEM_CHIP) && system.hits.slice(0, chip === 'All' ? 3 : 5).map((h) => (
           <button key={`${h.kind}:${h.id}`} type="button" className="hm-hit" onClick={() => { rememberSearch(q); navigate(adminHitPath(h)); close() }}><span className="hm-mini hm-mini--glyph"><SettingsIcon /></span><span className="hm-ht"><b>{h.title}</b><span>{h.subtitle}</span></span></button>
         ))}
-        {chip === 'My Requests' && <p className="hm-lab">No requests in this mock</p>}
+        {chip === 'My Requests' && <RequestResults needle={needle} onOpen={openRequest} onAll={() => { navigate('/requests'); close() }} />}
       </div>
      </div>
      <SlashTip target={slashHint} />
