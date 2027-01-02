@@ -2,13 +2,13 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { QueryClientProvider } from '@tanstack/react-query'
-import { MemoryRouter } from 'react-router'
+import { MemoryRouter, useNavigate } from 'react-router'
 import { AuthProvider, ToastProvider, readStored, writeStored, type DiscoverAnswer, type SearchHit } from '@kow/shared'
 import { acquisitionClient } from '../testAcquisition'
 import { BADGE_CHOICES } from '../badges/model'
 import { waiting } from '../queries/discover'
 import { DiscoverPage } from './DiscoverPage'
-import { DISCOVER_CHOICES, parseTopic, topicName } from './topics'
+import { DISCOVER_CHOICES, genreName, parseTopic, topicName } from './topics'
 
 const asked: string[] = []
 beforeEach(() => { asked.length = 0; vi.stubGlobal('scrollTo', vi.fn()) })
@@ -19,24 +19,33 @@ const hit = (id: string, title: string, extra: Partial<SearchHit> = {}): SearchH
 const held = hit('t1', 'Foundation', { discovery: undefined, library_id: 'tv', library_name: 'TV' })
 
 const PAGE: DiscoverAnswer = {
-  status: 'ready', built_at: '2027-01-01T00:00:00Z', languages: [], eras: [],
+  status: 'ready', built_at: '2027-01-01T00:00:00Z', genres: [], languages: [], eras: [],
   rows: [
-    { id: 'mystery-series', kind: 'taste', title: 'Mystery series', because: ['Silo', 'Severance', 'Lost'], best: 'd1', items: [{ ...hit('d1', 'Dark Matter'), match: { percent: 87, because: ['Silo', 'Severance'] }, showcase: { genres: ['Drama'], rating: { source: 'tmdb', value: 8.24, votes: 900 } } }, held] },
+    { id: 'mystery-shows', kind: 'taste', title: 'Mystery Shows', topic: { type: 'shows', genre: 'mystery' }, because: ['Silo', 'Severance', 'Lost'], best: 'd1', items: [{ ...hit('d1', 'Dark Matter'), match: { percent: 87, because: ['Silo', 'Severance'] }, showcase: { genres: ['Drama'], rating: { source: 'tmdb', value: 8.24, votes: 900 } } }, held] },
     { id: 'netflix', kind: 'service', title: 'Popular on Netflix', because: [], items: [hit('d2', 'Night Train', { kind: 'movie' })] },
   ],
 }
 
+const GENRES = [{ id: 'anime', name: 'Anime' }, { id: 'crime', name: 'Crime' }, { id: 'noir', name: 'Noir' }]
 const TOPIC: DiscoverAnswer = {
-  ...PAGE, languages: [{ code: 'fr', name: 'French' }, { code: 'ko', name: 'Korean' }], eras: [{ id: 'before-1980', name: 'Before 1980' }],
-  rows: ['Crime', 'Noir'].map((genre, i) => ({ id: genre, kind: 'genre' as const, title: genre, because: [], items: [hit(`g${i}`, `${genre} Film`, { kind: 'movie' })] })),
+  ...PAGE, genres: GENRES, languages: [{ code: 'fr', name: 'French' }, { code: 'ko', name: 'Korean' }], eras: [{ id: 'before-1980', name: 'Before 1980' }],
+  rows: GENRES.slice(1).map(({ id, name }) => ({ id, kind: 'genre' as const, title: name, topic: { type: 'movies', genre: id }, because: [], items: [hit(`g-${id}`, `${name} Film`, { kind: 'movie' })] })),
+}
+/** What moss answers for one genre: its own titles, in groups. */
+const genrePage = (genre: string): DiscoverAnswer =>
+  ({ ...TOPIC, rows: [{ id: 'popular', kind: 'group', title: 'Most Popular', because: [], items: [hit(`o-${genre}`, `Only ${genre}`, { kind: 'movie' })] }] })
+
+function Back() {
+  const navigate = useNavigate()
+  return <button type="button" onClick={() => void navigate(-1)}>Browser Back</button>
 }
 
-function mount(answer: DiscoverAnswer, at = '/discover') {
+function mount(answer: DiscoverAnswer, at = '/discover', pinned: unknown[] = []) {
   writeStored(BADGE_CHOICES, {})
-  writeStored(DISCOVER_CHOICES, {})
+  localStorage.setItem(DISCOVER_CHOICES.key, JSON.stringify({ pinned }))
   vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL) => {
     const url = input instanceof Request ? input.url : String(input)
-    if (url.includes('/api/v1/discover')) { asked.push(new URL(url, 'http://x').search); return Promise.resolve(Response.json(url.includes('type=') ? TOPIC : answer)) }
+    if (url.includes('/api/v1/discover')) { asked.push(new URL(url, 'http://x').search); const genre = new URL(url, 'http://x').searchParams.get('genre'); return Promise.resolve(Response.json(genre ? genrePage(genre) : url.includes('type=') ? TOPIC : answer)) }
     if (url.includes('/api/v1/auth/me')) return Promise.resolve(Response.json({ id: 'u1', username: 'ann', display_name: 'Ann', is_admin: false }))
     if (url.includes('/api/v1/requests?') || url.endsWith('/api/v1/requests')) return Promise.resolve(Response.json({ items: [], others: [{ metadata_id: 'd2' }], next_cursor: null }))
     return Promise.resolve(Response.json({ error: { code: 'not_found', message: '' } }, { status: 404 }))
@@ -44,19 +53,19 @@ function mount(answer: DiscoverAnswer, at = '/discover') {
   const client = acquisitionClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
   render(
     <QueryClientProvider client={client}><AuthProvider><ToastProvider>
-      <MemoryRouter initialEntries={[at]}><DiscoverPage /></MemoryRouter>
+      <MemoryRouter initialEntries={[at]} useTransitions={false}><DiscoverPage /><Back /></MemoryRouter>
     </ToastProvider></AuthProvider></QueryClientProvider>,
   )
 }
 
 test('each row has its name, what led to it, and its titles', async () => {
   mount(PAGE)
-  const row = await screen.findByRole('region', { name: 'Mystery series' })
+  const row = await screen.findByRole('region', { name: 'Mystery Shows' })
   expect(within(row).getByText('Because you watched Silo, Severance, and Lost')).toBeInTheDocument()
   expect(within(row).getByRole('button', { name: /Dark Matter/ })).not.toHaveTextContent('Not in')
   expect(within(row).getByRole('button', { name: /Foundation, 2024, In Library/ })).toBeInTheDocument()
   // The best rated title says so, and each score shows.
-  expect(within(row).getByRole('button', { name: /Dark Matter.*best rated of Mystery series.*8\.2 on TMDB/ })).toBeInTheDocument()
+  expect(within(row).getByRole('button', { name: /Dark Matter.*best rated of Mystery Shows.*8\.2 on TMDB/ })).toBeInTheDocument()
   const service = screen.getByRole('region', { name: 'Popular on Netflix' })
   expect(within(service).queryByText(/Because/)).toBeNull()
   // Somebody asked for it already.
@@ -74,33 +83,114 @@ test('a title opens its details over the page', async () => {
   expect(await screen.findByRole('dialog')).toHaveTextContent('Foundation')
 })
 
-test('a topic asks for its type, language and years, and shows the chosen genre first', async () => {
-  mount(PAGE, '/discover?type=films&language=fr&era=before-1980&genre=Noir')
-  await screen.findByRole('region', { name: 'Noir' })
-  expect(asked).toEqual(['?type=films&language=fr&era=before-1980'])
-  expect(screen.getAllByRole('region').map((row) => within(row).getByRole('heading').textContent)).toEqual(['Noir', 'Crime'])
-  expect(screen.getByRole('tab', { name: 'Films' })).toHaveAttribute('aria-selected', 'true')
-  fireEvent.click(screen.getByRole('button', { name: 'Language: French' }))
-  fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Korean' }))
-  await vi.waitFor(() => expect(asked.at(-1)).toBe('?type=films&language=ko&era=before-1980'))
+const headings = () => screen.getAllByRole('region').map((row) => within(row).getByRole('heading').textContent)
+const genreButton = (name: string) => screen.findByRole('button', { name: `Genre: ${name}` })
+/** Opens the menu of genres, which says what is chosen now, and takes another one. */
+const chooseGenre = async (from: string, to: string) => {
+  fireEvent.click(await genreButton(from))
+  fireEvent.click(screen.getByRole('menuitemradio', { name: to }))
+}
+
+const rowLink = (name: string) => within(screen.getByRole('region', { name })).getByRole('link', { name })
+
+test('a chosen genre shows only its own titles, in every view', async () => {
+  mount(PAGE, '/discover?type=movies')
+  await screen.findByRole('region', { name: 'Crime' })
+  expect(headings()).toEqual(['Crime', 'Noir'])
+  expect(screen.getByRole('tab', { name: 'Movies' })).toHaveAttribute('aria-selected', 'true')
+  await chooseGenre('All Genres', 'Noir')
+  await screen.findByRole('region', { name: 'Most Popular' })
+  expect(asked).toEqual(['?type=movies', '?type=movies&genre=noir'])
+  expect(headings()).toEqual(['Most Popular'])
+  expect(await genreButton('Noir')).toBeInTheDocument()
+  for (const view of ['Wall', 'Shelves']) {
+    fireEvent.click(screen.getByRole('radio', { name: view }))
+    await vi.waitFor(() => expect(screen.getByRole('radio', { name: view })).toBeChecked())
+    expect(screen.getByRole('button', { name: /Only noir/ })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Crime Film/ })).toBeNull()
+  }
 })
 
-test('a pinned topic is a tab of its own', async () => {
-  mount(PAGE, '/discover?type=films&era=before-1980')
-  fireEvent.click(await screen.findByRole('button', { name: 'Pin' }))
-  expect(screen.getByRole('tab', { name: 'Films Before 1980' })).toHaveAttribute('aria-selected', 'true')
-  fireEvent.click(screen.getByRole('tab', { name: 'For You' }))
-  await screen.findByRole('region', { name: 'Mystery series' })
+test('the name of a row opens its genre with the language and years that are set, and Back returns', async () => {
+  mount(PAGE, '/discover?type=movies&language=fr&era=before-1980')
+  await screen.findByRole('region', { name: 'Noir' })
+  fireEvent.click(rowLink('Noir'))
+  await screen.findByRole('region', { name: 'Most Popular' })
+  expect(asked.at(-1)).toBe('?type=movies&genre=noir&language=fr&era=before-1980')
+  // A part of a genre has no page of its own.
+  expect(within(screen.getByRole('region', { name: 'Most Popular' })).queryByRole('link')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Browser Back' }))
+  await screen.findByRole('region', { name: 'Crime' })
+  cleanup()
+  mount(PAGE)
+  await screen.findByRole('region', { name: 'Mystery Shows' })
+  fireEvent.click(rowLink('Mystery Shows'))
+  await vi.waitFor(() => expect(asked.at(-1)).toBe('?type=shows&genre=mystery'))
+})
+
+test('the button names a genre inside anime, and the menu marks Anime', async () => {
+  mount(PAGE, '/discover?type=shows&genre=adventure-anime&language=fr')
+  await screen.findByRole('region', { name: 'Most Popular' })
+  // Anime is only Japanese, so the language goes.
+  expect(asked).toEqual(['?type=shows&genre=adventure-anime'])
+  fireEvent.click(await genreButton('Adventure Anime'))
+  expect(screen.getByRole('menuitemradio', { name: 'Anime' })).toBeChecked()
+  fireEvent.click(screen.getByRole('menuitemradio', { name: 'Anime' }))
+  await vi.waitFor(() => expect(asked.at(-1)).toBe('?type=shows&genre=anime'))
+})
+
+test('years and language are behind More Filters, which says how many are set', async () => {
+  mount(PAGE, '/discover?type=movies')
+  const button = await screen.findByRole('button', { name: 'More Filters' })
+  expect(button).toHaveAttribute('aria-expanded', 'false')
+  cleanup()
+  mount(PAGE, '/discover?type=movies&language=fr&era=before-1980')
+  expect(await screen.findByRole('button', { name: 'More Filters' })).toHaveAttribute('aria-expanded', 'true')
+  fireEvent.click(await screen.findByRole('button', { name: 'Language: French' }))
+  fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Korean' }))
+  await vi.waitFor(() => expect(asked.at(-1)).toBe('?type=movies&language=ko&era=before-1980'))
+  fireEvent.click(screen.getByRole('button', { name: 'More Filters' }))
+  expect(screen.getByRole('button', { name: /More Filters.*2 set/ })).toHaveAttribute('aria-expanded', 'false')
+})
+
+test('a pinned topic is a tab of its own, and a type alone cannot be pinned', async () => {
+  mount(PAGE, '/discover?type=movies')
+  await screen.findByRole('region', { name: 'Crime' })
   expect(screen.queryByRole('button', { name: /Pin/ })).toBeNull()
-  fireEvent.click(screen.getByRole('tab', { name: 'Films Before 1980' }))
+  await chooseGenre('All Genres', 'Noir')
+  fireEvent.click(await screen.findByRole('button', { name: 'Pin' }))
+  expect(screen.getByRole('tab', { name: 'Noir Movies' })).toHaveAttribute('aria-selected', 'true')
+  fireEvent.click(screen.getByRole('tab', { name: 'For You' }))
+  await screen.findByRole('region', { name: 'Mystery Shows' })
+  expect(screen.queryByRole('button', { name: /Pin/ })).toBeNull()
+  fireEvent.click(screen.getByRole('tab', { name: 'Noir Movies' }))
   fireEvent.click(await screen.findByRole('button', { name: 'Pinned' }))
-  expect(screen.queryByRole('tab', { name: 'Films Before 1980' })).toBeNull()
+  expect(screen.queryByRole('tab', { name: 'Noir Movies' })).toBeNull()
+})
+
+test('pins of an older kownip become the same topics, and no tab is there twice', async () => {
+  const old = [
+    { type: 'anime' }, { type: 'films' }, { type: 'series', language: 'fr', genre: 'Noir' }, { type: 'shows', language: 'fr', genre: 'noir' },
+    { type: 'anime', genre: 'Isekai' }, { type: 'films', genre: 'Action & Adventure', era: 'before-1980' },
+  ]
+  mount(PAGE, '/discover', old)
+  await screen.findByRole('region', { name: 'Mystery Shows' })
+  const tabs = screen.getAllByRole('tab')
+  expect(tabs.map((tab) => tab.textContent)).toEqual(['For You', 'Movies', 'Shows', 'Anime Shows', 'French Noir Shows', 'Isekai Anime Shows', 'Action & Adventure Movies Before 1980'])
+  expect(new Set(tabs.map((tab) => tab.id)).size).toBe(tabs.length)
 })
 
 test('a topic has a name', () => {
-  expect(topicName({ type: 'series', language: 'fr', genre: 'Noir' })).toBe('French Noir Series')
-  expect(topicName({ type: 'films', era: '1980s', language: 'zh' })).toBe('1980s Chinese Films')
-  expect(parseTopic({ type: 'films', era: '1800s', language: 'French' })).toEqual({ type: 'films' })
+  expect(topicName({ type: 'shows', language: 'fr', genre: 'noir' })).toBe('French Noir Shows')
+  expect(topicName({ type: 'movies', era: '1980s', language: 'zh' })).toBe('1980s Chinese Movies')
+  expect(['sci-fi-fantasy-anime', 'slice-of-life-anime', 'high-school', 'cartoons'].map(genreName)).toEqual(['Sci-Fi & Fantasy Anime', 'Slice of Life Anime', 'High School', 'Cartoons'])
+})
+
+test('an old address opens the same page', () => {
+  expect(parseTopic({ type: 'anime', genre: 'Action & Adventure', language: 'ja' })).toEqual({ type: 'shows', genre: 'adventure-anime' })
+  expect(parseTopic({ type: 'series', genre: 'Historical' })).toEqual({ type: 'shows', genre: 'history' })
+  expect(parseTopic({ type: 'films', genre: 'Sci-Fi & Fantasy', era: '1800s', language: 'French' })).toEqual({ type: 'movies', genre: 'sci-fi-fantasy' })
+  expect(parseTopic({ type: 'cartoons' })).toEqual({ type: 'shows', genre: 'cartoons' })
   expect(parseTopic({ language: 'fr' })).toBeUndefined()
 })
 
@@ -139,7 +229,7 @@ test('it asks again only while there is nothing to show', () => {
 
 test('the view goes with the account: a wall mixes the rows, and shelves keep them', async () => {
   mount(PAGE)
-  await screen.findByRole('region', { name: 'Mystery series' })
+  await screen.findByRole('region', { name: 'Mystery Shows' })
   const wall = { ...readStored(DISCOVER_CHOICES), view: 'wall' as const }
   fireEvent.click(screen.getByRole('radio', { name: 'Wall' }))
   const list = await screen.findByRole('list', { name: 'Titles' })
@@ -147,5 +237,5 @@ test('the view goes with the account: a wall mixes the rows, and shelves keep th
   expect(screen.queryByRole('region')).toBeNull()
   expect(readStored(DISCOVER_CHOICES)).toEqual(wall)
   fireEvent.click(screen.getByRole('radio', { name: 'Shelves' }))
-  expect(await screen.findByRole('region', { name: 'Mystery series' })).toBeInTheDocument()
+  expect(await screen.findByRole('region', { name: 'Mystery Shows' })).toBeInTheDocument()
 })

@@ -8374,7 +8374,7 @@ paths:
       summary: The caller's Discover page
       description: |
         Rows of titles for the caller. `taste` rows come first: each is one
-        taste of the caller (`Adventure Anime`, `Mystery Series`), made from
+        taste of the caller (`Adventure Anime`, `Mystery Shows`), made from
         what they watched, with films and series like it that they have not
         seen. A taste needs two watched titles, and a title is in one `taste`
         row at most. One kind (anime, cartoons, series, films) has at most half
@@ -8396,19 +8396,36 @@ paths:
         caller can see holds it, else a `discovery` hit. On a server with
         acquisition off, and for a user who may not search online
         (`admin.settings.search.online_for_users`), there are no `discovery`
-        hits. A row with fewer than four items is left out.
+        hits. A row with fewer than four items is left out, except a `group` row.
 
-        With a `type` the page is of that only, and has a `genre` row for each
-        of its genres: first those the caller watches, then the others.
-        `language` and `era` narrow it, so `type=series&language=fr` has French
-        series by genre (noir, romance), and `type=films&era=before-1980` old
-        films. A page of a `type` alone is there at the first look; a narrower
-        one is made when it is first asked for, which takes some seconds.
+        With a `type` the page is of shows or movies only, and has a `genre` row
+        for each genre: first those the caller watches, then the others. Anime
+        and cartoons are a genre each, and no other genre has an animated title.
+
+        With a `genre` too, it has only the titles of that genre, in `group`
+        rows: `Picked for You` (`Most Popular` when the caller has watched
+        nothing of it), `Highest Rated`, `New Releases`, `Hidden Gems`,
+        `Classics` and `More to Explore`. A row with too few titles is left out,
+        and a small genre is in one or two rows. Anime and cartoons have
+        `genre` rows of their own instead, such as `adventure-anime`, and each
+        of these is a `genre` with `group` rows.
+
+        `language` and `era` narrow all of it, so
+        `type=shows&genre=noir&language=fr` has French noir shows, and
+        `type=movies&era=before-1980` old movies by genre. A page of a `type`
+        alone is there at the first look; a narrower one is made when it is
+        first asked for, which takes some seconds.
       tags: [user, admin]
       parameters:
         - name: type
           in: query
           schema: { $ref: "#/components/schemas/DiscoverType" }
+        - name: genre
+          in: query
+          description: |
+            The `id` of one of the answer's `genres`, or of a genre inside anime
+            or cartoons, as in the `topic` of a row. Needs a `type`.
+          schema: { type: string, examples: [noir, adventure-anime] }
         - name: language
           in: query
           description: A `code` of the answer's `languages`. Needs a `type`.
@@ -17311,7 +17328,7 @@ components:
       additionalProperties: { type: string }
     DiscoverPage:
       type: object
-      required: [status, built_at, languages, eras, rows]
+      required: [status, built_at, genres, languages, eras, rows]
       properties:
         status:
           type: string
@@ -17325,9 +17342,18 @@ components:
           type: [string, "null"]
           format: date-time
           description: When the rows were made; null when there are none yet.
+        genres:
+          type: array
+          description: The genres of this `type`, by name and always in the same order. Empty without a `type`.
+          items:
+            type: object
+            required: [id, name]
+            properties:
+              id: { type: string, examples: [sci-fi-fantasy] }
+              name: { type: string, examples: [Sci-Fi & Fantasy] }
         languages:
           type: array
-          description: The languages this `type` can be asked for in, by name. Empty for anime, and without a `type`.
+          description: The languages this page can be asked for in, by name. Empty for anime, and without a `type`.
           items:
             type: object
             required: [code, name]
@@ -17353,14 +17379,20 @@ components:
         id: { type: string, examples: [adventure-anime, netflix] }
         kind:
           type: string
-          enum: [taste, service, genre]
-        title: { type: string, examples: [Adventure anime, Popular on Netflix] }
+          enum: [taste, service, genre, group]
+        title: { type: string, examples: [Adventure Anime, Popular on Netflix] }
+        topic:
+          description: |
+            The page that has more of the row: its `type` and `genre`. Of `taste`
+            and `genre` rows only. A client adds the `language` and the `era` of
+            the page that the row is on.
+          $ref: "#/components/schemas/DiscoverTopic"
         because:
           type: array
           description: |
             For a `taste` row, up to three titles the caller watched that made
-            it, and for a `genre` row up to three that they watched of it;
-            empty for a `service` row.
+            it, and for a `genre` row and `Picked for You` up to three that they
+            watched of it; empty for the others.
           items: { type: string }
         best:
           type: string
@@ -19486,22 +19518,17 @@ components:
         view: { type: string, enum: [bands, wall, shelves], description: "`bands`: staggered tiles for each row. `wall`: all titles mixed. `shelves`: a line for each row that scrolls sideways. Absent: `bands`." }
     DiscoverTopic:
       type: object
-      description: |
-        A mix of `getDiscover`'s parameters, and the genre that the client shows
-        first.
+      description: A mix of `getDiscover`'s parameters.
       additionalProperties: false
       required: [type]
       properties:
         type: { $ref: "#/components/schemas/DiscoverType" }
+        genre: { type: string, maxLength: 40, pattern: "^[a-z-]+$", description: "The `id` of a genre.", examples: [noir] }
         language: { type: string, pattern: "^[a-z]{2}$", description: A `code` of the page's `languages`. }
         era: { $ref: "#/components/schemas/DiscoverEra" }
-        genre: { type: string, maxLength: 40, description: "The `title` of a `genre` row.", examples: [Noir] }
     DiscoverType:
       type: string
-      enum: [anime, series, films, cartoons]
-      description: |
-        `anime` is animation from Japan and `cartoons` all other animation, both
-        films and series. `series` and `films` are not animated.
+      enum: [movies, shows]
     DiscoverEra:
       type: string
       enum: [2020s, 2010s, 2000s, 1990s, 1980s, before-1980]

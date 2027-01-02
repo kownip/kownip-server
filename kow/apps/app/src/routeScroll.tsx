@@ -43,7 +43,9 @@ export function RouteScroll({ at }: { at: Location }) {
     if (!from.id) return
     const back = seen ? saved.current.get(id) : undefined
     // A change of the query alone (a tab, a search as it is typed) stays where it is, and its entry starts with that position.
-    if (!back && from.at.pathname === at.pathname) {
+    // A link to another page that only the query names says `fromTop`.
+    const fromTop = (at.state as { fromTop?: boolean } | null)?.fromTop
+    if (!back && !fromTop && from.at.pathname === at.pathname) {
       const kept = saved.current.get(from.id)
       if (kept) saved.current.set(id, kept)
       return

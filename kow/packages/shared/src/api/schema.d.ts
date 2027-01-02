@@ -5323,7 +5323,7 @@ export interface paths {
         /**
          * The caller's Discover page
          * @description Rows of titles for the caller. `taste` rows come first: each is one
-         *     taste of the caller (`Adventure Anime`, `Mystery Series`), made from
+         *     taste of the caller (`Adventure Anime`, `Mystery Shows`), made from
          *     what they watched, with films and series like it that they have not
          *     seen. A taste needs two watched titles, and a title is in one `taste`
          *     row at most. One kind (anime, cartoons, series, films) has at most half
@@ -5345,14 +5345,25 @@ export interface paths {
          *     caller can see holds it, else a `discovery` hit. On a server with
          *     acquisition off, and for a user who may not search online
          *     (`admin.settings.search.online_for_users`), there are no `discovery`
-         *     hits. A row with fewer than four items is left out.
+         *     hits. A row with fewer than four items is left out, except a `group` row.
          *
-         *     With a `type` the page is of that only, and has a `genre` row for each
-         *     of its genres: first those the caller watches, then the others.
-         *     `language` and `era` narrow it, so `type=series&language=fr` has French
-         *     series by genre (noir, romance), and `type=films&era=before-1980` old
-         *     films. A page of a `type` alone is there at the first look; a narrower
-         *     one is made when it is first asked for, which takes some seconds.
+         *     With a `type` the page is of shows or movies only, and has a `genre` row
+         *     for each genre: first those the caller watches, then the others. Anime
+         *     and cartoons are a genre each, and no other genre has an animated title.
+         *
+         *     With a `genre` too, it has only the titles of that genre, in `group`
+         *     rows: `Picked for You` (`Most Popular` when the caller has watched
+         *     nothing of it), `Highest Rated`, `New Releases`, `Hidden Gems`,
+         *     `Classics` and `More to Explore`. A row with too few titles is left out,
+         *     and a small genre is in one or two rows. Anime and cartoons have
+         *     `genre` rows of their own instead, such as `adventure-anime`, and each
+         *     of these is a `genre` with `group` rows.
+         *
+         *     `language` and `era` narrow all of it, so
+         *     `type=shows&genre=noir&language=fr` has French noir shows, and
+         *     `type=movies&era=before-1980` old movies by genre. A page of a `type`
+         *     alone is there at the first look; a narrower one is made when it is
+         *     first asked for, which takes some seconds.
          */
         get: operations["getDiscover"];
         put?: never;
@@ -11616,7 +11627,14 @@ export interface components {
              * @description When the rows were made; null when there are none yet.
              */
             built_at: string | null;
-            /** @description The languages this `type` can be asked for in, by name. Empty for anime, and without a `type`. */
+            /** @description The genres of this `type`, by name and always in the same order. Empty without a `type`. */
+            genres: {
+                /** @example sci-fi-fantasy */
+                id: string;
+                /** @example Sci-Fi & Fantasy */
+                name: string;
+            }[];
+            /** @description The languages this page can be asked for in, by name. Empty for anime, and without a `type`. */
             languages: {
                 /** @example fr */
                 code: string;
@@ -11638,16 +11656,22 @@ export interface components {
              */
             id: string;
             /** @enum {string} */
-            kind: "taste" | "service" | "genre";
+            kind: "taste" | "service" | "genre" | "group";
             /**
-             * @example Adventure anime
+             * @example Adventure Anime
              * @example Popular on Netflix
              */
             title: string;
             /**
+             * @description The page that has more of the row: its `type` and `genre`. Of `taste`
+             *     and `genre` rows only. A client adds the `language` and the `era` of
+             *     the page that the row is on.
+             */
+            topic?: components["schemas"]["DiscoverTopic"];
+            /**
              * @description For a `taste` row, up to three titles the caller watched that made
-             *     it, and for a `genre` row up to three that they watched of it;
-             *     empty for a `service` row.
+             *     it, and for a `genre` row and `Picked for You` up to three that they
+             *     watched of it; empty for the others.
              */
             because: string[];
             /**
@@ -13447,27 +13471,20 @@ export interface components {
              */
             view?: "bands" | "wall" | "shelves";
         };
-        /**
-         * @description A mix of `getDiscover`'s parameters, and the genre that the client shows
-         *     first.
-         */
+        /** @description A mix of `getDiscover`'s parameters. */
         DiscoverTopic: {
             type: components["schemas"]["DiscoverType"];
+            /**
+             * @description The `id` of a genre.
+             * @example noir
+             */
+            genre?: string;
             /** @description A `code` of the page's `languages`. */
             language?: string;
             era?: components["schemas"]["DiscoverEra"];
-            /**
-             * @description The `title` of a `genre` row.
-             * @example Noir
-             */
-            genre?: string;
         };
-        /**
-         * @description `anime` is animation from Japan and `cartoons` all other animation, both
-         *     films and series. `series` and `films` are not animated.
-         * @enum {string}
-         */
-        DiscoverType: "anime" | "series" | "films" | "cartoons";
+        /** @enum {string} */
+        DiscoverType: "movies" | "shows";
         /**
          * @description When a film came out, or a series began.
          * @enum {string}
@@ -25204,6 +25221,11 @@ export interface operations {
         parameters: {
             query?: {
                 type?: components["schemas"]["DiscoverType"];
+                /**
+                 * @description The `id` of one of the answer's `genres`, or of a genre inside anime
+                 *     or cartoons, as in the `topic` of a row. Needs a `type`.
+                 */
+                genre?: string;
                 /** @description A `code` of the answer's `languages`. Needs a `type`. */
                 language?: string;
                 /** @description Needs a `type`. */

@@ -55,13 +55,13 @@ export const searchOnline = ({ q, kinds, year }: { q: string; kinds?: ('movie' |
 
 export type DiscoverAnswer = ApiAnswer<'get', '/api/v1/discover'>
 
-/** A part of Discover: a type of title, and only what is in one language or from one time. `genre` is the row that comes first. */
+/** A part of Discover: shows or movies, and only what is of one genre, in one language or from one time. */
 export type DiscoverTopic = components['schemas']['DiscoverTopic']
 
-/** The person's Discover page: rows of titles like what they watch, then what is popular on streaming services. With a topic,
-    a row for each of its genres. */
+/** The person's Discover page: rows of titles like what they watch, then what is popular on streaming services. With a topic, a
+    row for each genre of its type, or the titles of its one genre in a few rows. */
 export const getDiscover = (topic?: DiscoverTopic) =>
-  api.get('/api/v1/discover', { query: topic ? { type: topic.type, language: topic.language, era: topic.era } : {} })
+  api.get('/api/v1/discover', { query: topic ? { type: topic.type, genre: topic.genre, language: topic.language, era: topic.era } : {} })
 
 export const getTitleMetadata = (id: string) => api.get('/api/v1/metadata/{id}', { path: { id } })
 

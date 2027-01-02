@@ -52,7 +52,10 @@ const SHAPES: Record<string, Record<string, (v: unknown) => boolean>> = {
     look: (v) => v === 'dark' || v === 'light' || v === 'accent',
     ratingIn: (v) => !!v && Object.entries(v).every(([place, on]) => (place === 'discover' || place === 'home') && typeof on === 'boolean'),
   },
-  discover: { pinned: (v) => Array.isArray(v) && v.length <= 20 },
+  discover: {
+    view: (v) => typeof v === 'string',
+    pinned: (v) => Array.isArray(v) && v.length <= 20 && v.every((pin: { type: string; genre?: string }) => ['movies', 'shows'].includes(pin.type) && /^[a-z-]+$/.test(pin.genre ?? 'all')),
+  },
   calendar: {
     enabled: (v) => typeof v === 'boolean',
     view: (v) => v === 'month' || v === 'week' || v === 'list',

@@ -24,7 +24,7 @@ const SHOWCASE_AGE: Duration = Duration(7 * DAY.0);
 pub(super) enum Ask {
     /// What TMDB recommends beside a title.
     Like(Kind, i64),
-    /// The most popular titles of a filter.
+    /// The titles of a filter, the most popular or the best rated.
     Popular(Kind, Filter),
 }
 
@@ -39,7 +39,8 @@ impl Ask {
         match self {
             Ask::Like(kind, id) => format!("like/{}/{id}", name(kind)),
             Ask::Popular(kind, f) => format!(
-                "popular/{}/g{:?}/x{:?}/k{:?}/l{}/s{}/r{}/v{}/p{}{}{}",
+                "{}/{}/g{:?}/x{:?}/k{:?}/l{}/s{}/r{}/v{}/p{}{}{}",
+                if f.best_rated { "rated" } else { "popular" },
                 name(kind),
                 f.genres,
                 f.without_genres,

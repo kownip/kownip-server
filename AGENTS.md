@@ -3,7 +3,7 @@
 This host's local setup (folder layout, `.data` and the seed, keys, `./dev` presets and ports, worktree disk rule) is in `../AGENTS.md`, the folder above this repo.
 
 This is the one kownip repo: moss (Cargo workspace: the top crate at the root plus `crates/`, see `README.md`),
-the vod engine in `crates/vod/`, and the web app in `kow/`. `kow/` and `crates/vod/` have their own `AGENTS.md`. Agent skills, notes and profiles are in
+the vod engine in `crates/vod/`, and the web app in `kow/`. `kow/` has its own `AGENTS.md`. Agent skills, notes and profiles are in
 `.agents/`. Build and test with
 cargo; before a merge only a quick build check runs, and the full checks (`make check`, kow's checks) run about once a week (see "How to work"). `./dev` (at the root; helpers in `scripts/dev/`) runs the stack on
 the data in the parent folder.
@@ -38,7 +38,8 @@ the task needs), not the whole tree. Project `CLAUDE.md` files are normally just
   notes and can be stale or wrong. Trust the code and its tests.
 - Repos are often on a feature branch with a dirty tree. Check `git status` before
   you assume a clean `main`.
-- `crates/vod/reference/` is a pinned nginx-vod-module checkout. Do not modify.
+- `crates/vod/reference/` is a pinned nginx-vod-module checkout. Do not modify. It is a source to read, not a target to match.
+- `crates/vod/tests/goldens/` holds snapshots of vod's own output. Change them only on purpose, with the reason in the commit.
 - **Development mode.** Pre-alpha, no versions, no downstream users. Rewrite
   whole sections when that is cleanest. No API version bumps. Do not weigh
   downstream effects. The database is the exception: see "Database migrations are on".
@@ -176,7 +177,7 @@ so when it is broken again, build its check in the same change.
 |---|---|
 | **Work is claimed in a GitHub issue before it starts,** and two sessions never have the same one. | `scripts/dev/claim-issue.mjs` refuses an issue that another branch has. Nothing checks that a session uses it. |
 | **Each title is in Title Case:** the name of a setting, a page, a section, a row or collection, a field, a column, a job, a button, a choice ("Sign in to Other Apps"). Notes, errors, messages and what a key does are sentences. Never change a name that a person gave, or the title of a film or series. Decision 41. | Web app: the lint rule `kow/title-case` (`npm run lint` in `kow/`, `npx eslint --fix` writes it). Server: `assert_title_case` in `crates/platform/src/title_case.rs`, in the tests of the settings, the preferences, the admin pages, the rows of Home and Discover, and in `Registry::register` for the scheduled jobs. A new list of titles gets the same one-line test. |
-| **Everything that can be clicked is pressed in on pointer down and springs back on pointer up:** buttons, titles, links, cards, rows. | Web app: `installPress()` does it for the whole page (`kow/MOTION.md`, "The press"). The lint rule `kow/press-on-click` finds an `onClick` that it cannot see, and `press.css.test.ts` refuses a press of a component's own. Apps: nothing yet. |
+| **Everything that can be clicked is pressed in on pointer down and springs back on pointer up:** buttons, titles, links, cards, rows. | Web app: `installPress()` does it for the whole page (`kow/MOTION.md`, "The press"). The lint rule `kow/press-on-click` finds an `onClick` that it cannot see, and `press.css.test.ts` refuses a press of a component's own. iPhone and iPad: the styles of `Shared/Design/Press.swift` and the `press_*` rules of swiftlint. Android phone and tablet: `ui/Press.kt`, `ui/PressControls.kt` and `checkPress` in each build. The TV apps show the focus. |
 
 ## Work queue
 

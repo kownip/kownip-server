@@ -123,8 +123,10 @@ const home = followDoc<Schemas['HomePreference']>('home', { version: 1 }, [oneKe
 /** The badges on posters. */
 const badges = followDoc<Schemas['BadgesPreference']>('badges', { version: 1 }, [oneKey(BADGE_CHOICES)], { exact: true })
 
-/** What the person pinned on Discover. */
-const discover = followDoc<Schemas['DiscoverPreference']>('discover', { version: 1 }, [oneKey(DISCOVER_CHOICES)], { exact: true })
+/** What the person pinned on Discover. Pins of an older kownip have other types, and the names of genres. */
+const discover = followDoc<Schemas['DiscoverPreference']>('discover', { version: 1 }, [oneKey(DISCOVER_CHOICES)], {
+  exact: true, upgrade: (doc) => ({ ...doc, ...DISCOVER_CHOICES.parse(doc) }),
+})
 
 /** Every document whose settings live in localStorage too. The documents that the client reads from moss on demand
     (`playback`, the language keys, the item and series keys) are not here, and the keyboard flags of `appearance` come
