@@ -1,45 +1,22 @@
 # TODO
 
-The queue of work that needs doing, in the order to take it. When an item is
-done, verified (its gate passes), committed and merged, **delete it from this
-file**. Nothing here is history; `git log` is. Not-yet-important work lives in
-`docs/backlog.md`. An item needs its gate written before it starts.
+Older items that have no GitHub issue yet. **Add nothing here:** new work and every bug is an issue in
+`kownip/kownip-server`. When you start on an item, file an issue for it and delete the item in the same pull request
+(`.agents/notes/git-and-flow.md`). Nothing here is history; `git log` is.
 
-- [ ] **SV. Titles saved on a device, the server's part** (owner, 2026-12-26). People keep films and episodes on a phone or
-  tablet and watch them without a connection. `/api/v1/saves`: a link of its own per copy that lives through a restart,
-  whole subtitle files, a check call, reads that wait behind playback, an admin switch. First files on the disk, then
-  Usenet titles (one at a time, at most 8 connections, a switch of its own). The 720p copy comes later. Gate:
-  `make check`, kow's checks, a whole film saved over a server restart that plays. Branch: feat/saved-titles,
-  worktree: /Users/littlerandom/.worktrees/kownip-server/saved-titles
+- [ ] **SV. Titles saved on a device, the server's part: what is left** (owner, 2026-12-26). Files on the disk are done
+  (`/api/v1/saves`, PR #159). Left: (1) Usenet titles, one at a time, at most 8 connections, a switch of its own. Branch
+  `feat/saved-usenet-titles`, worktree /Users/littlerandom/.worktrees/kownip-server/saved-titles. Do not merge it yet: its
+  note says that the limit of 8 connections peaked at 12. (2) The 720p copy. Gate: `make check`, kow's checks, a whole
+  Usenet film saved over a server restart that plays.
 
-- [ ] **NC. Native clients play every codec the device decodes** (owner, 2026-12-23). The server converts only what the
-  device cannot play. First: no lost or late frames from an MKV, and QuickTime films in Chrome. Then the 13 server
-  fixes of the Apple player spike, in its order (AV1 and VP9 from Matroska, Opus, a copyable audio track first, audio
-  kept when only the video converts, real `dac3`/`dec3`/`dOps`, `hvc1`, MP3, Dolby Vision 8, peak `BANDWIDTH`, E-AC-3
-  and HEVC as targets, MPEG-2/VC-1/MPEG-4 part 2 as inputs, fMP4 I-frame playlists). Gate: `make check`, `make
-  vod-check`, `make -C crates/vod/tests check-delivery`, `verify-stream-negotiation`, and each fixed format played in
-  AVFoundation and Chrome. Branch: fix/native-codecs, worktree: .claude/worktrees/native-codecs
+- [ ] **IB. Faster image builds: what is left** (owner, 2026-12-15). The parallel builds, the registry cache and the joined
+  manifest are in `.github/workflows/image.yml`. Left: see the dependency layer `CACHED` in a second run and kn-dev pull
+  the image; time `cargo build --release --timings`; check the GPL notice duty for jellyfin-ffmpeg (`docs/backlog.md`, ffmpeg).
 
-- [ ] **LW. Add library: more options, and a status column that fits** (owner, 2026-12-15). (1) The Options step of the
-  wizard gets checkboxes: scan right away (single libraries too; now only a folder of libraries), look up metadata
-  (`auto_metadata`), detect intros and outros (the library's segment scope, `off` when unchecked); applied to each library
-  right after it is created, before its scan. (2) The library list's status column is 120px and "Not scanned yet" runs into
-  the menu button; widen it and keep a pill inside its column. Gate: kow tests for each option and for what is sent,
-  kow checks, a check in the app at 390px and desktop. Branch: kow/library-wizard-options,
-  worktree: /Users/littlerandom/.worktrees/kownip/library-wizard-options
-
-- [ ] **IB. Faster image builds** (owner, 2026-12-15). `.github/workflows/image.yml`: a registry build cache in GHCR
-  (`:buildcache-amd64`, `:buildcache-arm64`, written on `main` only) instead of the 10 GB GitHub Actions cache; amd64 and
-  arm64 built in parallel jobs (arm64 on `ubuntu-24.04-arm`) and merged into one `:dev` and `:sha-<7>` manifest.
-  Gate: a real run on `main`; the manifest lists amd64 and arm64; a second run shows the cooked dependency layer
-  `CACHED`; kn-dev pulls it. Follow-ups: time `cargo build --release --timings` and check `lto = "thin"` with
-  `codegen-units = 1`; credit Jellyfin for jellyfin-ffmpeg and check the GPL notice duty (`docs/backlog.md`, ffmpeg).
-
-- [ ] **SL. On-demand files in the database, post lists in a blob store** (owner, 2026-12-14). Replaces the
-  `.kownip-stream` marker files. Plan (local): `docs/stream-layouts-plan.md` in the main checkout. Measured on a 6.6 MB
-  marker: 57 ms and 56.5 MB per open with 4 readers; every scan reads every marker in full.
-  - [ ] SL3. A `folders` table so a library root lists without reading every file; batch `tree::load` and
-    `tree::dirs`. Gate: listing tests; a synthetic 2 M-file library timed (root listing, scan, health seed).
+- [ ] **SL3. A `folders` table** (owner, 2026-12-14; the rest of SL is merged). A library root lists without reading every
+  file; batch `tree::load` and `tree::dirs` (`crates/files/src/tree.rs`). Gate: listing tests; a synthetic 2 M-file
+  library timed (root listing, scan, health seed).
 
 - [ ] **Manual checks owed (from merged work, collected 2026-12-10).**
   - CT1: run the series-merge tests on Postgres (`KOWNIP_TEST_POSTGRES_DSN`).
@@ -50,17 +27,16 @@ file**. Nothing here is history; `git log` is. Not-yet-important work lives in
   - M-N1: a reverse proxy that rewrites `Host` needs `KOWNIP_SERVER_PUBLIC_URL` set, or every write gets 403: check the
     home and public setup.
   - M-N2: the sealing tests of indexer and client secrets on Postgres.
+  - Native codecs: each fixed format (AV1, VP9, Opus, MP3, Dolby Vision 8, E-AC-3) played in AVFoundation and Chrome.
+  - Library wizard options: a look at 390px and desktop.
 
-- [ ] **DP1. Default port 23976.** (Decided 2026-12-08: 23.976 fps; unassigned at IANA, and no app in the self-hosted
-  catalogs uses it. 8080 is the default of qBittorrent and SABnzbd.) One port serves the API, video and the web app
-  (`KOWNIP_SERVER_WEB_DIR`, `/app/`). (1) Replace the two `127.0.0.1:8080` defaults (`crates/config/src/load.rs`,
-  `crates/config/src/registry.rs`) with one constant, `DEFAULT_HTTP_ADDR`; update the tests that expect the default and
-  the comment in `export/nfs/mod.rs`. (2) `api/openapi.yaml`: the default host and the `kownip.lan` and `.strm`
-  examples; the same address in `docs/backlog.md`. (3) `dev` and `scripts/dev/`; in the parent
-  folder (not a repo): `AGENTS.md`, `.agents/notes/`. A running `./dev` stays on 8080 until
-  it restarts. (4) The SABnzbd and qBittorrent 8080 defaults stay, and so does vod's own debug server. Not in this
-  item: the default address is local only, so a Docker image or installer must set
-  `KOWNIP_SERVER_HTTP_ADDR=0.0.0.0:23976`. Gate: config and settings tests; moss started with no address set answers
+- [ ] **DP1. Default port 23976: what is left.** (Decided 2026-12-08: 23.976 fps; 8080 is the default of qBittorrent and
+  SABnzbd.) The image and the README use 23976; the program itself still defaults to 8080. (1) Replace the two
+  `127.0.0.1:8080` defaults (`crates/config/src/load.rs`, `crates/config/src/registry.rs`) with one constant,
+  `DEFAULT_HTTP_ADDR`; update the tests that expect the default. (2) `api/openapi.yaml`: the default host and the examples.
+  (3) `dev` and `scripts/dev/`; in the parent folder (not a repo): `AGENTS.md`,
+  `.agents/notes/`. A running `./dev` stays on 8080 until it restarts. (4) The SABnzbd and qBittorrent 8080 defaults stay,
+  and so does vod's own debug server. Gate: config and settings tests; moss started with no address set answers
   `/healthz` on 23976; `make check`; then the kow item.
 
 - [ ] **L14 (moss). Acknowledged Watch Party commands.** Every client command (`play`, `pause`, `seek`, `set_item`,
@@ -70,20 +46,11 @@ file**. Nothing here is history; `git log` is. Not-yet-important work lives in
   for an applied command, ack for a no-op, error with cid, a duplicate cid applied once, also after a reconnect);
   spec and `crates/playback/src/watch_party/wire_examples.json`; `make check`.
 
-- [ ] **UR. A seek during a long Usenet play fetches some articles twice** (found 2026-12-21 by `make check` on Ahri;
-  fails on main 01e83f0d too, so it blocks every merge gated by `make check`). `od_cold_start_tests::
-  a_long_play_with_a_transcode_fetches_each_article_once` (`crates/acquisition/src/od_cold_start_tests.rs:585`): after
-  the seek 597 to 612 fetches for 595 articles, once 1419 for 1331 before it; the count varies run to run, so a race.
-  Suspect area: 99c18e48 (seek fetch before the old read-ahead), da491a95, f3356454 in `crates/usenet` (nntp pool and
-  downloads, reader cache). Gate: the test passes 20 runs in a row alone and in the full `moss-acquisition --lib` run,
-  with no change to what it asserts; usenet's own tests; `verify-shared-playback` if `crates/vodengine/src/storage/
-  stream.rs` changes. Branch: moss/od-seek-refetch, worktree: .claude/worktrees/od-seek-refetch.
-- [ ] **AP1. Capabilities on every gated route, no change in who may do what** (owner, 2026-12-21; part of MC).
+- [ ] **AP1. Capabilities on every gated route, no change in who may do what** (owner, 2026-12-21; part of MC). It was
+  written once and not committed, and that work cannot be found any more (2027-01-01): start again. Design:
+  `Level::Needs(Capability)` on all gated routes, 14 capabilities (`account` included), `x-kownip-capability` in the spec.
   Gate: a test that the route table's allow/deny for an admin, a user and nobody is the same as before; spec and
-  route tests; `verify-sign-in`. Branch: moss/route-capabilities, worktree: .claude/worktrees/agent-a1e8eac63c5bf977c.
-  Written, not committed (owner reviews first): `Level::Needs(Capability)` on all 312 gated routes, 14 capabilities
-  (`account` added), `x-kownip-capability` in the spec. Gate tests green and shown failing on a wrong mapping;
-  `verify-sign-in` and `make check` not yet run (`make check` is blocked on Ahri, see SE).
+  route tests; `verify-sign-in`; `make check`.
 - [ ] **MC. MCP server: an AI agent controls kownip** (owner, 2026-12-21). Started 2026-12-21 (units and order:
   "Run" in the plan, local: `docs/mcp-plan.md` in the main checkout). `/mcp` (Streamable HTTP, JSON-RPC) off by
   default; per tool group a role setting (`off`/`granted`/`users`, admin groups `off`/`admins`), a new permission
@@ -94,7 +61,7 @@ file**. Nothing here is history; `git log` is. Not-yet-important work lives in
   (every group setting × role × permission × tool), `make check`, kow checks, and Claude Code against kn-dev.
   Proposed with it, not decided: one capability model for API routes, users, tokens and MCP (AP1 to AP3 in the plan).
 
-- [ ] **TP1. Seek-bar previews (trickplay) as a background job.** Proposed, not started. Decided 2026-12-09 (owner,
+- [ ] **TP1. Seek-bar previews (trickplay) as a background job.** Accepted, not built. Decided 2026-12-09 (owner,
   option C+D of the vod thumbnails decision; vod's item is closed as not vod's job): after scan, moss makes previews
   ahead of time: 1 frame every 10 s, 320 px wide, keyframe-only decode (`-skip_frame nokey`, one seek per frame so
   reads stay bounded), tiled into JPEG sprite sheets (10x10) plus a WebVTT index (time -> sheet `#xywh`). Reuse the
@@ -114,37 +81,15 @@ Design: `docs/media-segments.md` (read it first; local file). Client skip button
 default source, community databases opt-in; tune on the starr FUSE mounts against Plex x IntroDB. Deferred parts: `docs/backlog.md` "Media segments". Opt-in
 submission to the community databases: GitHub issue #7 (low priority).
 
-**Note for feat/media-segments (2026-11-24):** kow's admin portal now lives in `kow/apps/app/src/admin/` (merged
-into kow `main` as 0762dfd, refactor/merge-admin). Any kow segments work (admin screen, skip buttons) starts from kow
-`main`. The moss branch has no kow changes and is on moss `main` 5a24dec.
-
-**Status (2026-12-01):** S0 to S5 code is merged into main (segment migrations are 0061 to 0063). Still open: the S2 and S3 gates (harness runs on starr data) and the S5 rest below.
-
-**Owner away on 2026-12-09 until 18:00:** S2 and S3 need starr (outside this Mac), so they wait until the owner is home.
-
-- [ ] **S2. Segment evaluation harness.** A dev command; gold set = Plex markers on `ssh starr` cross-referenced with
-  the IntroDB export (agree within 5 s). Scores each source or detector: edges within 2 s and 5 s, missed, per kind;
-  lists Plex/IntroDB disagreements with native's value for review by hand. Gate: on starr data it reproduces the
-  coverage and agreement tables in doc section 3.1.
-- [ ] **S3. Native detection: extract and compare** (doc 5.3). Needs S0 and ffmpeg. Per file extract task (lanes
-  `disk` + new `segments`, size 1, counts against the transcode process cap): one ffmpeg pass over the intro window
-  (25% or 10 min) and the end window, giving PCM for `rusty-chromaprint`, 2 fps grey frames for perceptual hashes,
-  silence, black and cut marks; store prints by content key and episode. Per season compare task (lane `cpu`, no
-  reads): Hamming alignment of prints and frame hashes, intro 15-120 s in at least 2 episodes, show-wide fallback, end
-  window shared span = credits and unmatched content after = post-credits scene; edge snapping (silence -50 dB 0.33 s,
-  cut, keyframe, chapter; 5 s in, 2 s out). A time-aware Governor for quiet hours and a daily byte budget per library.
-  Tune on a cached sample from the starr FUSE mounts (pull once). Gate: harness on the gold set: intros at least 90%
-  within 5 s, credits reported; a test that each file is read once (a second run reads nothing); Governor tests;
-  `make check`.
-- [ ] **S5. Opt-in community sources** (doc 5.5). Each off by default: IntroDB daily export import (ODbL attribution
-  in the server info only when its data is used), TheIntroDB and AniSkip lookups in a lane `introdb_api` with a token
-  bucket under 30 per 10 s for TheIntroDB (send `duration_ms` and `details=true`) and under 120 per window for AniSkip;
-  honour 429 and `retry_after`. Ask for new items at once, no data after 7 days, data after 30 days. Setting "skip
-  detection where community data passed the check" (off). Admin keys per server as secrets (for issue #7 only).
-  Gate: stub-server tests (429, cache, refetch ages, budget, duration group); off means no network call; harness score
-  per source; `make check`.
-  Decided 2026-12-09 (night question 6): IntroDB export and "trust community" are **off** by default; the code turns them on
-  (`crates/config/src/load.rs`): change the defaults and the tests that use a config with both off. Item M-N4.
+- [ ] **S2. Segment evaluation harness: the run on starr.** The dev command is merged (`src/bin/segments-dev.rs`). Gold set =
+  Plex markers on `ssh starr` cross-referenced with the IntroDB export (agree within 5 s). Gate: on starr data it
+  reproduces the coverage and agreement tables in doc section 3.1.
+- [ ] **S3. Native detection: tune and prove it** (doc 5.3). The code is merged (extract, align, snap, governor, daily
+  budget). Left: tune on a cached sample from the starr FUSE mounts (pull once). Gate: harness on the gold set: intros at
+  least 90% within 5 s, credits reported.
+- [ ] **S5. Opt-in community sources: what is left** (doc 5.5). IntroDB, TheIntroDB and AniSkip are merged and off by default.
+  Left: tests for the refetch ages, the request budget and the duration group; the harness score per source. Gate:
+  those tests; the scores; `make check`.
 - [ ] **S7. Credits detection: small CNN frame classifier** (GitHub issue #8). A per-second credits score from a small
   CNN over the end window, as one input to the detector (verifier for the card rule, sole source for movies and
   episodes with their own end music; audio matching stays first). Training code lives outside moss in
@@ -156,13 +101,14 @@ into kow `main` as 0762dfd, refactor/merge-admin). Any kow segments work (admin 
   results in `docs/credits-cnn.md`. Branch: feat/credits-cnn, worktree: ../kownip-worktrees/credits-cnn/moss
   Waits (owner, 2026-12-09, night question 5): more training data. Training goes on once on-demand Usenet playback works and is
   verified, so that the training agent pulls episodes from Usenet instead of downloads on the owner's Mac. The 14 GB training folder
-  is not committed: back it up before anything else touches it.
+  is not committed: back it up before anything else touches it. The worktree holds uncommitted code: do not remove it.
+  Its migration 0018 is taken on `main`: give it the next free number at the merge.
 
 ## Release choice and automation (Sonarr and Radarr style)
 
 Design and reasons: `docs/release-choice.md` (read it first). Sonarr, Radarr and
 Prowlarr source for reference: `../reference/` (read only). All three are GPL-3.0
-and moss has no license yet: learn the rules from them, but copy no regex, code
+and kownip is AGPL-3.0: learn the rules from them, but copy no regex, code
 or test file. Items 1 to 5 (the release name parser, the quality list, profile and upgrade rules, custom formats with per-profile scores, the decision engine with release profile terms and ranking, and the numbering of anime releases, in `src/release/`, with the admin API of items 2 and 3 in `src/admin/quality/`) are done. Request flow and indexer client come last.
 
 - [ ] **8. File naming: left over.** The engine, the settings API (`/admin/naming`, `/admin/naming/test`), the rename preview and apply, and the kow screens (Acquisition → Naming, a library's Rename files) are done. Still to do by hand on a copy of `.content`: `PUT /admin/naming`, `POST /admin/naming/test`, a read-only folder (403 `files_not_writable`), a busy library (409 `library_busy`), and the `too_long` and `missing_metadata` plan statuses. Gate: each shown on the copy.
@@ -188,7 +134,7 @@ torrent clients are GPL: learn from their docs and API, copy no code.
 ## Other apps read the library (Jellyfin, Emby, Kodi, Infuse, Plex)
 
 Design: `docs/other-apps.md` (local file, so a brief must carry what it needs). Planned 2026-11-30. X1 to X4d
-are merged. X3 and U7 share one WebDAV server (design 6.4).
+are merged.
 
 - [ ] **X5. Other apps: checks by hand** (X1 to X4d are merged; these parts of their gates need a person and real
   apps). (1) Jellyfin plays and seeks an on-demand episode from the `.strm` export. (2) WebDAV in Infuse or VLC, rclone
@@ -197,15 +143,10 @@ are merged. X3 and U7 share one WebDAV server (design 6.4).
   The Linux mount on a real Linux host, with Plex or Jellyfin in a second container through `rslave` (Docker Desktop
   passed 2026-12-01). Gate: each one done and its result written in `docs/other-apps.md`.
 - [ ] **X4e. Mount setup docs** (kownip-site later): per platform, with the Plex/Jellyfin advice (no scan on change, no
-  thumbnails, intro or credits analysis on this library) and the licence notes. Gate: someone who did not write it
-  gets a mount on clean macOS and Ubuntu in under 5 minutes. Draft: `docs/local-mount-setup.md` (local, written
-  2026-12-01, not yet tried by anyone). Before it ships: Linux release builds and any official Docker image need
-  `--features fuse` (the Makefile builds with no features today), and the compose file needs a real image name.
-  Decided 2026-12-09: the image is `ghcr.io/kownip/kownip-server` (renamed from `ghcr.io/kownip/kownip` 2026-12-15 with the repo; GitHub Container Registry, in the `kownip` org we own;
-  no Docker Hub for now, no paid registry). Tags: `:dev` = rebuilt on every push to `main` (the docs use this; was `:edge`, then
-  `:unstable`; no nightly build for now); `:sha-<7 chars>` per commit for pinning; `:stable` and version tags are held until versioning starts
-  (backlog, "Versioning from commit messages"). The org namespace is already
-  ours, but push a first image (or placeholder) before the docs are published so the pull line works.
+  thumbnails, intro or credits analysis on this library) and the licence notes. The image (`ghcr.io/kownip/kownip-server:dev`)
+  has the mount built in. Left: a try by someone who did not write it; Linux release builds with `--features fuse`; the
+  local draft `docs/local-mount-setup.md` still names an old image. Gate: that person gets a mount on clean macOS and
+  Ubuntu in under 5 minutes.
 
 ## Jellyfin clients: Infuse and Plezy (decided 2026-12-14: built in)
 
@@ -223,15 +164,8 @@ The core services (playback start, progress, catalog reads, offset paging, share
   and an h264 one, seek anywhere; a text subtitle stays in sync after a seek, a PGS one is drawn by the app; the kow
   streams list shows the Plezy session; stop halfway and the position shows in kow and the other app; mark a movie,
   a season and a series played and unplayed; a watched episode replayed briefly stays watched; download a movie;
-  favorite does nothing and breaks nothing; a low bitrate on a remote network. Gate: each step passes or becomes an
-  item here.
-- [ ] **JF12. Jellyfin layer gaps found while building it.** Fix those the owner checks (JF11) show matter: episode
-  lists across series (`IncludeItemTypes=Episode` with no series parent is empty; needs a catalog query); Latest on a
-  TV library returns series, not episodes; Next Up only offers started shows; lists with heavy `Fields` read each
-  item one by one; libraries have no images; static streams Infuse opens without PlaybackInfo are not in the streams
-  list; every media URL needs the token (Jellyfin serves subtitles without one); ASS subtitles ignore a start
-  offset; mov_text subtitles untested; item lists mark text subtitles Embed; no `-1` default subtitle index. Gate:
-  contract test per fix; `make check`.
+  favorite does nothing and breaks nothing; a low bitrate on a remote network. Known gaps: issue #221. Gate: each step
+  passes or becomes an issue.
 
 ## In-house Usenet engine (decided 2026-11-26: replace InfiniDysk)
 
@@ -244,40 +178,13 @@ Design: `docs/usenet-engine.md` (research: `docs/usenet-engine-research.md`; bot
 needs). Base: InfiniDysk's engine crates copied into `src/usenet/`, credited per section 9 of the design. One item at a
 time, after the current title-management and kow work. Each step keeps moss working.
 
-**Owner away on 2026-12-09 until 18:00:** U4 and U5 wait until the owner is home (their gates need the live Usenet account).
-
 - [ ] **U4. Usenet engine: live checks left** (the planner and the switch-over are merged; `infinidysk/` is gone). By hand,
   on the real servers: the Night of the Living Dead REMUX plays live; on starr one reader does at least 61 MB/s and a seek
   gets its first byte in under 0.3 s (nzbdav's numbers, design section 11); a marker imported through one provider plays
   after that client is replaced by another provider. Gate: each one seen and noted here.
-- [ ] **U4b (moss). Download clients: dependents for provider-free markers.** Merge with U4. Markers name no provider after U4, so
-  deleting a Usenet client, or changing its provider, leaves files without a source only when no Usenet provider is
-  left. Change the gone-source rule and the `dependents` count in `stream_sources.rs`, `client_redownload`, and the
-  spec text. The torrent rule stays. Gate: tests that deleting one of two Usenet clients counts 0 dependents, deleting
-  the last one counts every Usenet file, and changing the only client's provider counts 0; `make check`. The dialog
-  text is in `kow/TODO.md`.
-- [ ] **U5. Download mode.** Strict wide-window fetch to disk, PAR2 verify and repair (par2-rs), extraction (stored
-  copy, rars, sevenz-rust2, external unrar fallback), keep-it from on-demand. Gate: download, repair and extract tests
-  with missing blocks; a download uses more than 2 connections; on starr at least 95 MB/s on the baseline release (design section 11, SABnzbd did 105); `make check`.
-- [ ] **U6. Health checks on the new engine.** Port V2's checker call to `usenet::health`; the job, table and actions
-  stay. The checker reports step changes as events (a `watch` channel), with no sampling; the per-step timing line
-  in the check log stays (replaces `StepClock`'s 100 ms poll; optimizations.md M-P2-6). Gate: V2's tests pass on the new engine; `make check`.
-- [ ] **U7. WebDAV export.** Read-only `/dav/` (one server with X3: access-key auth, the shared byte server), Range 206, HEAD, PROPFIND depth 0/1, NZB upload; off
-  by default. Gate: PROPFIND and Range tests (206, HEAD, bad ranges), auth, a 7z member byte-exact; `make check`.
-- [ ] **U8. SABnzbd API.** nzbdav's modes over moss's queue and history (version, status, get_cats, get_config,
-  fullstatus, addfile, addurl, queue, history, with deletes). Gate: a test per mode, Sonarr's add-and-poll sequence
-  replayed; `make check`.
-- [ ] **UC. Active jobs.** A setting on the built-in Usenet client (`ClientSettings`, next to `connections` and
-  `verify`), SABnzbd style: how many grab jobs are active at once: 1, 2, 3, 4 or all; default 2, and 2 for a client
-  saved before the setting. A job takes a slot when its check (`plan()`) starts and keeps it through its download
-  (and, after U5, its repair and extraction); it frees it when it finishes, fails, is cancelled, or waits to try the
-  providers again. The others wait in the order they were added, also across a restart. A change applies without a
-  restart. Library health checks and PAR2 repairs stay outside (they already run one at a time and give way). A
-  waiting job shows its wait in kow ("Waiting to verify" / waiting to download), not "Verifying". Playing before the
-  check ends is impossible today, so no jump-ahead. Gate: engine tests (at most N active; FIFO, also after a restart;
-  the slot is held through download; a retry wait frees it; cancel of a waiting and of an active job; a setting
-  change applies), with no sleep-polling; spec and kow types updated; `make check` and kow's checks.
-  Branch: feat/usenet-check-limit, worktree: /Users/littlerandom/.worktrees/kownip/usenet-check-limit
+- [ ] **U5. Download mode: what is left.** PAR2 repair and unpacking are merged. Left: a fallback to an external unrar;
+  "keep it" from on-demand; on starr at least 95 MB/s on the baseline release (design section 11, SABnzbd did 105).
+  Gate: a test for each; the measured speed; `make check`.
 
 ## Importer (Sonarr, Radarr, Prowlarr)
 
@@ -288,33 +195,32 @@ imported acquisition starts paused until the admin switches over. Reference sour
 no code, regex or test. Fixtures come from throwaway containers with no real keys. Migrations: take the next free
 number at merge (title management and media segments both claim 0048). Take the phases in order.
 
-- [ ] **I1. Acquisition settings (G5) and rename on import (G7).** Retention, minimum age, maximum size, propers mode
-  and `paused` (design 7.4); `rename_episodes` and `rename_movies` on the naming config, on by default (7.1); the
-  import keeps the release file name when off. Automatic searches do nothing while paused; manual ones still run.
-  Gate: API tests for each setting and refusal; decision tests for retention, minimum age, maximum size and each
-  propers mode; import tests with rename on and off; a paused requests sweep grabs nothing; `make check`.
+- [ ] **I1. Acquisition settings (G5) and rename on import (G7): what is left.** (Retention, minimum age and maximum size are
+  merged.) Propers mode and `paused` (design 7.4); `rename_episodes` and `rename_movies` on the naming config, on by
+  default (7.1); the import keeps the release file name when off. Automatic searches do nothing while paused; manual
+  ones still run. Gate: API tests for each setting and refusal; decision tests for each propers mode; import tests with
+  rename on and off; a paused requests sweep grabs nothing; `make check`.
 - [ ] **I2. Language on quality profiles (G8).** `language` (`any`, `original` or a language name; default `any`) on
   profiles; the decision refuses a release whose parsed languages lack it (5.2). Check that moss stores a title's
   original language; add it if not. Gate: profile API tests; decision tests for any, original and a named language,
   and a release with no parsed language; `make check`.
-- [ ] **I3. Release profiles (was item 9).** Storage, CRUD under `/api/v1/admin/release-profiles`, spec, and a route
+- [ ] **I3. Release profiles (was item 9).** Only the matching of terms exists; searches use an empty set. Storage, CRUD under `/api/v1/admin/release-profiles`, spec, and a route
   that tests a release name against a profile. Fields: name, enabled, `applies_to` (`movies`, `shows`, `both`,
   default `both`), required and ignored terms (`src/release/terms.rs`), an indexer list, tags and excluded tags (tags
   wait for T5; until then the fields are refused). Read both apps' release profile code in `../reference/` first.
   Gate: API tests for create, read, change, delete and every refusal; a `shows` profile ignores a film and a `both`
   profile applies to both; a film release meets a `release_type` condition as false and a negated one as true;
   `make check`. kow screen in `kow/TODO.md`.
-- [ ] **I4. Delay profiles (G4).** An ordered list with tags, one default (design 7.3); CRUD and reorder routes; the
-  decision engine holds a found release as pending for the delay before an automatic grab (bypass rules
-  included). The hold acts in T6's automatic searches; until T6 merges, test it on the requests sweep. Gate: API
-  tests (order, one default, refusals); decision tests for each delay, protocol and bypass rule, and the tag
-  match; `make check`.
+- [ ] **I4. Delay profiles (G4): what is left.** One default profile, the hold and the bypass rules are merged. Left: an
+  ordered list with tags (design 7.3): create, delete and reorder routes, and the tag match. Gate: API tests (order, one
+  default, refusals); a decision test for the tag match; `make check`.
 - [ ] **I5. Snapshot and readers.** `ArrSnapshot` (design 3), the API reader (Sonarr v3 and v5, Radarr v3,
   Prowlarr v1; timeouts and a 50 MB cap) and the backup reader (zip limits, zip-slip guard, read-only SQLite,
   schema check), several instances. No writes. Gate: reader tests on fixtures from throwaway containers of each
   app and a backup of each; a test per refusal (bad key, wrong app, too big, bad zip, unknown schema); a test that
   no secret reaches a log line; `make check`.
-- [ ] **I6. Mapper, plan and apply: qualities, sizes, custom formats, profiles.** Design 5, 9 and the apply
+- [ ] **I6. Mapper, plan and apply: qualities, sizes, custom formats, profiles.** The mapping exists for rule files
+  (`crates/acquisition/src/rulefile/`); left: plan and apply from a snapshot. Design 5, 9 and the apply
   transaction. Gate: one test per mapping rule in design 15 for this part (quality table, size overrides, each
   specification and negated split, type-change truth table, pattern refusal, merge and suffix); a dry run writes
   nothing; apply is all-or-nothing; `make check`.
@@ -358,29 +264,15 @@ the branch; merge into `main` only when the user asks.
 - [ ] **Delete unused pub items; turn on `unreachable_pub`** (M-C2, Sonnet). Start only after fix/security-hardening,
   refactor/background-runtime and fix/moss-small-fixes are merged (it touches files all three edit). Gate: the 24 items
   and their orphaned helpers gone; `unreachable_pub` warns on nothing; `make check`.
-- [ ] **Postgres title lists sort in memory** (found 2026-12-09 in M-P2-5). The code sorts on `sort_title COLLATE "C"`; the title indexes use
-  the default collation, so Postgres sorts each library page in memory. Add `COLLATE "C"` indexes on Postgres (SQLite unchanged). Gate:
-  Postgres plans show an index scan with no Sort for list_titles pages; `make check`.
-  Found 2026-12-10: needs a per-dialect mechanism first — the baseline is one portable body and SQLite rejects
-  `COLLATE "C"` in DDL. Options: (1, recommended) an optional Postgres-only tail per migration (`0001_baseline.pg.sql`, same
-  transaction, checksum covers both) holding the six title indexes with `sort_title COLLATE "C"`; (2) register a "C" collation
-  on SQLite connections; (3) require a C-collation Postgres database. Proven on 200k rows: Sort cost 4830 → Index Only Scan
-  0.42..32.67. Also: use a row-value keyset `(sort_title COLLATE "C", id) > (?, ?)` so deep pages seek. Do after the crate split
-  moves platform (touches src/platform/db/migrate.rs).
-- [ ] **Tests that fail only under load** (seen 2026-12-09 in M-N4 runs and the MB1 gate with other builds beside it; each passes
-  alone): `usenet::reader::tests::presets_keep_their_windows`; `title_searches` (integration; a second
-  `POST /admin/history/{id}/failed` gave 204, not 409, `title_admin.rs:92`);
-  `acquisition::usenet_repair::tests::a_repair_keeps_at_most_ten_requests_in_flight` (peak 11 under load; a real cap leak or a
-  counter race?); `catalog::tests::store::find_movie`. Find what timing
-  each depends on and remove it (paused clock or explicit sync); see T3.
+- [ ] **A Usenet repair once had 11 requests in flight, the limit is 10** (seen 2026-12-09 under load in
+  `a_repair_keeps_at_most_ten_requests_in_flight`; the test is deleted since). A real leak of the limit or a race in the
+  counter of the test? Gate: the answer, and a test that holds the limit.
 
 ### Agreed 2026-12-08
 
 Spec: the section with the same id in `optimizations-ext.md` (local file). Read the decision line under its heading first.
 Take them in this order.
 
-- [ ] **Approval setting text says "moss"** (follow-up from M-X12): the user-approval setting's text names moss; it should say
-  kownip.
 - [ ] **M-X2. One database driver** (Opus). The index part is one change with vod V-X6; that part waits for the VM1 design
   (decided 2026-12-09). Then the file locator and the logs
   database (it stays a separate file). `rusqlite` stays only for reading a Plex database, and the `postgres` crate goes. Gate:
@@ -389,7 +281,8 @@ Take them in this order.
   one of its steps (decided 2026-12-09). Measure first, then design to the
   numbers. Gate: time to first byte and blocked threads before and after; never more than the configured connections (the
   account limit is 100 over all clients); the Usenet tests; a manual play test; `make check`.
-- [ ] **M-X3. Let each feature bring its own routes** (Sonnet). After M-X10 and M-X1. One feature per commit. Gate: the route list
+- [ ] **M-X3. Let each feature bring its own routes** (Sonnet). The features have their own routes; left: the `Option`
+  fields of the central `Deps` (`src/server/mod.rs`). After M-X10 and M-X1. One feature per commit. Gate: the route list
   of M-X10 does not change; `make check`.
 
 - [ ] **M-L2a. After the crate split: names that still say "exports"** (Sonnet). Rename `KOWNIP_EXPORT_MOUNT_PATH` and the
@@ -406,46 +299,18 @@ Take them in this order.
 
 Not to build: **M-X7** (the "has this page changed?" shortcut). Look again only if a profile shows that browsing is slow.
 
-### Schema baseline (owner 2026-12-09)
-
 ### Test suite speed (2026-12-09; the owner hands these to another agent)
 
-Measured: full `make check` about 18-19 min (clippy build 2 min 18 s, test build 7 min 14 s, 3280 tests 8 min 52 s on 6 threads).
-The time is setup repeated per test, not test count. Details, file names and consolidation rules:
-`moss/docs/test-suite-audit-2026-12-09.md` (local). Take them in this order; measure per-test times before and after each
-(`cargo +nightly test --lib -- -Z unstable-options --report-time`, or nextest once T5 is in). Commits on the owner's say.
-
-- [ ] **T1. Optimized password hashing in dev builds.** `[profile.dev.package.argon2] opt-level = 3` (and `blake2`) in
-  `Cargo.toml`. Optionally a lazy process-wide dummy hash in `users::Service::with_clock` (product code: ask the owner). Gate:
-  per-test times of the accounts/auth tests before and after; `make check`.
 - [ ] **T2. Migrate once, copy per test.** One migrated in-memory SQLite template, copied into each test DB (backup or
   deserialize API) instead of running the migrations per test (after MB1: one baseline; measure again first; handed to the coordinator with MB1, `moss/docs/mb1-handoff.md`); Postgres test path unchanged or its own template. Measure one
   migration run first. Gate: suite time before and after; `make check`; the Postgres run (`KOWNIP_TEST_POSTGRES_DSN`).
-- [ ] **T3. Paused clock, no serial locks.** Replace "nothing happened after N ms" sleeps with `start_paused` and advance, or an
+- [ ] **T3. Paused clock, no serial locks.** Partly done; left at least `usenet_repair_tests.rs` (`SERIAL`) and the sleeps in
+  `wanted_tests.rs`. Replace "nothing happened after N ms" sleeps with `start_paused` and advance, or an
   explicit notify; remove the `SERIAL` / `SIGNALS` locks that force tests to queue (usenet repair, wanted, fast start, usenet
   health). No new sleeps, no loosened asserts. Gate: those modules' times before and after; `make check`.
-- [ ] **T4. Merge and delete redundant tests** (about 290 across moss, about 9%). Area by area, one reviewed commit per area,
-  under the audit doc's rules. Needs `rustup component add llvm-tools-preview` and `cargo install cargo-llvm-cov` (downloads:
-  ask the owner); coverage of each touched module must not drop.
 - [ ] **T5. cargo-nextest** (owner asked 2026-12-09). Install (download: ask the owner), make the suite pass under it (each test
   in its own process may expose shared-state assumptions; fix the cause), and use it in `make check` if it is faster. Gate:
   suite time with `cargo test` and with nextest; `make check`.
-
-### Agreed 2026-12-09 (answers to the night questions, `kownip-server/docs/night-questions-2026-12-08.md`)
-
-Each item starts from `perf/optimization-high` on its own branch. One commit per part. Not merged until the owner says so.
-
-- [ ] **Insights day buckets in rare time zones** (found 2026-12-17 in `make check`). The proptest
-  `prop_starts_cover_the_range_in_any_zone` (`crates/admin/src/insights`) failed once: Antarctica/Vostok in 1994 gave
-  one 172-hour bucket and the bucket list stopped before the range ended. It passed on rerun (random inputs). Find the
-  cause in the bucket start code and fix it; keep the failing input as a fixed test case. Gate: that case, `make check`.
-- [ ] **Race: `POST /api/v1/admin/schedules/export.strm/run` answers 500 "tasks: job is not active"** (seen once under load by the
-  contract gate, 2026-12-09, from M-N5; find the race).
-
-- [ ] **M-N7. Error codes on indexer and client status** (found 2026-12-09 in the K-N2 review). `IndexerStatus.last_error` (RSS,
-  health) and the pause notice are plain strings, so kow shows moss's technical text (e.g. a refused address). Add
-  `last_error_code` (same codes as search and test: `address_refused`, `secret_unreadable`, ...) to indexer and download-client
-  status. Gate: status tests per code; spec. kow then maps it (follow-up in kow).
 
 ### Then: make vod a native part of moss
 
