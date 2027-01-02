@@ -6749,7 +6749,7 @@ paths:
         Otherwise `promoted` is false and the job is new.
 
         The job waits in the scheduler's queue until a worker and the disk
-        lane are free; see `getQueue`.
+        lane are free and no title is being moved; see `getQueue`.
       tags: [admin]
       security:
         - bearerAuth: []

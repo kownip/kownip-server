@@ -38,7 +38,7 @@ pub use reread::{start_reread, JOB_KIND_REREAD, KIND_REREAD};
 pub use shows::read_double_episodes;
 pub use tasks::{
     failed_probes, job_result, register, start_job, FailedProbe, Starter, JOB_KIND, KIND_PROBE,
-    KIND_WALK,
+    KIND_TITLE_MOVE, KIND_WALK,
 };
 pub use timer::{LibraryLister, TimedStarter, Timer, DEFAULT_TICK};
 

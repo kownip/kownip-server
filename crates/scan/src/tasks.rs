@@ -20,11 +20,17 @@ pub const KIND_WALK: &str = "scan.walk";
 /// One file to probe, in the scan job.
 pub const KIND_PROBE: &str = "probe";
 
+/// The task that moves a title's files (`moss_admin::titles::moving`). A walk
+/// starts only when none runs or is next: it would take a file that is on its
+/// way for a removed one, and add it a second time.
+pub const KIND_TITLE_MOVE: &str = "title-move.run";
+
 /// Adds the `scan.walk` and `probe` kinds to `scheduler`.
 pub fn register(scheduler: &Arc<Scheduler>, scanner: &Arc<Scanner>) -> tasks::Result<()> {
     let walks = Arc::clone(scanner);
     let walk_kind = Kind {
         lanes: vec![tasks::LANE_DISK.to_string()],
+        after: vec![KIND_TITLE_MOVE.to_string()],
         preemptible: true,
         no_progress: super::WALK_NO_PROGRESS,
         ..Kind::new(KIND_WALK, move |task, rt| {
