@@ -621,8 +621,21 @@ pub fn is_task_traffic() -> bool {
     TRAFFIC.try_with(|value| *value).unwrap_or(false)
 }
 
+/// Marks the current task as background traffic that gives way to all other
+/// traffic: the limiter does not count it in [`tmdb::Client::is_busy`], and the
+/// task asks that before it asks TMDB.
+pub async fn yielding_traffic<F: std::future::Future>(future: F) -> F::Output {
+    YIELDS.scope((), task_traffic(future)).await
+}
+
+/// Whether the current task marked itself as traffic that gives way.
+pub(crate) fn is_yielding_traffic() -> bool {
+    YIELDS.try_with(|()| ()).is_ok()
+}
+
 tokio::task_local! {
     static TRAFFIC: bool;
+    static YIELDS: ();
     static CANCEL: tokio_util::sync::CancellationToken;
 }
 

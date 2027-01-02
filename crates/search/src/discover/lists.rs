@@ -180,6 +180,7 @@ impl Discover {
                 return Ok((stored, true));
             }
         }
+        self.pace().await;
         let answer = match asked.await {
             Ok(answer) => answer,
             Err(e) if e.is_not_configured() => return Ok((None, true)),
