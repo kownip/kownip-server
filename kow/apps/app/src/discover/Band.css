@@ -8,8 +8,6 @@
 
 /* One line that scrolls sideways. The padding is the room for the light around the best title. */
 .dv-shelf { position: relative; display: flex; margin: -16px calc(-16px - var(--dv-gap) / 2); padding: 16px; scroll-padding: 16px; }
-.dv-shelf > li { flex: none; width: 284px; aspect-ratio: 16 / 9; }
-
-@media (--rail-bar) {
-  .dv-shelf > li { width: 62vw; }
-}
+/* On a phone a part of the next picture shows. A tablet has the phone's layout too, so the width has a limit and no media query. */
+.dv-shelf > li { flex: none; width: min(62vw, 284px); aspect-ratio: 16 / 9; }
+.dv-shelf-wait { overflow: hidden; }

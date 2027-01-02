@@ -1,15 +1,16 @@
 /* Discover: bands of tiles, one under the other, each under its name and the titles that led to it. Two beside each other on a very
    wide window. */
 .dv { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
-.dv-rows { display: grid; grid-template-columns: minmax(0, 1fr); gap: 34px 28px; align-items: start; }
+.dv-rows { display: grid; grid-template-columns: minmax(0, 1fr); gap: 56px 28px; align-items: start; }
 .dv-rows[data-columns='2'] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.dv-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.dv-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-md); }
 /* One line, so that two bands beside each other start at the same height; on a phone the reason has its own. */
 .dv-head { display: flex; align-items: baseline; gap: 2px 12px; }
-.dv-head h2 { flex: none; margin: 0; font-size: var(--fs-lg); font-weight: 600; }
+.dv-head h2 { flex: none; margin: 0; font-size: var(--fs-xl); font-weight: 700; letter-spacing: -0.01em; line-height: 1.25; }
+.dv-head-wait { height: 22px; }
 /* The name of a row that has a page of its own. */
 .dv-head a { display: inline-flex; align-items: center; gap: 2px; border-radius: var(--radius-item); color: inherit; text-decoration: none; }
-.dv-head a svg { flex: none; width: 18px; height: 18px; color: var(--muted); transition: color var(--dur-fast) var(--ease-soft), translate var(--dur-base) var(--ease-elastic); }
+.dv-head a svg { flex: none; width: 20px; height: 20px; color: var(--muted); transition: color var(--dur-fast) var(--ease-soft), translate var(--dur-base) var(--ease-elastic); }
 .dv-head a:hover svg { color: var(--text); translate: 3px 0; }
 .dv-head p { min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: var(--fs-sm); }
 /* The genre and the filters that fold out under it. The room over those is inside them, so that they fold to nothing. */

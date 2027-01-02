@@ -1,10 +1,11 @@
 // The rows of Discover in each view: a band of staggered tiles (tiling.ts), or a line that scrolls sideways.
 import { Link } from 'react-router'
-import { ChevronIcon } from '@kow/shared'
+import { ChevronIcon, SkeletonBar } from '@kow/shared'
 import { becauseText } from './because'
 import { SideScroll } from '../SideScroll'
-import { TitleTile, useTiles, type Item, type Row } from './Tile'
+import { TitleTile, useLive, useTiles, type Item, type Row } from './Tile'
 import { bandFor, placed, seedOf, sizeFor, type Tile } from './tiling'
+import type { View } from './topics'
 import './Band.css'
 
 const place = ([x, y, w, h]: Tile, width: number, height: number) =>
@@ -26,8 +27,9 @@ export function Band({ row, more, width, seed, onOpen }: { row: Row; more?: stri
   const band = bandFor(row.items.length, sizeFor(width), number)
   const items = placed(row.items, row.best, band.tiles, number)
   const { corner, requested } = useTiles(row.items)
+  const live = useLive<HTMLElement>()
   return (
-    <section className="dv-row" aria-labelledby={`dv-${row.id}`}>
+    <section className="dv-row" ref={live} aria-labelledby={`dv-${row.id}`}>
       <RowHead row={row} more={more} />
       <ul className="dv-band" data-corner={corner} style={{ aspectRatio: `${band.width} / ${band.height}` }}>
         {items.map((item, i) => {
@@ -47,8 +49,9 @@ export function Band({ row, more, width, seed, onOpen }: { row: Row; more?: stri
 /** A row as one line of wide pictures. */
 export function Shelf({ row, more, onOpen }: { row: Row; more?: string; onOpen: (item: Item) => void }) {
   const { corner, requested } = useTiles(row.items)
+  const live = useLive<HTMLElement>()
   return (
-    <section className="dv-row" aria-labelledby={`dv-${row.id}`}>
+    <section className="dv-row" ref={live} aria-labelledby={`dv-${row.id}`}>
       <RowHead row={row} more={more} />
       <SideScroll name={row.title} className="dv-shelf" data-corner={corner}>
         {row.items.map((item) => (
@@ -61,12 +64,24 @@ export function Shelf({ row, more, onOpen }: { row: Row; more?: string; onOpen: 
   )
 }
 
-/** The place of a band while its titles are on their way. */
-export function BandSkeleton({ width }: { width: number }) {
-  const band = bandFor(20, sizeFor(width), 1)
-  return (
-    <ul className="dv-band" aria-hidden="true" style={{ aspectRatio: `${band.width} / ${band.height}` }}>
-      {band.tiles.map((tile) => <li key={tile.join()} style={place(tile, band.width, band.height)}><span className="dv-tile dv-wait" /></li>)}
-    </ul>
-  )
+const WAITING_ROWS = [1, 2]
+const WAITING_TILES = Array.from({ length: 8 }, (_, i) => i)
+
+/** The places of the first rows while their titles are on their way. */
+export function RowsSkeleton({ view, width }: { view: View; width: number }) {
+  return WAITING_ROWS.map((row) => {
+    const band = bandFor(20, sizeFor(width), row)
+    return (
+      <div className="dv-row" key={row} aria-hidden="true">
+        <div className="dv-head"><SkeletonBar width={200} className="dv-head-wait" /></div>
+        {view === 'shelves'
+          ? <ul className="dv-shelf dv-shelf-wait">{WAITING_TILES.map((i) => <li key={i}><span className="dv-tile sk" /></li>)}</ul>
+          : (
+            <ul className="dv-band" style={{ aspectRatio: `${band.width} / ${band.height}` }}>
+              {band.tiles.map((tile) => <li key={tile.join()} style={place(tile, band.width, band.height)}><span className="dv-tile sk" /></li>)}
+            </ul>
+          )}
+      </div>
+    )
+  })
 }

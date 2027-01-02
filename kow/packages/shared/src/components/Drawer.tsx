@@ -33,7 +33,7 @@ interface DrawerProps {
   /** "side" (the default) is a panel on the right; "modal" is a wide panel in the middle of the window; "bottom" is a
       phone sheet that rises from the bottom edge, under a grab bar and an iOS-style header: the close X (or `back`) on
       the left, the title in the middle, `actions` on the right. It closes when it is dragged down: by its grab bar, its
-      header, an element marked `data-drawer-grab`, or its body while the body is scrolled to the top. "page" is for touch screens: it takes
+      header, or its body while the body is scrolled to the top. "page" is for touch screens: it takes
       the whole screen and comes in from the right over the page below, which stays where it was. A round Back at the top left and a swipe to
       the right close it: from the left edge, or from anywhere that does not move sideways itself (`gesture/pagePull.ts`). */
   variant?: 'side' | 'modal' | 'bottom' | 'page'
@@ -211,7 +211,7 @@ export function sheetCloses(dy: number, height: number, velocity: number): boole
   return dy >= height * SHEET_CLOSE_SHARE || (dy >= 12 && velocity >= SHEET_CLOSE_VELOCITY)
 }
 
-/** Whether a drag that starts here moves the sheet: always from the grab bar (or `[data-drawer-grab]`), and from the
+/** Whether a drag that starts here moves the sheet: always from the grab bar or the header, and from the
     body only downwards while the body is scrolled to its top, so a body that is scrolled down keeps scrolling. */
 export function sheetTakesDrag(fromGrab: boolean, bodyTop: number, dy: number): boolean {
   return fromGrab || (bodyTop <= 0 && dy > 0)
@@ -279,7 +279,7 @@ function useSheet(panel: RefObject<HTMLDivElement | null>, onClose: () => void, 
     }
     const begin = (y: number, target: EventTarget | null, t: number, touch: PageTouch | null = null) => {
       if (leaving) return
-      start = { touch, y, grab: target instanceof Element && !!target.closest('.drawer-grab, .drawer-head, [data-drawer-grab]'), top: body()?.scrollTop ?? 0, from: 0 }
+      start = { touch, y, grab: target instanceof Element && !!target.closest('.drawer-grab, .drawer-head'), top: body()?.scrollTop ?? 0, from: 0 }
       tellRest()
       taking = null
       last = { y, t }
@@ -353,7 +353,7 @@ function useSheet(panel: RefObject<HTMLDivElement | null>, onClose: () => void, 
     const touchEnd = (e: TouchEvent) => { const p = e.changedTouches[0]; end(p ? along(p) : last.y, e.timeStamp, e.type === 'touchcancel') }
     // A mouse drags by the grab bar only.
     const down = (e: PointerEvent) => {
-      if (sideways || e.pointerType !== 'mouse' || e.button !== 0 || !(e.target instanceof Element) || !e.target.closest('.drawer-grab, .drawer-head, [data-drawer-grab]') || e.target.closest('button')) return
+      if (sideways || e.pointerType !== 'mouse' || e.button !== 0 || !(e.target instanceof Element) || !e.target.closest('.drawer-grab, .drawer-head') || e.target.closest('button')) return
       begin(e.clientY, e.target, e.timeStamp)
     }
     const pmove = (e: PointerEvent) => {
