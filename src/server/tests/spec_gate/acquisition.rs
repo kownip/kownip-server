@@ -434,6 +434,13 @@ pub(super) async fn grabs() -> Report {
     set(&second, "import_failed").await;
     g.send(get(grab).p("id", &second), 200).await;
     g.send(
+        post("/api/v1/admin/grabs/{id}/import")
+            .p("id", &second)
+            .q("anyway=perhaps"),
+        400,
+    )
+    .await;
+    g.send(
         post("/api/v1/admin/grabs/{id}/import").p("id", &second),
         202,
     )

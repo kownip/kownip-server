@@ -4818,8 +4818,8 @@
       "status": 200,
       "content_type": "application/vnd.apple.mpegurl",
       "content_length": 261,
-      "sha256": "0c26f188408cbbaf6610c5237aff712c0c6189cd8c884459e67a4fa185c68002",
-      "normalized_sha256": "733b60e550b021391497353d41e7632e52ffb7904e95dab4d874c29a62769fce"
+      "sha256": "95db960d54d21620cde5a9cdf597a41cff4194cbc3e7b8ad119e14a64f594c6b",
+      "normalized_sha256": "00fe9485aa0cf5d6c71c87d45b54c8c3c6a2b6d38dcf7a3a4fea500f34536b5b"
     },
     {
       "proto": "hls",
@@ -4828,8 +4828,8 @@
       "status": 200,
       "content_type": "application/vnd.apple.mpegurl",
       "content_length": 261,
-      "sha256": "0c26f188408cbbaf6610c5237aff712c0c6189cd8c884459e67a4fa185c68002",
-      "normalized_sha256": "733b60e550b021391497353d41e7632e52ffb7904e95dab4d874c29a62769fce"
+      "sha256": "95db960d54d21620cde5a9cdf597a41cff4194cbc3e7b8ad119e14a64f594c6b",
+      "normalized_sha256": "00fe9485aa0cf5d6c71c87d45b54c8c3c6a2b6d38dcf7a3a4fea500f34536b5b"
     },
     {
       "proto": "hls",
@@ -4838,8 +4838,8 @@
       "status": 200,
       "content_type": "application/vnd.apple.mpegurl",
       "content_length": 249,
-      "sha256": "8a1e4df6bf889ecbb67e723a37ac3299d057ac739444e454c7d6dfd1a9062d1e",
-      "normalized_sha256": "68ad8126914f95cb3e8be4787d5bd181e639e024e765b7e9251345ea4fccb1b9"
+      "sha256": "c37fd0e17e3169d9448468d747d80e3437e57451a95bcd08ea3470c2900040f9",
+      "normalized_sha256": "92e400ec334780f4b2e2d9b3642e4860f5123f9260210bb58ad0582415529513"
     },
     {
       "proto": "hls",
@@ -4858,8 +4858,8 @@
       "status": 200,
       "content_type": "application/vnd.apple.mpegurl",
       "content_length": 261,
-      "sha256": "0c26f188408cbbaf6610c5237aff712c0c6189cd8c884459e67a4fa185c68002",
-      "normalized_sha256": "733b60e550b021391497353d41e7632e52ffb7904e95dab4d874c29a62769fce"
+      "sha256": "95db960d54d21620cde5a9cdf597a41cff4194cbc3e7b8ad119e14a64f594c6b",
+      "normalized_sha256": "00fe9485aa0cf5d6c71c87d45b54c8c3c6a2b6d38dcf7a3a4fea500f34536b5b"
     },
     {
       "proto": "hls",
@@ -4868,8 +4868,8 @@
       "status": 200,
       "content_type": "application/vnd.apple.mpegurl",
       "content_length": 279,
-      "sha256": "e216f2cf0f37d20e508b2884bd796ee973e30e8b457e14f3c2ca29d29c129a45",
-      "normalized_sha256": "facbc772a58dc1acd5b7f86acd44e1b62ae04b0aebee43982d120d7e81065451"
+      "sha256": "30620465cea58f3572d8cf4976b0f6b59e5492cff1a5d8ce131640f42ec938ec",
+      "normalized_sha256": "154c76dc02cd9cd8150a0514efdb411b988f17614d6491af5cdd4f2b7084e32f"
     },
     {
       "proto": "hls",
@@ -6718,8 +6718,8 @@
       "status": 200,
       "content_type": "application/vnd.apple.mpegurl",
       "content_length": 261,
-      "sha256": "0c26f188408cbbaf6610c5237aff712c0c6189cd8c884459e67a4fa185c68002",
-      "normalized_sha256": "733b60e550b021391497353d41e7632e52ffb7904e95dab4d874c29a62769fce"
+      "sha256": "95db960d54d21620cde5a9cdf597a41cff4194cbc3e7b8ad119e14a64f594c6b",
+      "normalized_sha256": "00fe9485aa0cf5d6c71c87d45b54c8c3c6a2b6d38dcf7a3a4fea500f34536b5b"
     },
     {
       "proto": "hlsfmp4",
@@ -6758,8 +6758,8 @@
       "status": 200,
       "content_type": "application/vnd.apple.mpegurl",
       "content_length": 279,
-      "sha256": "e216f2cf0f37d20e508b2884bd796ee973e30e8b457e14f3c2ca29d29c129a45",
-      "normalized_sha256": "facbc772a58dc1acd5b7f86acd44e1b62ae04b0aebee43982d120d7e81065451"
+      "sha256": "30620465cea58f3572d8cf4976b0f6b59e5492cff1a5d8ce131640f42ec938ec",
+      "normalized_sha256": "154c76dc02cd9cd8150a0514efdb411b988f17614d6491af5cdd4f2b7084e32f"
     },
     {
       "proto": "hlsfmp4",
@@ -6767,8 +6767,8 @@
       "artifact": "seg-1-s2-v1-a1.m4s",
       "status": 200,
       "content_type": "video/mp4",
-      "content_length": 418948,
-      "sha256": "444edb480829731adbd4db9cc20fbf0e014f58e41cc67582858901fb6bdfafc3",
+      "content_length": 331482,
+      "sha256": "6d41bb94fb2b2f5e1b67f4e65c9619b78b58ef4641a06516422f54709c93c276",
       "normalized_sha256": null
     },
     {
@@ -6777,8 +6777,8 @@
       "artifact": "seg-1-v1-a1.m4s",
       "status": 200,
       "content_type": "video/mp4",
-      "content_length": 418948,
-      "sha256": "444edb480829731adbd4db9cc20fbf0e014f58e41cc67582858901fb6bdfafc3",
+      "content_length": 331482,
+      "sha256": "6d41bb94fb2b2f5e1b67f4e65c9619b78b58ef4641a06516422f54709c93c276",
       "normalized_sha256": null
     },
     {

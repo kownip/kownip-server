@@ -781,8 +781,7 @@ impl Store {
         }
         if let Some(after) = &q.after {
             let col = self.sort_col();
-            query.push_str(&format!(" AND ({col} > ? OR ({col} = ? AND id > ?))"));
-            args.push(after.sort_title.clone().into());
+            query.push_str(&format!(" AND ({col}, id) > (?, ?)"));
             args.push(after.sort_title.clone().into());
             args.push(after.id.clone().into());
         }
@@ -1088,8 +1087,7 @@ impl Store {
         }
         if let Some(after) = &q.after {
             let col = self.sort_col();
-            query.push_str(&format!(" AND ({col} > ? OR ({col} = ? AND id > ?))"));
-            args.push(after.sort_title.clone().into());
+            query.push_str(&format!(" AND ({col}, id) > (?, ?)"));
             args.push(after.sort_title.clone().into());
             args.push(after.id.clone().into());
         }
@@ -2937,7 +2935,7 @@ pub(crate) fn rating_score(raw: &str) -> db::Value {
     db::Value::F64(chosen.value)
 }
 
-fn escape_like(value: &str) -> String {
+pub(crate) fn escape_like(value: &str) -> String {
     let mut out = String::with_capacity(value.len() + 8);
     for c in value.chars() {
         if matches!(c, '\\' | '%' | '_') {

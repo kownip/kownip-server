@@ -92,12 +92,12 @@ const MARK_EVERY: usize = 1024;
 #[derive(Default)]
 pub struct FrameMarks {
     marks: std::sync::OnceLock<Vec<Vec<u64>>>,
-    grid: std::sync::OnceLock<Option<(Vec<u32>, i64)>>,
+    grid: std::sync::OnceLock<Option<crate::segment::KeyFrames>>,
 }
 
 impl FrameMarks {
     /// `key_frame_grid(tracks)`, computed once.
-    pub fn grid(&self, tracks: &[media::Track]) -> Option<(Vec<u32>, i64)> {
+    pub fn grid(&self, tracks: &[media::Track]) -> Option<crate::segment::KeyFrames> {
         self.grid
             .get_or_init(|| super::key_frame_grid(tracks))
             .clone()
@@ -129,7 +129,7 @@ impl FrameMarks {
         });
         let grid = self.grid.get().map_or(0, |grid| {
             grid.as_ref()
-                .map_or(0, |(durations, _)| std::mem::size_of_val(&durations[..]))
+                .map_or(0, |keys| std::mem::size_of_val(&keys.durations[..]) * 2)
         });
         marks + grid
     }

@@ -15240,6 +15240,7 @@ components:
         Every `error.code` the server sends, with the status it comes with.
         Generated from the `codes` module of each crate.
 
+        - `body_incomplete` (400): The request body did not arrive in full.
         - `dotted_setting_name` (400): A setting is named by its environment variable (`KOWNIP_*`), not by its dotted `admin.settings.*` name.
         - `empty_patch` (400): The patch sets no field.
         - `invalid_access` (400): A replace request left out a required list.
@@ -15434,6 +15435,7 @@ components:
         - `transcode_busy` (503): The server converts as many videos as it may. Retry after Retry-After.
         - `unhealthy` (503): The database is unreachable.
       enum:
+        - body_incomplete
         - dotted_setting_name
         - empty_patch
         - invalid_access
@@ -18505,6 +18507,9 @@ components:
             video wider than this is downscaled by a transcode
             (`transcode_reason: resolution`), and if no transcode is
             available the start is refused with `cannot_play`.
+
+            This and `max_height` are for a picture that lies down. For an
+            upright one (a film of a phone) they change places.
         max_height:
           type: integer
           minimum: 0
@@ -18512,6 +18517,14 @@ components:
           description: The tallest picture the client can decode. Same rules as `max_width`.
         subtitle_formats:
           type: array
+          maxItems: 64
+          description: |
+            The subtitle formats the client shows in a stream: `vtt` (or
+            `webvtt`; every text track is served as WebVTT), `ass` and `pgs`.
+            The server never chooses a track by itself that the client does
+            not show. A track that the start asks for by number is taken
+            anyway, and a direct play leaves the subtitles to the client.
+            Absent or empty: every format.
           items: { type: string }
         direct_containers:
           type: array

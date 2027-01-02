@@ -234,6 +234,24 @@ impl Store {
         "sort_key".to_string()
     }
 
+    /// The query of a page of 50 films, for a test of its plan.
+    #[cfg(test)]
+    pub(crate) fn film_page_sql(
+        &self,
+        q: &TitleQuery,
+        library: &str,
+    ) -> Result<(String, Vec<db::Value>)> {
+        let branch = TitleBranch {
+            kind: TITLE_MOVIE.to_string(),
+            library: library.to_string(),
+        };
+        let window = Window {
+            limit: Some(50),
+            offset: 0,
+        };
+        self.title_branch_sql(q, TitleSort::Title, &branch, window)
+    }
+
     /// The query of one branch: the kind's listing columns, the sort key, the
     /// filters, the cursor and the window.
     fn title_branch_sql(
@@ -243,7 +261,10 @@ impl Store {
         branch: &TitleBranch,
         window: Window,
     ) -> Result<(String, Vec<db::Value>)> {
-        let key = title_sort_key(sort, &branch.kind);
+        let key = match sort {
+            TitleSort::Title => self.sort_col().to_string(),
+            _ => title_sort_key(sort, &branch.kind),
+        };
         let (table, filter, filter_args) = self.title_branch_where(q, branch)?;
         let mut query = String::new();
         let mut args: Vec<db::Value> = Vec::new();
@@ -320,8 +341,8 @@ impl Store {
             }
             let value = parse_title_key(sort, &after.key).ok_or(Error::BadCursor)?;
             let op = if sort_is_desc(sort) { "<" } else { ">" };
-            query.push_str(&format!(" AND ({key} {op} ? OR ({key} = ? AND id {op} ?))"));
-            args.extend([value.clone().into(), value.into(), after.id.clone().into()]);
+            query.push_str(&format!(" AND ({key}, id) {op} (?, ?)"));
+            args.extend([value.into(), after.id.clone().into()]);
         }
         let dir = if sort_is_desc(sort) { " DESC" } else { "" };
         query.push_str(&format!(" ORDER BY {key}{dir}, id{dir}"));

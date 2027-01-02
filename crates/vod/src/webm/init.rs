@@ -91,6 +91,16 @@ pub fn build_init_segment(p: &InitParams) -> Result<Vec<u8>, Error> {
                         .map_or((0, 0), |v| (v.width as u64, v.height as u64));
                     uint_element(out, PIXEL_WIDTH, w);
                     uint_element(out, PIXEL_HEIGHT, h);
+                    let orientation = info.video.as_ref().map(|v| v.orientation);
+                    if let Some((yaw, roll)) = orientation.and_then(|o| o.pose()) {
+                        master(out, PROJECTION, |out| {
+                            uint_element(out, PROJECTION_TYPE, 0);
+                            id(out, PROJECTION_YAW);
+                            float(out, yaw);
+                            id(out, PROJECTION_ROLL);
+                            float(out, roll);
+                        });
+                    }
                 });
             } else {
                 master(out, TRACK_AUDIO, |out| {

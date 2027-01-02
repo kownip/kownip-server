@@ -421,7 +421,8 @@ pub async fn read_body(body: Body, max: usize) -> Result<Vec<u8>, Failure> {
 
 /// What a failed body read answers: 408 `body_timeout` when the body did not
 /// arrive in time (a public body past its total deadline, or any body that
-/// stalled past its frame limit), else an internal error.
+/// stalled past its frame limit), else 400 `body_incomplete`: the client went
+/// away or broke the transfer, which is no fault of the server.
 fn body_failure(e: axum::Error) -> Failure {
     if timed_out(&e) {
         return Failure::Api(error(
@@ -429,7 +430,10 @@ fn body_failure(e: axum::Error) -> Failure {
             "the request body did not arrive in time",
         ));
     }
-    Failure::internal(BodyReadError(e.to_string()))
+    Failure::Api(error(
+        codes::BODY_INCOMPLETE,
+        format!("the request body did not arrive in full: {e}"),
+    ))
 }
 
 /// Whether `e`, or an error it wraps, is a body deadline that passed.
@@ -446,11 +450,6 @@ fn timed_out(e: &(dyn std::error::Error + 'static)) -> bool {
     }
     false
 }
-
-/// A body read failure. Kept as its own type so the log names the cause.
-#[derive(Debug, ThisError)]
-#[error("api: read request body: {0}")]
-struct BodyReadError(String);
 
 /// A [`serde::de::DeserializeOwned`] body decoded the way Go's `DecodeJSON`
 /// does.

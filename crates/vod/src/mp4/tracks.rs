@@ -86,6 +86,12 @@ pub(super) fn parse_tkhd(mp: &mut MetaParse, moov: &[u8], a: &AtomInfo) -> Resul
     if mp.info.track_id == 0 {
         return Err(bad_data!("tkhd invalid track id"));
     }
+    // The matrix (a b u c d v x y w) ends 8 bytes before the end of the box.
+    let at = if p[0] == 1 { 52 } else { 40 };
+    if let Some(video) = &mut mp.info.video {
+        let n = |i: usize| be32(&p[at + 4 * i..at + 4 * i + 4]) as i32;
+        video.orientation = media::Orientation::from_matrix([n(0), n(1), n(3), n(4)]);
+    }
     Ok(())
 }
 

@@ -353,13 +353,13 @@ const LEAD_MAX_BLOCKS: u32 = 64;
 /// of the track's blocks that follow it in decode order: they come before
 /// the key's first trailing picture, so the walk stops at the first block
 /// that presents after the key, or after `LEAD_MAX_BLOCKS` blocks.
-struct LeadWalk {
+pub(crate) struct LeadWalk {
     key: u64,
     min: u64,
     blocks: u32,
 }
 impl LeadWalk {
-    fn new(key: u64) -> Self {
+    pub(crate) fn new(key: u64) -> Self {
         Self {
             key,
             min: key,
@@ -367,7 +367,7 @@ impl LeadWalk {
         }
     }
     /// Take the next block's time; `false` when the walk is over.
-    fn next(&mut self, tc: u64) -> bool {
+    pub(crate) fn next(&mut self, tc: u64) -> bool {
         if tc > self.key {
             return false;
         }
@@ -375,7 +375,7 @@ impl LeadWalk {
         self.blocks += 1;
         self.blocks < LEAD_MAX_BLOCKS
     }
-    fn lead(&self) -> u64 {
+    pub(crate) fn lead(&self) -> u64 {
         self.key - self.min
     }
 }

@@ -207,6 +207,43 @@ async fn open_update_close_reopen_and_forget() {
 
 /// A direct-play session is recorded like any other: its row is there at once
 /// with its mode, and each pass writes the session's news.
+/// The library row of a film goes some time after its files. The history keeps
+/// what it was.
+#[tokio::test]
+async fn a_row_keeps_the_tmdb_id_of_a_deleted_film() {
+    let env = Env::new().await;
+    let db = env._db.db();
+    for sql in [
+        "INSERT INTO libraries (id, name, kind, root_path, created_at, updated_at) \
+         VALUES ('l1', 'L', 'movies', '/l', 1, 1)",
+        "INSERT INTO movies (id, library_id, title, sort_title, added_at, updated_at) \
+         VALUES ('m1', 'l1', 'A', 'a', 1, 1)",
+        "INSERT INTO external_ids (owner_kind, owner_id, provider, external_id) \
+         VALUES ('movie', 'm1', 'tmdb', '603')",
+    ] {
+        db.execute(sql).await.expect("setup");
+    }
+    let id = env.open("m1").await;
+    for sql in [
+        "DELETE FROM external_ids",
+        "DELETE FROM movies WHERE id = 'm1'",
+    ] {
+        db.execute(sql).await.expect("delete");
+    }
+    let mut row = env.stored(&id).await;
+    row.bytes = 7;
+    env.store.save(&row).await.expect("save");
+    let kept: Option<String> = db
+        .query("SELECT tmdb_id FROM playback_history WHERE session_id = ?")
+        .bind(id)
+        .fetch_one(db)
+        .await
+        .expect("row")
+        .get("tmdb_id")
+        .expect("id");
+    assert_eq!(kept.as_deref(), Some("603"));
+}
+
 #[tokio::test]
 async fn a_direct_play_session_is_recorded() {
     let env = Env::new().await;
@@ -339,22 +376,31 @@ async fn a_failed_write_of_a_left_open_row_is_retried() {
         let rows = env.store.open_rows().await.expect("rows");
         assert_eq!(rows.len(), 1);
     }
-    env._db
-        .db()
-        .execute(
-            "CREATE TRIGGER block BEFORE UPDATE ON playback_history \
-             BEGIN SELECT RAISE(ABORT, 'blocked'); END",
+    let db = env._db.db();
+    let (block, unblock) = if db.is_postgres() {
+        db.execute(
+            "CREATE FUNCTION block() RETURNS trigger LANGUAGE plpgsql AS \
+             $$ BEGIN RAISE EXCEPTION 'blocked'; END $$",
         )
         .await
-        .expect("trigger");
+        .expect("function");
+        (
+            "CREATE TRIGGER block BEFORE UPDATE ON playback_history \
+             FOR EACH ROW EXECUTE FUNCTION block()",
+            "DROP TRIGGER block ON playback_history",
+        )
+    } else {
+        (
+            "CREATE TRIGGER block BEFORE UPDATE ON playback_history \
+             BEGIN SELECT RAISE(ABORT, 'blocked'); END",
+            "DROP TRIGGER block",
+        )
+    };
+    db.execute(block).await.expect("trigger");
     assert_eq!(restarted.close_left_open().await.expect("list"), 1);
     assert_eq!(env.stored(&id).await.ended_at, None);
     assert_eq!(restarted.tracked(), 1);
-    env._db
-        .db()
-        .execute("DROP TRIGGER block")
-        .await
-        .expect("drop");
+    db.execute(unblock).await.expect("drop");
     restarted.tick().await;
     assert_eq!(env.stored(&id).await.end_reason, "crashed");
     restarted.tick().await;

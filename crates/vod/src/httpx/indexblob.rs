@@ -14,7 +14,7 @@ use std::{collections::HashMap, io::Read, sync::Arc};
 
 sentinel!(pub ERR_INDEX_MISS, "httpx: index blob miss");
 sentinel!(pub ERR_INDEX_UNSUPPORTED, "httpx: index blob supports MKV and TS assets only");
-pub const INDEX_FORMAT_VERSION: u16 = 6;
+pub const INDEX_FORMAT_VERSION: u16 = 7;
 pub const INDEX_PARSER_VERSION: u16 = 9;
 pub const INDEX_MAGIC: &[u8; 8] = b"VODIDX\r\n";
 
@@ -101,6 +101,13 @@ impl Writer {
                 self.bytes(&dovi.record());
             }
             self.u8(v.colour_transfer);
+            let media::Orientation { a, b, c, d } = v.orientation;
+            for n in [a, b, c, d] {
+                self.u8(n as u8);
+            }
+            for n in [v.crop.left, v.crop.top, v.crop.right, v.crop.bottom] {
+                self.u16(n);
+            }
         }
         self.bool(m.audio.is_some());
         if let Some(a) = &m.audio {
@@ -432,6 +439,18 @@ impl<'a> Reader<'a> {
                     false => None,
                 },
                 colour_transfer: self.u8()?,
+                orientation: media::Orientation {
+                    a: self.u8()? as i8,
+                    b: self.u8()? as i8,
+                    c: self.u8()? as i8,
+                    d: self.u8()? as i8,
+                },
+                crop: media::Crop {
+                    left: self.u16()?,
+                    top: self.u16()?,
+                    right: self.u16()?,
+                    bottom: self.u16()?,
+                },
             }))
         } else {
             None
@@ -817,6 +836,27 @@ mod tests {
             let video = back.tracks[0].media_info.video.as_ref().unwrap();
             assert_eq!((video.dovi, video.colour_transfer), (dovi, 9));
         }
+    }
+    #[test]
+    fn keeps_how_the_picture_is_shown() {
+        let crop = media::Crop {
+            left: 1,
+            top: 2,
+            right: 3,
+            bottom: 400,
+        };
+        let orientation = media::Orientation::from_matrix([0, 1 << 16, -1 << 16, 0]);
+        assert!(orientation.swaps_sides());
+        let mut track = Track::default();
+        track.media_info.media_type = media::MediaType::Video;
+        track.media_info.video = Some(Box::new(VideoInfo {
+            orientation,
+            crop,
+            ..Default::default()
+        }));
+        let back = decode_index(&encode_index(&asset(vec![track])).unwrap()).unwrap();
+        let video = back.tracks[0].media_info.video.as_ref().unwrap();
+        assert_eq!((video.orientation, video.crop), (orientation, crop));
     }
     #[test]
     fn rejects_numbers_the_parser_cannot_make() {

@@ -179,13 +179,15 @@ pub struct ClientProfile {
     pub video_codecs: Vec<String>,
     /// The audio codecs the client decodes.
     pub audio_codecs: Vec<String>,
-    /// The widest picture the client shows; 0 means no limit.
+    /// The widest picture the client shows; 0 means no limit. Both limits are for
+    /// a picture that lies down: for an upright one they change places.
     #[serde(default, skip_serializing_if = "is_zero_i64")]
     pub max_width: i64,
     /// The tallest picture the client shows; 0 means no limit.
     #[serde(default, skip_serializing_if = "is_zero_i64")]
     pub max_height: i64,
-    /// The subtitle formats the client renders.
+    /// The subtitle formats the client renders, for the automatic choice of a
+    /// track in a stream. Empty: every format. See [`ClientProfile::shows`].
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub subtitle_formats: Vec<String>,
     /// The containers the client plays as files ("mp4", "matroska" or "mkv",
@@ -211,6 +213,24 @@ fn is_zero_i64(value: &i64) -> bool {
 }
 
 impl ClientProfile {
+    /// Whether the client shows `track` in a stream: PGS as pictures, any text
+    /// as the WebVTT that vod makes of it, and ASS also as it is.
+    fn shows(&self, track: &Track) -> bool {
+        let lists = |names: &[&str]| {
+            self.subtitle_formats
+                .iter()
+                .any(|f| names.contains(&f.trim().to_lowercase().as_str()))
+        };
+        if self.subtitle_formats.is_empty() {
+            return true;
+        }
+        if is_image_subtitle(track) {
+            return lists(&["pgs", "hdmv_pgs_subtitle", "pgssub"]);
+        }
+        lists(&["vtt", "webvtt"])
+            || (matches!(track.subtitle_format.as_str(), "ass" | "ssa") && lists(&["ass", "ssa"]))
+    }
+
     /// Rejects profiles that cannot describe a real client. Unknown protocol or
     /// packager names are errors rather than silently unusable entries.
     pub fn validate(&self) -> Result<(), Error> {
@@ -562,7 +582,7 @@ pub fn select_with_defaults(
         let new_picture = burn > 0 || preset.is_some();
         playable_twin(info, caps, profile, (video, new_picture), audio)
     };
-    let mut subtitle = choose_subtitle(info, audio, &prefs, false);
+    let mut subtitle = choose_subtitle(info, audio, &prefs, Some(profile));
     if prefs.subtitle_track > 0 {
         subtitle = prefs.subtitle_track;
     }
@@ -605,7 +625,7 @@ pub fn select_with_defaults(
         let subtitle = if prefs.subtitle_track > 0 {
             prefs.subtitle_track
         } else {
-            choose_subtitle(info, audio, &prefs, true)
+            choose_subtitle(info, audio, &prefs, None)
         };
         target.subtitle = subtitle;
         target.protocol = PROTOCOL_FILE.to_string();
@@ -1498,10 +1518,7 @@ fn choose_video(tracks: &[Track], profile: &ClientProfile) -> i64 {
             continue;
         }
         if let Some(video) = &track.video {
-            if profile.max_width > 0 && video.width > profile.max_width {
-                continue;
-            }
-            if profile.max_height > 0 && video.height > profile.max_height {
+            if !size_within_limits(video, profile) {
                 continue;
             }
         }
@@ -1636,10 +1653,15 @@ fn is_spoken_extra(track: &Track) -> bool {
 
 /// Applies the three modes. Within one match a text track wins over a PGS track
 /// that vod serves raw; other image-based tracks are never returned and
-/// [`select`] reports them as unavailable. With `any_format` (a direct play,
-/// where the client reads the file itself) the first match wins, whatever its
-/// format.
-fn choose_subtitle(info: &MediaInfo, audio: i64, prefs: &Preferences, any_format: bool) -> i64 {
+/// [`select`] reports them as unavailable. A track that `stream_to` does not
+/// show is not returned either. With no `stream_to` (a direct play, where the
+/// client reads the file itself) the first match wins, whatever its format.
+fn choose_subtitle(
+    info: &MediaInfo,
+    audio: i64,
+    prefs: &Preferences,
+    stream_to: Option<&ClientProfile>,
+) -> i64 {
     let mut mode = prefs.subtitle_mode.as_str();
     if mode.is_empty() {
         mode = "off";
@@ -1664,7 +1686,7 @@ fn choose_subtitle(info: &MediaInfo, audio: i64, prefs: &Preferences, any_format
     }
 
     if mode == "forced" {
-        return first_subtitle(info, any_format, &|track: &Track| {
+        return first_subtitle(info, stream_to, &|track: &Track| {
             track.forced && normalize_language(&track.language) == audio_language
         });
     }
@@ -1672,7 +1694,7 @@ fn choose_subtitle(info: &MediaInfo, audio: i64, prefs: &Preferences, any_format
     // On: first preferred language in preference order, then track order.
     for want in &prefs.subtitle_languages {
         let want = normalize_language(want);
-        let found = first_subtitle(info, any_format, &|track: &Track| {
+        let found = first_subtitle(info, stream_to, &|track: &Track| {
             normalize_language(&track.language) == want
         });
         if found != 0 {
@@ -1681,15 +1703,15 @@ fn choose_subtitle(info: &MediaInfo, audio: i64, prefs: &Preferences, any_format
     }
     // An explicit "on" with no language list means "any subtitle".
     if prefs.subtitle_languages.is_empty() {
-        return first_subtitle(info, any_format, &|_| true);
+        return first_subtitle(info, stream_to, &|_| true);
     }
     0
 }
 
-/// Returns the first servable subtitle track matching `matcher`, trying text
-/// tracks before PGS ones; with `any_format`, the first match. Zero means
-/// none.
-fn first_subtitle<F>(info: &MediaInfo, any_format: bool, matcher: &F) -> i64
+/// Returns the first servable subtitle track matching `matcher` that
+/// `stream_to` shows, trying text tracks before PGS ones; with no `stream_to`,
+/// the first match. Zero means none.
+fn first_subtitle<F>(info: &MediaInfo, stream_to: Option<&ClientProfile>, matcher: &F) -> i64
 where
     F: Fn(&Track) -> bool,
 {
@@ -1698,7 +1720,13 @@ where
         if track.track_type != TRACK_SUBTITLE || !matcher(track) {
             continue;
         }
-        if any_format || !is_image_subtitle(track) {
+        let Some(client) = stream_to else {
+            return track.number;
+        };
+        if !client.shows(track) {
+            continue;
+        }
+        if !is_image_subtitle(track) {
             return track.number;
         }
         if pgs == 0 && is_served_pgs(&info.container, track) {
@@ -2207,33 +2235,44 @@ fn video_within_limits(track: &Track, profile: &ClientProfile) -> bool {
     let Some(video) = &track.video else {
         return true;
     };
-    (profile.max_width <= 0 || video.width <= profile.max_width)
-        && (profile.max_height <= 0 || video.height <= profile.max_height)
+    size_within_limits(video, profile)
 }
 
-/// The profile with `max_height` tightened so a transcode of the selected video
-/// fits `max_width` as well: vod's spec has a height cap and no width, so the
-/// width limit is turned into the height that keeps the aspect.
+/// Whether a picture fits the largest one a client takes. That is stated lying
+/// down, and a decoder takes an upright picture (a film of a phone) of the same
+/// size too: its long side counts as the width.
+fn size_within_limits(video: &VideoInfo, profile: &ClientProfile) -> bool {
+    let width = video.width.max(video.height);
+    let height = video.width.min(video.height);
+    (profile.max_width <= 0 || width <= profile.max_width)
+        && (profile.max_height <= 0 || height <= profile.max_height)
+}
+
+/// The profile with `max_height` set so that a transcode of the selected video
+/// fits both limits: vod's spec has a height cap and no width, so the limit
+/// across the picture is turned into the height that keeps the aspect. The two
+/// limits change places for an upright picture ([`size_within_limits`]).
 fn transcode_profile(profile: &ClientProfile, tracks: &[Track], video: i64) -> ClientProfile {
     let mut tightened = profile.clone();
-    if tightened.max_width <= 0 {
+    let picture = tracks
+        .iter()
+        .filter(|track| track.track_type == TRACK_VIDEO && track.number == video)
+        .find_map(|track| track.video.as_ref())
+        .filter(|picture| picture.width > 0 && picture.height > 0);
+    let Some(picture) = picture else {
         return tightened;
-    }
-    for track in tracks {
-        if track.track_type != TRACK_VIDEO || track.number != video {
-            continue;
+    };
+    let (across, tall) = if picture.height > picture.width {
+        (profile.max_height, profile.max_width)
+    } else {
+        (profile.max_width, profile.max_height)
+    };
+    tightened.max_height = tall;
+    if across > 0 && picture.width > across {
+        let height = across * picture.height / picture.width;
+        if tall <= 0 || height < tall {
+            tightened.max_height = height;
         }
-        let Some(info) = &track.video else { continue };
-        if info.width <= 0 || info.height <= 0 {
-            continue;
-        }
-        if info.width > tightened.max_width {
-            let height = tightened.max_width * info.height / info.width;
-            if tightened.max_height <= 0 || height < tightened.max_height {
-                tightened.max_height = height;
-            }
-        }
-        break;
     }
     tightened
 }

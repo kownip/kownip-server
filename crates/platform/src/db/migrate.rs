@@ -246,6 +246,20 @@ pub const MIGRATIONS: &[(&str, &str)] = &[
             "/../../migrations/0028_grab_title_check.sql"
         )),
     ),
+    (
+        "0029_history_tmdb_id",
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../migrations/0029_history_tmdb_id.sql"
+        )),
+    ),
+    (
+        "0030_title_order_indexes",
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../migrations/0030_title_order_indexes.sql"
+        )),
+    ),
 ];
 
 const CREATE_MIGRATIONS_TABLE: &str = "CREATE TABLE IF NOT EXISTS schema_migrations (\n\tversion    TEXT PRIMARY KEY,\n\tapplied_at TEXT NOT NULL,\n\tchecksum   TEXT NOT NULL\n)";

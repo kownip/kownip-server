@@ -927,7 +927,7 @@ impl MkvLazy {
 
     /// The key-frame grid (`key_frame_grid`'s shape) from the cue times of
     /// the first video track, on the final timeline.
-    pub fn key_frame_grid(&self, tracks: &[media::Track]) -> Option<(Vec<u32>, i64)> {
+    pub fn key_frame_grid(&self, tracks: &[media::Track]) -> Option<crate::segment::KeyFrames> {
         let tl = self.timeline.get()?;
         let (vi, video) = tracks
             .iter()
@@ -951,7 +951,12 @@ impl MkvLazy {
             None => at_ms(self.cues.duration),
         };
         durations.push(end.saturating_sub(*bounds.last().unwrap()) as u32);
-        Some((durations, bounds[0] as i64))
+        // These are the times that the keys show at, so none has a lead.
+        Some(crate::segment::KeyFrames {
+            first: bounds[0] as i64,
+            durations,
+            leads: Vec::new(),
+        })
     }
 
     /// The key cue (raw ticks) whose key-frame grid boundary is `ms`, for the

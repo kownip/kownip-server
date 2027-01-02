@@ -202,6 +202,8 @@ impl Engine {
             ));
         }
         let seg_ms = self.segment_conf.segment_duration;
+        let picture = video.media_info.video.as_ref().unwrap();
+        let (src_width, src_height) = picture.shown_size();
         let key = session::StreamKey {
             id: crate::source::Id::new(route.id.as_slice()),
             version: asset_version(asset),
@@ -209,8 +211,9 @@ impl Engine {
             video_pos: video.container_index,
             audio_pos,
             burn_pos,
-            src_width: video.media_info.video.as_ref().unwrap().width as i64,
-            src_height: video.media_info.video.as_ref().unwrap().height as i64,
+            src_width: src_width.into(),
+            src_height: src_height.into(),
+            edited: picture.is_edited(),
             src_codec: codec::track_name(video.media_info.codec_id).into(),
             fps: frame_rate(&video),
             segment_ms: seg_ms,
@@ -478,9 +481,8 @@ impl Engine {
             tokens.tracks.masks[MediaType::Audio.0 as usize] = Default::default();
         }
         let plan = self.transcode_plan(&video_route, lease)?;
-        let src_w = plan.video.media_info.video.as_ref().unwrap().width as i64;
-        let src_h = plan.video.media_info.video.as_ref().unwrap().height as i64;
-        let (out_w, out_h) = spec::output_size(src_w, src_h, plan.spec.max_height);
+        let (src_w, src_h) = plan.video.media_info.video.as_ref().unwrap().shown_size();
+        let (out_w, out_h) = spec::output_size(src_w.into(), src_h.into(), plan.spec.max_height);
         let mut bandwidth = plan.spec.max_bitrate_bps;
         if bandwidth == 0 {
             bandwidth = spec::default_bitrate(out_h);
@@ -501,6 +503,7 @@ impl Engine {
             hls::track_from_media_info(&plan.video.media_info, plan.video.index, &codecs, false);
         video.width = out_w as u16;
         video.height = out_h as u16;
+        video.turned = false;
         video.bitrate = bandwidth as u32;
         video.avg_bitrate = 0;
         video.key_frame_bitrate = 0;

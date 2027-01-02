@@ -4,8 +4,7 @@ pub struct ClipRangesParams<'a> {
     pub conf: &'a Conf,
     pub timing: media::ClipTiming,
     pub segment_index: u32,
-    pub first_key_frame_offset: i64,
-    pub key_frame_durations: Option<Vec<u32>>,
+    pub key_frames: Option<KeyFrames>,
     pub allow_last_segment: bool,
     pub last_segment_end: u64,
     pub initial_segment_index: u32,
@@ -92,12 +91,8 @@ pub fn start_end_ranges_no_discontinuity(
         return Err(ERR_BAD_REQUEST.clone());
     }
     start = start.max(start_time);
-    if let Some(durs) = &p.key_frame_durations {
-        let mut a = AlignContext {
-            offset: (start_time as i64).wrapping_add(p.first_key_frame_offset),
-            durations: durs.clone(),
-            pos: 0,
-        };
+    if let Some(keys) = &p.key_frames {
+        let mut a = AlignContext::new(start_time as i64, keys.clone());
         start = align_to_key_frames(&mut a, start as i64, last as i64) as u64;
         let limit = if last == u64::MAX { last } else { last + 1 };
         end = align_to_key_frames(&mut a, end as i64, limit as i64) as u64;
@@ -187,8 +182,7 @@ mod tests {
             conf,
             timing,
             segment_index: index,
-            first_key_frame_offset: 0,
-            key_frame_durations: None,
+            key_frames: None,
             allow_last_segment: true,
             last_segment_end: 0,
             initial_segment_index: 0,

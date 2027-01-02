@@ -163,6 +163,8 @@ pub(super) struct RawTrack {
     pub codec_delay: u64,
     pub pixel_width: u64,
     pub pixel_height: u64,
+    pub crop: media::Crop,
+    pub projection: Projection,
     pub sample_rate: f64,
     pub bit_depth: u64,
     pub channels: u64,
@@ -170,6 +172,26 @@ pub(super) struct RawTrack {
     pub protected: bool,
     pub encodings: Vec<RawEncoding>,
     pub dovi: Option<media::DoviConfig>,
+}
+/// The Projection of a video track: what a flat picture uses of it is its turn.
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct Projection {
+    /// 0 for a flat picture.
+    pub kind: u64,
+    /// Degrees: 180 mirrors the picture.
+    pub yaw: f64,
+    pub pitch: f64,
+    /// Degrees, counter-clockwise.
+    pub roll: f64,
+}
+impl Projection {
+    fn orientation(&self) -> media::Orientation {
+        let mirrored = self.yaw.abs() == 180.0;
+        if self.kind != 0 || self.pitch != 0.0 || !(mirrored || self.yaw == 0.0) {
+            return media::Orientation::default();
+        }
+        media::Orientation::from_pose(mirrored, self.roll)
+    }
 }
 /// One ContentEncoding.
 #[derive(Clone, Debug)]
@@ -331,6 +353,35 @@ pub(super) fn parse_tracks(payload: &[u8]) -> Result<Vec<RawTrack>, Error> {
                         ebml::Spec::uint(ID_VIDEO_PIXEL_HEIGHT, |v| {
                             track.borrow_mut().pixel_height = v.uint
                         }),
+                        ebml::Spec::uint(ID_VIDEO_CROP_LEFT, |v| {
+                            track.borrow_mut().crop.left = u16::try_from(v.uint).unwrap_or(0)
+                        }),
+                        ebml::Spec::uint(ID_VIDEO_CROP_TOP, |v| {
+                            track.borrow_mut().crop.top = u16::try_from(v.uint).unwrap_or(0)
+                        }),
+                        ebml::Spec::uint(ID_VIDEO_CROP_RIGHT, |v| {
+                            track.borrow_mut().crop.right = u16::try_from(v.uint).unwrap_or(0)
+                        }),
+                        ebml::Spec::uint(ID_VIDEO_CROP_BOTTOM, |v| {
+                            track.borrow_mut().crop.bottom = u16::try_from(v.uint).unwrap_or(0)
+                        }),
+                        ebml::Spec::master(
+                            ID_VIDEO_PROJECTION,
+                            vec![
+                                ebml::Spec::uint(ID_PROJECTION_TYPE, |v| {
+                                    track.borrow_mut().projection.kind = v.uint
+                                }),
+                                ebml::Spec::float(ID_PROJECTION_POSE_YAW, |v| {
+                                    track.borrow_mut().projection.yaw = v.float
+                                }),
+                                ebml::Spec::float(ID_PROJECTION_POSE_PITCH, |v| {
+                                    track.borrow_mut().projection.pitch = v.float
+                                }),
+                                ebml::Spec::float(ID_PROJECTION_POSE_ROLL, |v| {
+                                    track.borrow_mut().projection.roll = v.float
+                                }),
+                            ],
+                        ),
                         ebml::Spec::master(
                             ID_VIDEO_COLOUR,
                             vec![ebml::Spec::uint(ID_VIDEO_TRANSFER_CHARACTERISTICS, |v| {
@@ -627,6 +678,8 @@ pub(super) fn build_tracks(
                 height,
                 colour_transfer: u8::try_from(t.transfer_char).unwrap_or(0),
                 dovi: t.dovi,
+                orientation: t.projection.orientation(),
+                crop: t.crop,
                 ..Default::default()
             }));
         } else if typ == M::Audio {
