@@ -1,6 +1,7 @@
 # KOW backlog
 
-Not important yet. Work that needs doing now is in `../TODO.md`; an item moves there when it becomes next.
+Older items that are not important yet and have no GitHub issue. **Add nothing here:** new work is an issue with the label
+"not planned". When you start on an item, file an issue for it and delete it here (`../../.agents/notes/git-and-flow.md`).
 
 Order is not priority. Claims are from docs written at different dates; the code wins, so check before acting.
 
@@ -15,16 +16,6 @@ surface when `backdrop-filter` or transparency is unavailable.
 Concepts, prototype folders, tokens and open questions: `design/THEMES.md`.
 
 Gate: a tokens document that holds values per theme (the stack decision F3 is made). Prototype folders: `design/THEMES.md`.
-
-## Backdrop colour per theme
-
-Let a theme choose the colour mixture of the glass backdrop, not only the moss
-green and teal of the current base. For example a blue and violet mixture, or a
-warm one. The three blurred fields in `design/library-glass/glass.css`
-(`.backdrop i`) would take their colours from theme tokens. Each mixture needs
-its own worst-case contrast check, since the text sits on the brightest field.
-
-Relates to "Adding multiple themes". Same blockers.
 
 ## Playback (ask the user first: no playback features without asking)
 
@@ -42,15 +33,6 @@ Relates to "Adding multiple themes". Same blockers.
   about 770 texture reads per pixel and 1.5 GB/s of texture upload windowed, so nothing is known for phones or
   integrated GPUs), button size on a phone, keyboard and focus styles, reduced-transparency fallback. Gate: measured on a
   real low-end phone before adopting.
-- **Quality picker, audio and subtitle menus, shortcuts, fullscreen, PiP, autoplay** (DISCUSSION H5, after v1).
-- **Preferences storage** for `playback` moves from `localStorage` to moss's document once the helper lands.
-- **Watch Party: smooth sync (speed correction)** (decided 2026-11-20, not in v1). A personal preference
-  (`watchParty.smoothSync`, switch in the room menu) that closes drift under 2 s by playing up to 10% faster or slower
-  (pitch kept): full 10% while the drift is 0.5 s or more, then `rate = 1 + 0.2 × drift` below that, held at least
-  3 s, released under 40 ms. Engines without reliable speed control (Safari native HLS) never use it. Without it, v1
-  allows up to ±2 s of drift and fixes 2 s or more by buffering ahead and landing. Plan:
-  `../../docs/watch-party.md` (5.3). Gate: two Chrome tabs, one slowed by 1.5 s, are back within 100 ms in 20 s
-  with no audible pitch change, and a Safari member never changes speed.
 - **Watch Party: "Tap to sync" lands at once** (found 2026-11-21). A browser that blocks all autoplay (Firefox
   "Block audio and video") shows "Tap to sync with the room". The tap plays from the paused position for about 2 s,
   then catches up (6–7 s in total). The tap should seek to the room position before `play()`, or land at once.
@@ -73,33 +55,20 @@ Relates to "Adding multiple themes". Same blockers.
   (and filter) parameter before shortcut pages need it.
 - **Admin-curated collections as a Home row.** Needs moss 14.4 (`../../docs/backlog.md`); decide audience and library
   model there first.
-- **Library page genre menu and Find box** only see the first 50 loaded titles; ask moss for a genre list and text
-  search if it matters.
 - **Cards are not links** (`PAGES.md`).
 
 ## Admin
 
 - Libraries mobile card list has no sort control.
 - Settings: time format, table density, reset of table layouts (`PAGES.md`).
-- Users: Roles tab not built; Profile page and header account menu still mocked (`AUTH.md`).
-- Acquisition, Inspector, Policy are placeholders (`README.md`).
-- Whether the client applies saved preferences (`applyPrefs`) itself: admin does when it mounts; check
-  `apps/app/src/preferences/appearanceDoc.ts` before treating it as open.
+- Users: Profile page and header account menu still mocked (`AUTH.md`); not checked since. Roles: issue #16.
 
 ## Requests to moss still open (`MOSS-REQUESTS.md`)
 
-Per its status line: 6 (spec fixes: licence, servers entry, `/healthz` promise), 7 (library settings, a discussion), 12,
-14 (remote connections, watch folders, scan on startup, image pre-download, purge grace, log retention, backup schedule),
+Per its status line: 7 (library settings, a discussion), 14 (remote connections, watch folders, scan on startup, image pre-download, purge grace, log retention, backup schedule),
 18 (collection artwork, cross-library status), 19 (burn-in setting, capability report, per-device override), 21 (richer
 stream details: `bit_depth`, `dv_profile`, `atmos`, `hdr10plus`), 24 (genre not index-backed, tag table empty, no
-`shortcuts/{id}/rows`, Postgres and 1M timing untested), running-task worker detail (`worker`, `started_at`, `label`),
-and the dashboard poll-interval guidance (`API.md`).
-
-## Design questions still open
-
-`DESIGN.md` 193-223: light mode, monospace, gradient button, indigo accent, tools to avoid; the `DESIGN.md` rename.
-`DISCUSSION.md` topics still `open` (A5, A7, B1-B3, B6, C2, C3, D1, D3, E2, E3, F1, F2, G1-G13 parked, H4, H5);
-several are stale against the code (stack decided, `web/` gone, viewing client built).
+`shortcuts/{id}/rows`, Postgres and 1M timing untested) and running-task worker detail (`worker`, `started_at`, `label`).
 
 ## Flaky tests in the full kow run
 
@@ -123,8 +92,7 @@ Parked by the user on 2026-12-10, after a trial. Two separate ideas:
 - **Bombadil** (`@antithesishq/bombadil`, tried at 0.8.1) clicks through the real app at random and checks rules
   that must always hold. Use it for a few minutes on a new page before a merge, and each night on the admin portal.
   Keep it out of `make check`, because its runs are random. It does not replace Playwright: it drives one Chrome, with
-  no touch, Safari or Firefox. It found that a `db.backup` job shows as "undefined · Removed library" on the
-  Dashboard and Jobs pages. The kind is not in `api/openapi.yaml`, and `KIND_WORD` in `jobsModel.ts` has no word for it.
+  no touch, Safari or Firefox. It found a job with no name on the Dashboard (fixed since).
   - Setup that worked: a production build on the private moss of the `verify-kownip` skill, `--cookie` for the
     sign-in, a list of routes to jump to, and more clicks than reloads. The defaults on the dev server found nothing.
   - Rules to start with: no uncaught error, no sideways scroll, no blank page, loading ends, no `undefined` or `NaN` on
