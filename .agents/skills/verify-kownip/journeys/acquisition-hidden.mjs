@@ -9,10 +9,10 @@ const SETTING = 'KOWNIP_ACQUISITION_ENABLED'
 /** Text that only acquisition puts on screen. Matched per line of visible text and per visible aria-label, title
     and placeholder, case-sensitive. Each was seen in the app with acquisition on; the control step proves it. */
 const DENY = [
-  /Not in your library/, /Not Downloaded/, /\b(All|\d+) downloaded\b/, /^Airs\b/, /My Requests/,
-  /^Requests?$/, /^Request\b(?! id)/, /^Releases$/, /Download clients?/, /Indexers?\b/, /Usenet(?! post list cleanup)/,
-  /Torrent/, /\bMonitor(ed|ing)\b/, /Quality profiles?/, /Search (Movie|Monitored|Online)/, /\bWanted\b/, /\bGrab(bed|s)?\b/,
-  /Blocklist/, /Custom formats?/, /Cutoff/, /on[- ]demand/i, /Not Monitored/, /^Manual Search$/,
+  /Not in [Yy]our [Ll]ibrar(y|ies)/, /Not Downloaded/, /\b(All|\d+) [Dd]ownloaded\b/, /^Airs\b/, /My Requests/,
+  /^Requests?$/, /^Request\b(?! ID)/, /^Releases$/, /Download [Cc]lients?/, /Indexers?\b/, /Usenet(?! Post List Cleanup)/,
+  /Torrent/, /\bMonitor(ed|ing)\b/, /Quality [Pp]rofiles?/, /Search (Movie|Monitored|Online)/, /\bWanted\b/, /\bGrab(bed|s)?\b/,
+  /Blocklist/, /Custom [Ff]ormats?/, /Cutoff/, /on[- ]demand/i, /Not Monitored/, /^Manual Search$/,
 ]
 /** The routes of acquisition and online search (the list in src/server/app_tests_acquisition.rs). The app must not
     even ask for them while it is off. The path alone says it: PATCH of a season or an episode and the qualities

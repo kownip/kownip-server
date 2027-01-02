@@ -87,7 +87,7 @@ ACQUISITION=default node --no-warnings $V drive set-acquisition
 - Bombadil does not report `noHttpErrorCodes` or `noConsoleErrors`. kow asks for unset preferences and gets 404
   by design, and the dev build logs React style warnings. The spec checks for error panels instead.
 - Bombadil's jumps to admin routes do nothing for a viewer: a viewer sees `Not found` there by design.
-- `usenet.layouts` ("Usenet post list cleanup") on `/admin/jobs` is not acquisition: it stays while acquisition is off
+- `usenet.layouts` ("Usenet Post List Cleanup") on `/admin/jobs` is not acquisition: it stays while acquisition is off
   (acquisition.md, Gotchas). The `Usenet` pattern of `DENY` leaves that label out. Until 2026-12-17 this map called it
   an app bug.
 - A page that matches `DENY` with text that is not about acquisition needs a narrower pattern, never an exception
