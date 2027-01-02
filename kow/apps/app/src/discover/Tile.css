@@ -23,6 +23,11 @@
 
 .dv-tag { position: absolute; top: 8px; left: 8px; max-width: calc(100% - 84px); overflow: hidden; padding: 4px 8px; border-radius: var(--radius-key); background: color-mix(in srgb, var(--ground) 74%, transparent); font-size: var(--fs-2xs); font-weight: 600; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
 :is(.dv-band, .dv-shelf)[data-corner='top-left'] .dv-tag { right: 8px; left: auto; }
+/* No room for both beside each other: the badges are under it. */
+@container (max-width: 320px) {
+  .dv-tag { max-width: calc(100% - 16px); }
+  .dv-art:has(> .dv-tag) > .pb:not([data-corner='bottom-left']) > .pb-line { top: 36px; }
+}
 
 /* The best title of the band: a light goes round its edge, and shines a little over the tiles beside it. The ring is a gradient whose
    angle turns, painted anew each frame. Not a large gradient that is rotated behind the mask: Safari sometimes painted only a part of

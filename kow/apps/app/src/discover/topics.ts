@@ -1,16 +1,18 @@
-// The topics of Discover: shows or movies, a genre, one studio of it, a language and a time, in any mix ("French Noir Shows",
-// "MAPPA Anime Shows", "Movies Before 1980").
+// The topics of Discover: shows or movies, a genre, one studio of it, a language, a time and a rating, in any mix ("French Noir Shows",
+// "MAPPA Anime Shows", "Fall 2026 Anime Shows", "Movies Before 1980").
 // The address has the open one, and the person pins those they come back to (the `discover` preference on moss).
 import { defineKey, type DiscoverTopic } from '@kow/shared'
 
 type Type = DiscoverTopic['type']
-type Era = NonNullable<DiscoverTopic['era']>
 
 export const TYPES: readonly { type: Type; name: string }[] = [
   { type: 'movies', name: 'Movies' },
   { type: 'shows', name: 'Shows' },
 ]
-const ERAS: readonly Era[] = ['2020s', '2010s', '2000s', '1990s', '1980s', 'before-1980']
+/** The latest releases, a season or some years. moss says which ones there are to choose from; a pin can have an older season. */
+const ERA = /^(?:latest|(?:winter|spring|summer|fall)-(?:19|20)\d\d|20[012]0s|19[89]0s|before-1980)$/
+/** The lowest ratings to choose from, of 10. */
+export const RATINGS = [8, 7, 6] as const
 /** The most that moss keeps. */
 export const MAX_PINS = 20
 
@@ -49,12 +51,14 @@ export function parseTopic(raw: unknown): DiscoverTopic | undefined {
   const old = typeof raw.type === 'string' && Object.hasOwn(OLD_TYPES, raw.type) ? OLD_TYPES[raw.type] : undefined
   const type = old?.type ?? TYPES.find((one) => one.type === raw.type)?.type
   if (!type) return undefined
-  const era = ERAS.find((one) => one === raw.era)
+  const era = typeof raw.era === 'string' && ERA.test(raw.era) ? raw.era : undefined
+  // A number in a pin, text in the address.
+  const rating = RATINGS.find((one) => String(one) === String(raw.rating))
   const named = typeof raw.genre === 'string' && raw.genre.trim() ? genreId(raw.genre, old?.inside) : old?.inside
   const genre = named && /^[a-z-]{1,40}$/.test(named) ? named : undefined
   const studio = genre && typeof raw.studio === 'string' && /^[a-z0-9-]{1,40}$/.test(raw.studio) ? raw.studio : undefined
   const language = typeof raw.language === 'string' && /^[a-z]{2}$/.test(raw.language) && speaks(genre, raw.language) ? raw.language : undefined
-  return { type, ...(genre && { genre }), ...(studio && { studio }), ...(language && { language }), ...(era && { era }) }
+  return { type, ...(genre && { genre }), ...(studio && { studio }), ...(language && { language }), ...(era && { era }), ...(rating && { rating }) }
 }
 
 /** The topic with another genre. A language and a studio that the genre does not have go. */
@@ -62,20 +66,21 @@ export function withGenre({ language, studio, ...topic }: DiscoverTopic, genre: 
   return { ...topic, genre, ...(studio && sameStudios(topic.genre, genre) && { studio }), ...(language && speaks(genre, language) && { language }) }
 }
 
-export const topicKey = ({ type, genre, studio, language, era }: DiscoverTopic): string => [type, genre, language, era, studio].map((part) => part ?? '').join('/')
+export const topicKey = ({ type, genre, studio, language, era, rating }: DiscoverTopic): string => [type, genre, language, era, studio, rating].map((part) => part ?? '').join('/')
 
 /** The query of the address that opens a topic. */
 export const topicSearch = (topic: DiscoverTopic | undefined): string =>
-  new URLSearchParams(Object.entries(topic ?? {}).filter((entry): entry is [string, string] => Boolean(entry[1]))).toString()
+  new URLSearchParams(Object.entries(topic ?? {}).flatMap(([name, value]) => (value ? [[name, String(value)]] : []))).toString()
 
 /** Whether it is more than a type: a tab of its own. */
-export const isNarrow = ({ genre, language, era }: DiscoverTopic): boolean => Boolean(genre || language || era)
+export const isNarrow = ({ genre, language, era, rating }: DiscoverTopic): boolean => Boolean(genre || language || era || rating)
 
 export const languageName = (code: string): string => new Intl.DisplayNames(['en'], { type: 'language' }).of(code) ?? code
 
-export const eraName = (id: string): string => (id === 'before-1980' ? 'Before 1980' : id)
-
 const words = (id: string): string => id.split('-').filter(Boolean).map((word) => word[0]!.toUpperCase() + word.slice(1)).join(' ')
+
+/** "Fall 2026", "1990s", "Before 1980". */
+export const eraName = (id: string): string => (id === 'latest' ? 'Latest Releases' : /^\d/.test(id) ? id : words(id))
 
 /** The names that the words of their id do not give. */
 const GENRE_NAMES: [id: string, name: string][] = [
@@ -98,11 +103,11 @@ const STUDIO_NAMES: Record<string, string> = {
 /** "MAPPA", "Kyoto Animation". The tab of a pin is there before moss has answered, as with a genre. */
 export const studioName = (id: string): string => STUDIO_NAMES[id] ?? words(id)
 
-/** "French Noir Shows", "MAPPA Anime Shows", "1980s Movies", "Movies Before 1980". */
-export function topicName({ type, genre, studio, language, era }: DiscoverTopic): string {
+/** "French Noir Shows", "Fall 2026 Anime Shows", "Latest Movies", "1980s Movies", "Movies Before 1980", "Noir Movies Rated 8+". */
+export function topicName({ type, genre, studio, language, era, rating }: DiscoverTopic): string {
   const old = era === 'before-1980'
   const name = TYPES.find((one) => one.type === type)!.name
-  return [!old && era, language && languageName(language), studio && studioName(studio), genre && genreName(genre), name, old && eraName(era)].filter(Boolean).join(' ')
+  return [era === 'latest' ? 'Latest' : !old && era && eraName(era), language && languageName(language), studio && studioName(studio), genre && genreName(genre), name, old && eraName(era), rating && `Rated ${rating}+`].filter(Boolean).join(' ')
 }
 
 /** How the page shows its titles: a band of tiles for each row, or a line for each. An older kownip had a third view, and who chose it gets bands. */

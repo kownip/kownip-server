@@ -13,14 +13,14 @@
 .dv-head a svg { flex: none; width: 20px; height: 20px; color: var(--muted); transition: color var(--dur-fast) var(--ease-soft), translate var(--dur-base) var(--ease-elastic); }
 .dv-head a:hover svg { color: var(--text); translate: 3px 0; }
 .dv-head p { min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: var(--fs-sm); }
-/* The genre and the filters that fold out under it. The room over those is inside them, so that they fold to nothing. */
-.dv-filters > div:first-child, .dv-more { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.dv-more { padding: 12px 4px 4px; margin-inline: -4px; }
+/* One line, which scrolls sideways out to the edges of a phone, as the tabs above it do (Chips.css). */
+.dv-filters { display: flex; align-items: center; gap: 8px; margin: -6px calc(-1 * var(--gap)); padding: 6px var(--gap); overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+.dv-filters::-webkit-scrollbar { display: none; }
+.dv-filters > * { flex: none; }
 .dv-filters .btn svg { width: 16px; height: 16px; }
 /* The chevron of a menu points down. */
 .dv-filters [aria-haspopup] svg { color: var(--muted); rotate: 90deg; }
 .dv-filters [aria-pressed='true'] svg { fill: currentColor; }
-.dv-count { position: relative; min-width: 18px; padding: 0 5px; border-radius: 999px; background: var(--accent); color: var(--ground); font-size: var(--fs-2xs); font-weight: 600; line-height: 18px; text-align: center; }
 @media (--rail-bar) {
   .dv-head { display: grid; grid-template-columns: minmax(0, 1fr); }
   .dv-head h2 { min-width: 0; }

@@ -5373,7 +5373,20 @@ export interface paths {
          *
          *     `language` and `era` narrow all of it, so
          *     `type=shows&genre=noir&language=fr` has French noir shows, and
-         *     `type=movies&era=before-1980` old movies by genre. A page of a `type`
+         *     `type=movies&era=before-1980` old movies by genre.
+         *
+         *     An `era` can also be a season (`fall-2026`) or `latest`, which is this
+         *     month and the five before it. Such a page has what TMDB lists for those
+         *     days, also titles that the caller knows and titles that few people voted
+         *     on, and the rows are no mix. With a `genre` it has `group` rows and no
+         *     other: a season of shows `New Shows`, `More New Shows` and `Returning
+         *     Shows` (older series with an episode in it, those that were not on in
+         *     the season before first), a season of movies `Most
+         *     Popular` and `More to Explore`, each the most
+         *     popular first. `latest`
+         *     has a row for each month (`December 2026`), the newest first, and for
+         *     shows `Returning Shows` at the end. Without a `genre` each genre has a
+         *     row of what is new. A page of a `type`
          *     alone is there at the first look; a narrower one is made when it is
          *     first asked for, which takes some seconds.
          */
@@ -11716,10 +11729,18 @@ export interface components {
                 /** @example French */
                 name: string;
             }[];
-            /** @description The values of `era`, the newest first. */
+            /**
+             * @description The values of `era` to choose from, the newest first: `latest`, the
+             *     next season, this one and four before it, and the decades. An older
+             *     season can be asked for too.
+             */
             eras: {
                 id: components["schemas"]["DiscoverEra"];
-                /** @example Before 1980 */
+                /**
+                 * @example Latest Releases
+                 * @example Fall 2026
+                 * @example Before 1980
+                 */
                 name: string;
             }[];
             rows: components["schemas"]["DiscoverRow"][];
@@ -13589,14 +13610,29 @@ export interface components {
             /** @description A `code` of the page's `languages`. */
             language?: string;
             era?: components["schemas"]["DiscoverEra"];
+            rating?: components["schemas"]["DiscoverRating"];
         };
         /** @enum {string} */
         DiscoverType: "movies" | "shows";
         /**
-         * @description When a film came out, or a series began.
-         * @enum {string}
+         * @description The lowest mean vote of a title on TMDB, of 10. A title with fewer than
+         *     50 votes counts as not rated. The server knows the rating of a library's
+         *     title only from TMDB's lists, so a title that no list of the page has is
+         *     not on it.
+         * @enum {integer}
          */
-        DiscoverEra: "2020s" | "2010s" | "2000s" | "1990s" | "1980s" | "before-1980";
+        DiscoverRating: 6 | 7 | 8;
+        /**
+         * @description When a film came out, or a series began. Winter begins on December 22 of
+         *     the year before, spring on March 22, summer on June 21 and fall on
+         *     September 21, because the first shows of a season come some days before
+         *     its first month.
+         * @example latest
+         * @example fall-2026
+         * @example 1990s
+         * @example before-1980
+         */
+        DiscoverEra: string;
         /**
          * @description Key `home`. What the client's Home shows, and the order of its rows. A
          *     row is its kind, a colon and its id, such as `row:continue`,
@@ -25341,6 +25377,8 @@ export interface operations {
                 language?: string;
                 /** @description Needs a `type`. */
                 era?: components["schemas"]["DiscoverEra"];
+                /** @description Needs a `type`. */
+                rating?: components["schemas"]["DiscoverRating"];
             };
             header?: never;
             path?: never;

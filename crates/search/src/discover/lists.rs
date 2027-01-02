@@ -11,6 +11,7 @@ use moss_platform::timestamp::{Duration, Timestamp, DAY};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 
+use super::build::days_before;
 use super::{Discover, LIST_KEPT};
 use crate::Result;
 
@@ -39,7 +40,7 @@ impl Ask {
         match self {
             Ask::Like(kind, id) => format!("like/{}/{id}", name(kind)),
             Ask::Popular(kind, f) => format!(
-                "{}/{}/g{:?}/x{:?}/k{:?}/l{}/s{}/r{}/v{}/c{:?}/n{:?}/p{}{}{}",
+                "{}/{}/g{:?}/x{:?}/k{:?}/l{}/s{}/r{}/v{}/c{:?}/n{:?}/p{}{}{}{}{}",
                 if f.best_rated { "rated" } else { "popular" },
                 name(kind),
                 f.genres,
@@ -54,14 +55,24 @@ impl Ask {
                 f.page,
                 f.from,
                 f.until,
+                f.aired_until,
+                f.min_rating.map_or_else(String::new, |r| format!("/m{r}")),
             ),
         }
     }
 
-    /// How long its answer is used. What a service has changes fastest.
-    fn max_age(&self) -> Duration {
+    /// How long its answer is used. What a service has changes fastest, and what
+    /// comes out now or later.
+    fn max_age(&self, now: Timestamp) -> Duration {
+        let today = days_before(now, 0);
         match self {
-            Ask::Popular(_, filter) if filter.service.is_some() => DAY,
+            Ask::Popular(_, filter)
+                if filter.service.is_some()
+                    || filter.until >= today
+                    || filter.aired_until >= today =>
+            {
+                DAY
+            }
             _ => Duration(7 * DAY.0),
         }
     }
@@ -103,7 +114,7 @@ impl Discover {
         ask: &Ask,
         now: Timestamp,
     ) -> Result<(Option<Vec<Listed>>, bool)> {
-        self.kept(key, ask.max_age(), now, async {
+        self.kept(key, ask.max_age(now), now, async {
             match ask {
                 Ask::Like(kind, id) => self.tmdb.recommendations(*kind, *id).await,
                 Ask::Popular(kind, filter) => self.tmdb.popular(*kind, filter).await,

@@ -7,7 +7,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use super::topic::Topic;
+use super::topic::{Era, Topic};
 
 /// Where a title belongs. The genres mean something else in each: an adventure
 /// anime is not an adventure film.
@@ -454,7 +454,10 @@ impl Traits {
                 && topic.language().is_none_or(|l| l.is(&self.language))
                 && topic
                     .era()
-                    .is_none_or(|era| self.year.is_some_and(|year| era.has(year)))
+                    .and_then(Era::years)
+                    .is_none_or(|(first, last)| {
+                        self.year.is_some_and(|year| (first..=last).contains(&year))
+                    })
         })
     }
 

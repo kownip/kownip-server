@@ -28,7 +28,7 @@ const PAGE: DiscoverAnswer = {
 
 const GENRES = [{ id: 'anime', name: 'Anime' }, { id: 'crime', name: 'Crime' }, { id: 'noir', name: 'Noir' }]
 const TOPIC: DiscoverAnswer = {
-  ...PAGE, genres: GENRES, languages: [{ code: 'fr', name: 'French' }, { code: 'ko', name: 'Korean' }], eras: [{ id: 'before-1980', name: 'Before 1980' }],
+  ...PAGE, genres: GENRES, languages: [{ code: 'fr', name: 'French' }, { code: 'ko', name: 'Korean' }], eras: [{ id: 'latest', name: 'Latest Releases' }, { id: 'spring-2027', name: 'Spring 2027' }, { id: 'fall-2026', name: 'Fall 2026' }, { id: 'before-1980', name: 'Before 1980' }],
   rows: GENRES.slice(1).map(({ id, name }) => ({ id, kind: 'genre' as const, title: name, topic: { type: 'movies', genre: id }, because: [], items: [hit(`g-${id}`, `${name} Film`, { kind: 'movie' })] })),
 }
 const STUDIOS = [{ id: 'a24', name: 'A24' }, { id: 'new-line-cinema', name: 'New Line Cinema' }]
@@ -160,18 +160,36 @@ test('the button names a genre inside anime, and the menu marks Anime', async ()
   await vi.waitFor(() => expect(asked.at(-1)).toBe('?type=shows&genre=anime'))
 })
 
-test('years and language are behind More Filters, which says how many are set', async () => {
-  mount(PAGE, '/discover?type=movies')
-  const button = await screen.findByRole('button', { name: 'More Filters' })
-  expect(button).toHaveAttribute('aria-expanded', 'false')
-  cleanup()
+test('a season is chosen beside the genre, and a pin of it is a tab', async () => {
+  mount(PAGE, '/discover?type=shows&genre=anime&era=before-1980')
+  await screen.findByRole('region', { name: 'Most Popular' })
+  // Anime is only Japanese.
+  expect(screen.queryByRole('button', { name: /Language/ })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Released: Before 1980' }))
+  expect(screen.getAllByRole('menuitemradio').map((item) => item.textContent)).toEqual(['Any Time', 'Latest Releases', 'Spring 2027', 'Fall 2026', 'Before 1980'])
+  fireEvent.click(screen.getByRole('menuitemradio', { name: 'Fall 2026' }))
+  await vi.waitFor(() => expect(asked.at(-1)).toBe('?type=shows&genre=anime&era=fall-2026'))
+  fireEvent.click(await screen.findByRole('button', { name: 'Pin' }))
+  expect(screen.getByRole('tab', { name: 'Fall 2026 Anime Shows' })).toHaveAttribute('aria-selected', 'true')
+  // Another genre keeps the season.
+  await chooseGenre('Anime', 'Crime')
+  await vi.waitFor(() => expect(asked.at(-1)).toBe('?type=shows&genre=crime&era=fall-2026'))
+})
+
+test('a rating narrows the page, and its pin is another tab than the one without', async () => {
+  mount(PAGE, '/discover?type=movies&genre=noir', [{ type: 'movies', genre: 'noir' }, { type: 'movies', genre: 'noir', rating: 7 }])
+  fireEvent.click(await screen.findByRole('button', { name: 'Rating: Any Rating' }))
+  fireEvent.click(screen.getByRole('menuitemradio', { name: 'Rated 7+' }))
+  await vi.waitFor(() => expect(asked.at(-1)).toBe('?type=movies&genre=noir&rating=7'))
+  expect(screen.getByRole('tab', { name: 'Noir Movies Rated 7+' })).toHaveAttribute('aria-selected', 'true')
+  expect(parseTopic({ type: 'movies', rating: '5' })).toEqual({ type: 'movies' })
+})
+
+test('the language is a button of its own', async () => {
   mount(PAGE, '/discover?type=movies&language=fr&era=before-1980')
-  expect(await screen.findByRole('button', { name: 'More Filters' })).toHaveAttribute('aria-expanded', 'true')
   fireEvent.click(await screen.findByRole('button', { name: 'Language: French' }))
   fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Korean' }))
   await vi.waitFor(() => expect(asked.at(-1)).toBe('?type=movies&language=ko&era=before-1980'))
-  fireEvent.click(screen.getByRole('button', { name: 'More Filters' }))
-  expect(screen.getByRole('button', { name: /More Filters.*2 set/ })).toHaveAttribute('aria-expanded', 'false')
 })
 
 test('a pinned topic is a tab of its own, and a type alone cannot be pinned', async () => {
@@ -205,6 +223,8 @@ test('a topic has a name', () => {
   expect(topicName({ type: 'shows', genre: 'anime', studio: 'mappa' })).toBe('MAPPA Anime Shows')
   expect(topicName({ type: 'shows', language: 'fr', genre: 'noir' })).toBe('French Noir Shows')
   expect(topicName({ type: 'movies', era: '1980s', language: 'zh' })).toBe('1980s Chinese Movies')
+  expect(topicName({ type: 'shows', era: 'fall-2026', genre: 'anime' })).toBe('Fall 2026 Anime Shows')
+  expect(topicName({ type: 'movies', era: 'latest' })).toBe('Latest Movies')
   expect(['sci-fi-fantasy-anime', 'slice-of-life-anime', 'high-school', 'cartoons'].map(genreName)).toEqual(['Sci-Fi & Fantasy Anime', 'Slice of Life Anime', 'High School', 'Cartoons'])
 })
 
@@ -214,6 +234,9 @@ test('an old address opens the same page', () => {
   expect(parseTopic({ type: 'films', genre: 'Sci-Fi & Fantasy', era: '1800s', language: 'French' })).toEqual({ type: 'movies', genre: 'sci-fi-fantasy' })
   expect(parseTopic({ type: 'cartoons' })).toEqual({ type: 'shows', genre: 'cartoons' })
   expect(parseTopic({ language: 'fr' })).toBeUndefined()
+  // An older season keeps its page, and what is no season has none.
+  expect(parseTopic({ type: 'shows', era: 'fall-2019' })).toEqual({ type: 'shows', era: 'fall-2019' })
+  expect(parseTopic({ type: 'shows', era: 'autumn-2026' })).toEqual({ type: 'shows' })
   // A studio needs a genre.
   expect(parseTopic({ type: 'movies', studio: 'a24' })).toEqual({ type: 'movies' })
 })

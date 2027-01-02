@@ -8424,7 +8424,20 @@ paths:
 
         `language` and `era` narrow all of it, so
         `type=shows&genre=noir&language=fr` has French noir shows, and
-        `type=movies&era=before-1980` old movies by genre. A page of a `type`
+        `type=movies&era=before-1980` old movies by genre.
+
+        An `era` can also be a season (`fall-2026`) or `latest`, which is this
+        month and the five before it. Such a page has what TMDB lists for those
+        days, also titles that the caller knows and titles that few people voted
+        on, and the rows are no mix. With a `genre` it has `group` rows and no
+        other: a season of shows `New Shows`, `More New Shows` and `Returning
+        Shows` (older series with an episode in it, those that were not on in
+        the season before first), a season of movies `Most
+        Popular` and `More to Explore`, each the most
+        popular first. `latest`
+        has a row for each month (`December 2026`), the newest first, and for
+        shows `Returning Shows` at the end. Without a `genre` each genre has a
+        row of what is new. A page of a `type`
         alone is there at the first look; a narrower one is made when it is
         first asked for, which takes some seconds.
       tags: [user, admin]
@@ -8450,6 +8463,10 @@ paths:
           in: query
           description: Needs a `type`.
           schema: { $ref: "#/components/schemas/DiscoverEra" }
+        - name: rating
+          in: query
+          description: Needs a `type`.
+          schema: { $ref: "#/components/schemas/DiscoverRating" }
       security:
         - bearerAuth: []
         - cookieAuth: []
@@ -17499,13 +17516,16 @@ components:
               name: { type: string, examples: [French] }
         eras:
           type: array
-          description: The values of `era`, the newest first.
+          description: |
+            The values of `era` to choose from, the newest first: `latest`, the
+            next season, this one and four before it, and the decades. An older
+            season can be asked for too.
           items:
             type: object
             required: [id, name]
             properties:
               id: { $ref: "#/components/schemas/DiscoverEra" }
-              name: { type: string, examples: [Before 1980] }
+              name: { type: string, examples: [Latest Releases, Fall 2026, Before 1980] }
         rows:
           type: array
           items: { $ref: "#/components/schemas/DiscoverRow" }
@@ -19697,13 +19717,27 @@ components:
         studio: { type: string, maxLength: 40, pattern: "^[a-z0-9-]+$", description: "The `id` of a studio of the genre.", examples: [mappa] }
         language: { type: string, pattern: "^[a-z]{2}$", description: A `code` of the page's `languages`. }
         era: { $ref: "#/components/schemas/DiscoverEra" }
+        rating: { $ref: "#/components/schemas/DiscoverRating" }
     DiscoverType:
       type: string
       enum: [movies, shows]
+    DiscoverRating:
+      type: integer
+      enum: [6, 7, 8]
+      description: |
+        The lowest mean vote of a title on TMDB, of 10. A title with fewer than
+        50 votes counts as not rated. The server knows the rating of a library's
+        title only from TMDB's lists, so a title that no list of the page has is
+        not on it.
     DiscoverEra:
       type: string
-      enum: [2020s, 2010s, 2000s, 1990s, 1980s, before-1980]
-      description: When a film came out, or a series began.
+      pattern: "^(latest|(winter|spring|summer|fall)-(19|20)[0-9]{2}|20[012]0s|19[89]0s|before-1980)$"
+      examples: [latest, fall-2026, 1990s, before-1980]
+      description: |
+        When a film came out, or a series began. Winter begins on December 22 of
+        the year before, spring on March 22, summer on June 21 and fall on
+        September 21, because the first shows of a season come some days before
+        its first month.
     HomePreference:
       type: object
       description: |

@@ -11,7 +11,7 @@ use super::lists::Ask;
 use super::order::{mixed, woven, Dice, POOL};
 use super::studio::{Ids, Studio};
 use super::taste::{self, Profile, Taste, Traits, World, ANIMATION};
-use super::topic::{Topic, Type};
+use super::topic::{Era, Topic, Type};
 use super::{Discover, Match, Page, Reader, Reason, Row, RowKind};
 use crate::online::store_results;
 use crate::provider::online_result;
@@ -59,6 +59,10 @@ const RATED_PAGES: i64 = 2;
 const RATED_VOTES: i64 = 4;
 /// A title is new this long after its first release.
 const NEW_DAYS: i64 = 540;
+/// The latest releases are of this month and of this many before it.
+const LATEST_MONTHS: usize = 5;
+/// A series that began earlier is among the latest this long after an episode.
+const LATEST_EPISODE_DAYS: i64 = 30;
 /// A title this many years old is a classic.
 const CLASSIC_YEARS: i64 = 25;
 /// The lowest quality in the row of the best rated.
@@ -248,9 +252,188 @@ struct Scorer {
     profile: Profile,
     /// The keys of its lists of popular titles.
     popular: Vec<String>,
-    /// It is of one studio. Only `popular` says which titles those are: what is
-    /// known of a title does not name its studio.
-    of_studio: bool,
+    /// It is of one studio, or of some days. Only `popular` says which titles
+    /// those are: what is known of a title does not say it.
+    only_listed: bool,
+    /// The rows that it has instead of its own.
+    rows: Vec<(String, String)>,
+    /// The keys of the lists whose titles are behind the others.
+    behind: Vec<String>,
+}
+
+/// What came out in some days, and the rows it has on the page of a genre.
+#[derive(Default)]
+struct Release {
+    /// The id and the title of each row; the most popular are in the first.
+    rows: Vec<(String, String)>,
+    /// The days, as a filter.
+    days: Filter,
+    /// The days before, for what goes on since then. Such a title is behind the
+    /// others: a series that never stops would lead every season.
+    before: Option<Filter>,
+}
+
+impl Release {
+    fn new(rows: &[(&str, &str)], (from, until): (String, String)) -> Release {
+        let row = |(id, title): &(&str, &str)| (id.to_string(), title.to_string());
+        Release {
+            rows: rows.iter().map(row).collect(),
+            days: Filter {
+                from,
+                until,
+                ..Filter::default()
+            },
+            before: None,
+        }
+    }
+
+    /// The series that began before the day `from` and have an episode between
+    /// the days `aired`. An anime goes on as a new season of the old series.
+    fn returning(from: &str, aired: (String, String)) -> Release {
+        let mut release = Release::new(
+            &[("returning", "Returning Shows")],
+            (String::new(), day_before(from)),
+        );
+        (release.days.since, release.days.aired_until) = aired;
+        release
+    }
+
+    /// Those of a page. On one without a genre each genre has a row, of what is
+    /// new. None when its topic is not of some days.
+    fn all(topic: &Topic, now: Timestamp) -> Option<Vec<Release>> {
+        let series = topic.of.is_series();
+        let today = days_before(now, 0);
+        match topic.era()? {
+            Era::Years(..) => None,
+            Era::Season(season, year) => {
+                let days = season.days(year);
+                let rows: &[_] = if series {
+                    &[("new", "New Shows"), ("more", "More New Shows")]
+                } else {
+                    &[("popular", "Most Popular"), ("more", "More to Explore")]
+                };
+                let mut all = vec![Release::new(rows, days.clone())];
+                if series && topic.genre().is_some() {
+                    let (season, year) = season.after(year, -1);
+                    let before = Release::returning(&days.0, season.days(year)).days;
+                    let first = days.0.clone();
+                    all.push(Release {
+                        before: Some(before),
+                        ..Release::returning(&first, days)
+                    });
+                }
+                Some(all)
+            }
+            Era::Latest => {
+                let months = last_months(&today);
+                let first = months.last()?.1.clone();
+                if topic.genre().is_none() {
+                    return Some(vec![Release::new(&[], (first, today))]);
+                }
+                let month = |(title, from, until): &(String, String, String)| {
+                    let until = until.min(&today).clone();
+                    Release::new(&[(&from[..7], title)], (from.clone(), until))
+                };
+                let mut all: Vec<Release> = months.iter().map(month).collect();
+                if series {
+                    let since = days_before(now, LATEST_EPISODE_DAYS);
+                    all.push(Release::returning(&first, (since, today)));
+                }
+                Some(all)
+            }
+        }
+    }
+
+    /// Its lists for a taste.
+    fn asks(&self, taste: Taste, topic: &Topic) -> Vec<Ask> {
+        let pages = self.rows.len().max(1) as i64 + 1;
+        Release::lists(&self.days, pages, taste, topic)
+    }
+
+    /// The lists of what goes on since before.
+    fn asks_before(&self, taste: Taste, topic: &Topic) -> Vec<Ask> {
+        let days = self.before.iter();
+        days.flat_map(|days| Release::lists(days, 3, taste, topic))
+            .collect()
+    }
+
+    /// Nobody has voted on most of what is new, so that is no matter unless a
+    /// rating is asked for.
+    fn lists(days: &Filter, pages: i64, taste: Taste, topic: &Topic) -> Vec<Ask> {
+        let series = topic.of.is_series();
+        let filters = filters(taste, Some(topic), series).into_iter();
+        filters
+            .flat_map(|filter| {
+                (1..=pages).map(move |page| Filter {
+                    page,
+                    min_votes: topic.rating().map_or(0, |_| LEAST_VOTES),
+                    since: days.since.clone(),
+                    aired_until: days.aired_until.clone(),
+                    from: days.from.clone(),
+                    until: days.until.clone(),
+                    ..filter.clone()
+                })
+            })
+            .map(|filter| Ask::Popular(kind_of(series), filter))
+            .collect()
+    }
+}
+
+/// The day before `day`, ISO.
+fn day_before(day: &str) -> String {
+    Timestamp::parse_rfc3339(&format!("{day}T00:00:00Z"))
+        .map_or_else(|| day.to_string(), |day| days_before(day, 1))
+}
+
+/// The month of `today` and the [`LATEST_MONTHS`] before it, the newest first:
+/// the name ("December 2026"), the first and the last day.
+fn last_months(today: &str) -> Vec<(String, String, String)> {
+    const NAMES: [&str; 12] = [
+        "January",
+        "February",
+        "March",
+        "April",
+        "May",
+        "June",
+        "July",
+        "August",
+        "September",
+        "October",
+        "November",
+        "December",
+    ];
+    let mut first = format!("{}-01", &today[..7]);
+    let mut last = today.to_string();
+    let mut months = Vec::with_capacity(LATEST_MONTHS + 1);
+    for _ in 0..=LATEST_MONTHS {
+        let month: usize = first[5..7].parse().unwrap_or(1);
+        let name = format!("{} {}", NAMES[month - 1], &first[..4]);
+        let before = day_before(&first);
+        months.push((name, first, last));
+        first = format!("{}-01", &before[..7]);
+        last = before;
+    }
+    months
+}
+
+/// The `places` most popular of `titles`, those in `behind` after the others; of
+/// the latest, the newest of these first. Also those that have no place.
+fn released<'a>(
+    mut titles: Vec<(Key, Candidate<'a>)>,
+    places: usize,
+    latest: bool,
+    behind: &HashSet<Key>,
+) -> (Vec<(Key, Candidate<'a>)>, Vec<(Key, Candidate<'a>)>) {
+    titles.sort_by(|a, b| {
+        let order = behind.contains(&a.0).cmp(&behind.contains(&b.0));
+        order.then_with(|| popularity(&b.1).total_cmp(&popularity(&a.1)))
+    });
+    let rest = titles.split_off(places.min(titles.len()));
+    if latest {
+        let date = |title: &Candidate<'a>| title.listed.map_or("", |item| item.date.as_str());
+        titles.sort_by(|a, b| date(&b.1).cmp(date(&a.1)));
+    }
+    (titles, rest)
 }
 
 /// A studio that can have a row on the page of a genre.
@@ -267,7 +450,9 @@ impl Maker {
     /// The studios of the page's genre. `watched` is what the user watched of
     /// that, and `members` the places in it, heaviest first.
     fn all(topic: &Topic, watched: &[(Traits, f64)], members: &[usize]) -> Vec<Maker> {
-        let Some(taste) = topic.genre().filter(|_| topic.studio().is_none()) else {
+        // A studio makes too little in a season for a row.
+        let whole = topic.studio().is_none() && !topic.is_dated();
+        let Some(taste) = topic.genre().filter(|_| whole) else {
             return Vec::new();
         };
         let series = topic.of.is_series();
@@ -282,7 +467,9 @@ impl Maker {
                 members: Vec::new(),
                 profile: Profile::new(watched, members),
                 popular: asks.iter().map(Ask::key).collect(),
-                of_studio: true,
+                only_listed: true,
+                rows: Vec::new(),
+                behind: Vec::new(),
             };
             let genre = Topic::of(topic.of).in_genre(&taste.genre_id())?;
             Some(Maker {
@@ -321,7 +508,7 @@ fn kind_of(series: bool) -> Kind {
 }
 
 /// The ISO date `days` before `now`.
-fn days_before(now: Timestamp, days: i64) -> String {
+pub(super) fn days_before(now: Timestamp, days: i64) -> String {
     now.sub(days * DAY).rfc3339().chars().take(10).collect()
 }
 
@@ -427,6 +614,10 @@ fn last_classic_year(now: Timestamp) -> i64 {
 
 /// The fewest votes of a title on a page of `topic` that no library holds.
 fn least_votes(topic: Option<&Topic>) -> i64 {
+    // The page shows no rating of fewer votes.
+    if topic.and_then(Topic::rating).is_some() {
+        return LEAST_VOTES;
+    }
     match topic.and_then(Topic::language) {
         Some(_) => LEAST_VOTES_IN_LANGUAGE,
         None => LEAST_VOTES,
@@ -438,14 +629,15 @@ fn least_votes(topic: Option<&Topic>) -> i64 {
 fn filters(taste: Taste, topic: Option<&Topic>, series: bool) -> Vec<Filter> {
     let mut base = Filter {
         min_votes: least_votes(topic),
+        min_rating: topic.and_then(Topic::rating),
         page: 1,
         ..Filter::default()
     };
     if let Some(language) = topic.and_then(Topic::language) {
         base.language = language.tmdb();
     }
-    if let Some(era) = topic.and_then(Topic::era) {
-        (base.from, base.until) = era.days();
+    if let Some((first, last)) = topic.and_then(Topic::era).and_then(Era::years) {
+        (base.from, base.until) = (format!("{first}-01-01"), format!("{last}-12-31"));
     }
     match topic.and_then(Topic::studio).map(|studio| &studio.ids) {
         Some(Ids::Companies(ids)) => base.companies = ids.to_vec(),
@@ -511,7 +703,9 @@ impl Discover {
     /// Makes the page of `reader`: of everything, rows of their tastes and then
     /// of the services; of a topic, a row for each of its genres, and those the
     /// user watches come first; of one genre, its titles in a few groups. Between
-    /// the rows of a page with a genre are some of studios that made it.
+    /// the rows of a page with a genre are some of studios that made it. Of a
+    /// season or the latest, the rows are [`Release`]s, the titles that the user
+    /// knows too: what came out is the same for everyone.
     pub(super) async fn build(&self, reader: &Reader, now: Timestamp) -> Result<Page> {
         let held = self.held(reader).await?;
         let topic = reader.topic.as_ref();
@@ -560,10 +754,32 @@ impl Discover {
             }
         };
 
+        let releases = topic.and_then(|topic| Some((topic, Release::all(topic, now)?)));
+        let latest = topic.and_then(Topic::era) == Some(Era::Latest);
+
         // Every list of the page, asked for together.
         let mut asks: Vec<Ask> = Vec::new();
         let mut scorers: Vec<Scorer> = Vec::new();
         for (taste, members) in tastes {
+            asks.extend(members.iter().take(LED_BY).filter_map(|&i| like(keys[i])));
+            if let Some((topic, releases)) = &releases {
+                for release in releases {
+                    let lists = release.asks(taste, topic);
+                    let before = release.asks_before(taste, topic);
+                    scorers.push(Scorer {
+                        taste,
+                        members: members.clone(),
+                        profile: Profile::new(&watched, &members),
+                        popular: lists.iter().map(Ask::key).collect(),
+                        only_listed: true,
+                        rows: release.rows.clone(),
+                        behind: before.iter().map(Ask::key).collect(),
+                    });
+                    asks.extend(lists);
+                    asks.extend(before);
+                }
+                continue;
+            }
             let profile = Profile::new(&watched, &members);
             let is_series = |i: &usize| held[keys[*i]].series;
             let (series, films) = match topic {
@@ -580,13 +796,14 @@ impl Discover {
             };
             let popular = lists.iter().map(Ask::key).collect();
             asks.extend(lists);
-            asks.extend(members.iter().take(LED_BY).filter_map(|&i| like(keys[i])));
             scorers.push(Scorer {
                 taste,
                 members,
                 profile,
                 popular,
-                of_studio: topic.is_some_and(|topic| topic.studio().is_some()),
+                only_listed: topic.is_some_and(|topic| topic.studio().is_some()),
+                rows: Vec::new(),
+                behind: Vec::new(),
             });
         }
         let mut makers = topic.map_or_else(Vec::new, |topic| Maker::all(topic, &watched, &all));
@@ -635,12 +852,38 @@ impl Discover {
         for (scorer, leads) in scorers.iter().zip(&leads) {
             let Scorer { taste, members, .. } = scorer;
             let mut found = candidates(reader, &held, &lists, scorer, leads, &used);
+            let behind = scorer.behind.iter().filter_map(|key| lists.get(key));
+            let behind: HashSet<Key> = behind
+                .flatten()
+                .map(|item| Key::Tmdb(item.series, item.id))
+                .collect();
+            if only.is_some() && releases.is_some() {
+                for (id, title) in &scorer.rows {
+                    let (titles, rest) = released(found, ROW_LENGTH, latest, &behind);
+                    found = rest;
+                    if !titles.is_empty() {
+                        drafts.push(Draft {
+                            id: id.clone(),
+                            kind: RowKind::Group,
+                            title: title.clone(),
+                            topic: None,
+                            members: &[],
+                            titles,
+                        });
+                    }
+                }
+                continue;
+            }
             if only.is_some() {
                 drafts.extend(grouped(found, members, now, &dice));
                 continue;
             }
-            found.truncate(POOL);
-            let (found, _) = mixed(found, ROW_LENGTH, quality, &dice.of(&taste.id()));
+            let (found, _) = if releases.is_some() {
+                released(found, ROW_LENGTH, latest, &behind)
+            } else {
+                found.truncate(POOL);
+                mixed(found, ROW_LENGTH, quality, &dice.of(&taste.id()))
+            };
             if found.len() < SHORTEST_ROW {
                 continue;
             }
@@ -1086,7 +1329,8 @@ fn best_match(
 }
 
 /// The titles that can be in a row, best first: those the user does not know and
-/// no row in `used` has.
+/// no row in `used` has. Of what came out in some days, all: also what the user
+/// knows, and what few people voted on or like.
 fn candidates<'a>(
     reader: &Reader,
     held: &'a HashMap<Key, Held>,
@@ -1097,7 +1341,16 @@ fn candidates<'a>(
 ) -> Vec<(Key, Candidate<'a>)> {
     let taste = scorer.taste;
     let topic = reader.topic.as_ref();
-    let named: Option<HashSet<Key>> = scorer.of_studio.then(|| {
+    let dated = topic.is_some_and(Topic::is_dated);
+    // What no list says the rating of is in no page of one.
+    let rated = |candidate: &Candidate<'_>| {
+        topic.and_then(Topic::rating).is_none_or(|least| {
+            let rated =
+                |item: &Listed| item.votes >= LEAST_VOTES && item.vote_average >= least as f64;
+            candidate.listed.is_some_and(rated)
+        })
+    };
+    let named: Option<HashSet<Key>> = scorer.only_listed.then(|| {
         let named = scorer.popular.iter().filter_map(|key| lists.get(key));
         let key = |item: &Listed| Key::Tmdb(item.series, item.id);
         named.flatten().map(key).collect()
@@ -1124,8 +1377,7 @@ fn candidates<'a>(
                 candidate.traits.genres.extend(taste.genre);
             }
         } else if reader.beyond_libraries
-            && item.votes >= least_votes(topic)
-            && quality >= LEAST_QUALITY
+            && (dated || (item.votes >= least_votes(topic) && quality >= LEAST_QUALITY))
             && !item.poster_path.is_empty()
         {
             let mut traits = of_listed(item, quality);
@@ -1157,9 +1409,10 @@ fn candidates<'a>(
         .filter(|(key, candidate)| {
             candidate.traits.fits(taste)
                 && candidate.traits.is_of(topic)
+                && rated(candidate)
                 && !used.contains(key)
                 && named.as_ref().is_none_or(|named| named.contains(key))
-                && !held.get(key).is_some_and(|title| title.known)
+                && (dated || !held.get(key).is_some_and(|title| title.known))
         })
         .map(|(key, candidate)| {
             let score = scorer.profile.score(&candidate.traits, leads.share(&key));
