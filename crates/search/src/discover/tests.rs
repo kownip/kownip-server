@@ -709,6 +709,37 @@ async fn an_empty_page_without_tmdb_has_failed() {
     assert_eq!(bob["rows"], serde_json::json!([]));
 }
 
+/// A page of two days has what came out between them, both included.
+#[tokio::test]
+async fn a_page_keeps_to_the_days_that_someone_sets() {
+    let film = |(id, date): (i64, &str)| Title {
+        date: date.to_string(),
+        votes: Some(if id == 606 { 3 } else { 900 }),
+        ..listed(id, "movie", &format!("Film {id}"), &["Horror"], "en")
+    };
+    let films = [
+        (606, "2019-06-01"),
+        (601, "2019-02-28"),
+        (602, "2019-03-01"),
+        (603, "2020-01-15"),
+        (604, "2020-02-29"),
+        (605, "2020-03-01"),
+    ];
+    let s = Setup::with(films.map(film).to_vec()).await;
+    let router = s.router(Lets::Requests, &[&s.films]).await;
+    let query = "?type=movies&genre=horror&era=2019-03-01..2020-02-29";
+    let page = page_of(&router, "ann", query).await;
+    let mut shown = items(&page, "Most Popular");
+    shown.sort();
+    assert_eq!(
+        shown,
+        ["Film 602", "Film 603", "Film 604"],
+        "606 has 3 votes"
+    );
+    let (status, _) = ask(&router, "ann", "?type=movies&era=2020-03-01..2019-03-01").await;
+    assert_eq!(status, 400, "the last day is before the first");
+}
+
 /// The lists are shared and kept, and a page is made again once it is old.
 #[tokio::test]
 async fn lists_are_asked_once_and_old_pages_made_again() {
@@ -1145,7 +1176,7 @@ async fn a_rating_narrows_every_page() {
     ];
     let s = Setup::with(films.map(film).to_vec()).await;
     let router = s.router(Lets::Requests, &[&s.shows, &s.films]).await;
-    for era in ["", "&era=fall-2026", "&era=2020s"] {
+    for era in ["", "&era=fall-2026", "&era=2026", "&era=2020s"] {
         let query = format!("?type=movies&genre=horror&rating=8{era}");
         let page = page_of(&router, "ann", &query).await;
         let mut shown = items(&page, "Most Popular");

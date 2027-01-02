@@ -166,7 +166,7 @@ test('a season is chosen beside the genre, and a pin of it is a tab', async () =
   // Anime is only Japanese.
   expect(screen.queryByRole('button', { name: /Language/ })).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'Released: Before 1980' }))
-  expect(screen.getAllByRole('menuitemradio').map((item) => item.textContent)).toEqual(['Any Time', 'Latest Releases', 'Spring 2027', 'Fall 2026', 'Before 1980'])
+  expect(screen.getAllByRole('menuitemradio').map((item) => item.textContent)).toEqual(['Any Time', 'Custom Range…', 'Latest Releases', 'Spring 2027', 'Fall 2026', 'Before 1980'])
   fireEvent.click(screen.getByRole('menuitemradio', { name: 'Fall 2026' }))
   await vi.waitFor(() => expect(asked.at(-1)).toBe('?type=shows&genre=anime&era=fall-2026'))
   fireEvent.click(await screen.findByRole('button', { name: 'Pin' }))
@@ -174,6 +174,26 @@ test('a season is chosen beside the genre, and a pin of it is a tab', async () =
   // Another genre keeps the season.
   await chooseGenre('Anime', 'Crime')
   await vi.waitFor(() => expect(asked.at(-1)).toBe('?type=shows&genre=crime&era=fall-2026'))
+})
+
+test('a person sets the first and the last day', async () => {
+  mount(PAGE, '/discover?type=movies&genre=noir')
+  fireEvent.click(await screen.findByRole('button', { name: 'Released: Any Time' }))
+  fireEvent.click(screen.getByRole('menuitemradio', { name: 'Custom Range…' }))
+  const show = await screen.findByRole('button', { name: 'Show' })
+  expect(show).toBeDisabled()
+  fireEvent.change(screen.getByLabelText('From'), { target: { value: '2020-03-01' } })
+  fireEvent.change(screen.getByLabelText('To'), { target: { value: '2019-03-01' } })
+  expect(screen.getByText('The last day is before the first.')).toBeInTheDocument()
+  expect(show).toBeDisabled()
+  fireEvent.change(screen.getByLabelText('To'), { target: { value: '2021-08-31' } })
+  fireEvent.click(show)
+  await vi.waitFor(() => expect(asked.at(-1)).toBe('?type=movies&genre=noir&era=2020-03-01..2021-08-31'))
+  expect(screen.queryByRole('button', { name: 'Show' })).toBeNull()
+  // It opens again with the days that are set.
+  fireEvent.click(screen.getByRole('button', { name: 'Released: Mar 1, 2020 – Aug 31, 2021' }))
+  fireEvent.click(screen.getByRole('menuitemradio', { name: 'Custom Range…' }))
+  expect(await screen.findByLabelText('From')).toHaveValue('2020-03-01')
 })
 
 test('a rating narrows the page, and its pin is another tab than the one without', async () => {
@@ -235,7 +255,10 @@ test('an old address opens the same page', () => {
   expect(parseTopic({ type: 'cartoons' })).toEqual({ type: 'shows', genre: 'cartoons' })
   expect(parseTopic({ language: 'fr' })).toBeUndefined()
   // An older season keeps its page, and what is no season has none.
-  expect(parseTopic({ type: 'shows', era: 'fall-2019' })).toEqual({ type: 'shows', era: 'fall-2019' })
+  for (const era of ['fall-2019', '2019', '2020s', '1980s']) expect(parseTopic({ type: 'shows', era })).toEqual({ type: 'shows', era })
+  expect(topicName({ type: 'shows', era: '2019', genre: 'anime' })).toBe('2019 Anime Shows')
+  expect(topicName({ type: 'shows', era: '2019-03-01..2019-08-31', genre: 'anime' })).toBe('Anime Shows Mar 1 – Aug 31, 2019')
+  for (const era of ['2019-02-30..2019-03-01', '2020-01-01..2019-01-01', '2019-01-01..']) expect(parseTopic({ type: 'shows', era })).toEqual({ type: 'shows' })
   expect(parseTopic({ type: 'shows', era: 'autumn-2026' })).toEqual({ type: 'shows' })
   // A studio needs a genre.
   expect(parseTopic({ type: 'movies', studio: 'a24' })).toEqual({ type: 'movies' })

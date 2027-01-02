@@ -5386,7 +5386,8 @@ export interface paths {
          *     popular first. `latest`
          *     has a row for each month (`December 2026`), the newest first, and for
          *     shows `Returning Shows` at the end. Without a `genre` each genre has a
-         *     row of what is new. A page of a `type`
+         *     row of what is new. Two days (`2019-03-01..2020-02-29`, both included)
+         *     are such an era too, with the rows of a season of movies. A page of a `type`
          *     alone is there at the first look; a narrower one is made when it is
          *     first asked for, which takes some seconds.
          */
@@ -11730,9 +11731,11 @@ export interface components {
                 name: string;
             }[];
             /**
-             * @description The values of `era` to choose from, the newest first: `latest`, the
-             *     next season, this one and four before it, and the decades. An older
-             *     season can be asked for too.
+             * @description The values of `era` to choose from, the newest first, in steps that
+             *     grow: `latest`, the seasons from the next one back through the two
+             *     full years before this one, single years down to the first of a
+             *     decade (at least ten), and the decades before that. An older season
+             *     or year and a newer decade can be asked for too.
              */
             eras: {
                 id: components["schemas"]["DiscoverEra"];
@@ -13628,7 +13631,9 @@ export interface components {
          *     September 21, because the first shows of a season come some days before
          *     its first month.
          * @example latest
+         * @example 2019-03-01..2020-02-29
          * @example fall-2026
+         * @example 2019
          * @example 1990s
          * @example before-1980
          */

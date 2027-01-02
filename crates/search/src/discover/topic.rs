@@ -2,6 +2,7 @@
 //! and of these only those of one genre, by one studio, in one language or from
 //! one time, such as noir shows, or French movies of the 1980s.
 
+use moss_platform::timestamp::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use super::studio::{self, Studio};
@@ -223,6 +224,27 @@ impl Season {
     }
 }
 
+/// A day of the calendar.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Day([u8; 10]);
+
+impl Day {
+    /// The day that `text` names, as in 2026-10-04.
+    fn of(text: &str) -> Option<Day> {
+        let at = Timestamp::parse_rfc3339(&format!("{text}T00:00:00Z"))?;
+        // Not February 30.
+        let is_real = at.rfc3339().starts_with(text);
+        let day = text.as_bytes().try_into().ok().filter(|_| is_real)?;
+        ("1900".."2100").contains(&&text[..4]).then_some(Day(day))
+    }
+}
+
+impl std::fmt::Display for Day {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&String::from_utf8_lossy(&self.0))
+    }
+}
+
 /// A time in which films and series came out.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Era {
@@ -232,19 +254,17 @@ pub enum Era {
     Season(Season, i64),
     /// From the first year to the last.
     Years(i64, i64),
+    /// From the first day to the last, as someone set them.
+    Days(Day, Day),
 }
 
-/// The newest is first. Before 1980 there is too little for a decade each.
-const YEARS: [Era; 6] = [
-    Era::Years(2020, 2029),
-    Era::Years(2010, 2019),
-    Era::Years(2000, 2009),
-    Era::Years(1990, 1999),
-    Era::Years(1980, 1989),
-    Era::Years(1870, 1979),
-];
-/// The seasons before this one that someone can choose.
-const PAST_SEASONS: i64 = 4;
+/// The first decade. Before it there is too little for a decade each.
+const FIRST_DECADE: i64 = 1980;
+const BEFORE_DECADES: Era = Era::Years(1870, FIRST_DECADE - 1);
+/// The years before this one that have all their seasons among the choices.
+const YEARS_OF_SEASONS: i64 = 2;
+/// The fewest single years among the choices.
+const SINGLE_YEARS: i64 = 10;
 
 /// An era that someone can choose.
 #[derive(Debug, PartialEq, Eq, Serialize)]
@@ -256,17 +276,26 @@ pub struct EraChoice {
 }
 
 impl Era {
-    /// The choices on `today` (ISO), the newest first: the latest, the next
-    /// season, this one and some before it, and then the decades. An older
-    /// season has a page too, so a pin of it stays.
+    /// The choices on `today` (ISO), the newest first, in steps that grow: the
+    /// latest, the seasons from the next one back through two full years, single
+    /// years down to the first of a decade, and the decades before that. What is
+    /// no longer among them has a page too, so a pin of it stays.
     pub fn choices(today: &str) -> Vec<EraChoice> {
-        let seasons = Season::of(today).into_iter().flat_map(|(now, year)| {
-            let season = move |n| now.after(year, n);
-            (-PAST_SEASONS..=1).rev().map(season)
-        });
+        let Some((now, year)) = Season::of(today) else {
+            return Vec::new();
+        };
+        let before = now as i64 + YEARS_OF_SEASONS * 4;
+        let seasons = (-before..=1).rev().map(|n| now.after(year, n));
+        let newest = year - YEARS_OF_SEASONS - 1;
+        let oldest = (newest - SINGLE_YEARS + 1).div_euclid(10) * 10;
+        let years = (oldest..=newest).rev().map(|year| Era::Years(year, year));
+        let decades = (FIRST_DECADE..oldest).step_by(10);
+        let decades: Vec<Era> = decades.map(|first| Era::Years(first, first + 9)).collect();
         std::iter::once(Era::Latest)
             .chain(seasons.map(|(season, year)| Era::Season(season, year)))
-            .chain(YEARS)
+            .chain(years)
+            .chain(decades.into_iter().rev())
+            .chain([BEFORE_DECADES])
             .map(|era| EraChoice {
                 id: era.id(),
                 name: era.name(),
@@ -279,24 +308,37 @@ impl Era {
         if id == "latest" {
             return Some(Era::Latest);
         }
-        if let Some(years) = YEARS.into_iter().find(|era| era.id() == id) {
-            return Some(years);
+        if id == BEFORE_DECADES.id() {
+            return Some(BEFORE_DECADES);
         }
-        let (season, year) = id.split_once('-')?;
+        if let Some((first, last)) = id.split_once("..") {
+            let (first, last) = (Day::of(first)?, Day::of(last)?);
+            return (first <= last).then_some(Era::Days(first, last));
+        }
+        let year = |text: &str| -> Option<i64> {
+            let plain = text.len() == 4 && text.bytes().all(|b| b.is_ascii_digit());
+            let year = text.parse().ok().filter(|_| plain)?;
+            (1900..2100).contains(&year).then_some(year)
+        };
+        if let Some(first) = id.strip_suffix('s') {
+            let first = year(first).filter(|first| *first >= FIRST_DECADE && first % 10 == 0)?;
+            return Some(Era::Years(first, first + 9));
+        }
+        let Some((season, of)) = id.split_once('-') else {
+            return year(id).map(|year| Era::Years(year, year));
+        };
         let season = Season::ALL.into_iter().find(|one| one.id() == season)?;
-        let plain = year.len() == 4 && year.bytes().all(|b| b.is_ascii_digit());
-        let year: i64 = year.parse().ok().filter(|_| plain)?;
-        (1900..2100)
-            .contains(&year)
-            .then_some(Era::Season(season, year))
+        Some(Era::Season(season, year(of)?))
     }
 
     fn id(self) -> String {
         match self {
             Era::Latest => "latest".to_string(),
             Era::Season(season, year) => format!("{}-{year}", season.id()),
-            Era::Years(..=1979, _) => "before-1980".to_string(),
+            Era::Years(first, last) if first == last => first.to_string(),
+            BEFORE_DECADES => format!("before-{FIRST_DECADE}"),
             Era::Years(first, _) => format!("{first}s"),
+            Era::Days(first, last) => format!("{first}..{last}"),
         }
     }
 
@@ -304,8 +346,10 @@ impl Era {
         match self {
             Era::Latest => "Latest Releases".to_string(),
             Era::Season(season, year) => format!("{} {year}", season.name()),
-            Era::Years(..=1979, _) => "Before 1980".to_string(),
+            Era::Years(first, last) if first == last => first.to_string(),
+            BEFORE_DECADES => format!("Before {FIRST_DECADE}"),
             Era::Years(first, _) => format!("{first}s"),
+            Era::Days(first, last) => format!("{first} to {last}"),
         }
     }
 
@@ -314,7 +358,7 @@ impl Era {
     pub fn years(self) -> Option<(i64, i64)> {
         match self {
             Era::Years(first, last) => Some((first, last)),
-            Era::Latest | Era::Season(..) => None,
+            Era::Latest | Era::Season(..) | Era::Days(..) => None,
         }
     }
 }
@@ -598,20 +642,31 @@ mod tests {
             choices.map(|era| era.id).collect()
         };
         let new_year = ids("2027-01-02");
-        assert_eq!(
-            new_year[..7],
-            [
-                "latest",
-                "spring-2027",
-                "winter-2027",
-                "fall-2026",
-                "summer-2026",
-                "spring-2026",
-                "winter-2026"
-            ]
-        );
-        assert_eq!(new_year[7], "2020s");
-        assert_eq!(new_year.last().map(String::as_str), Some("before-1980"));
+        let seasons = [
+            "latest spring-2027 winter-2027",
+            "fall-2026 summer-2026 spring-2026 winter-2026",
+            "fall-2025 summer-2025 spring-2025 winter-2025",
+        ];
+        let years = "2024 2023 2022 2021 2020 2019 2018 2017 2016 2015 2014 2013 2012 2011 2010";
+        let decades = "2000s 1990s 1980s before-1980";
+        let all = [seasons.join(" ").as_str(), years, decades].join(" ");
+        assert_eq!(new_year.join(" "), all);
+        // The years end where a decade does, in every year, so none is there twice.
+        for year in 2026..2060 {
+            let ids = ids(&format!("{year}-11-01"));
+            assert!(ids.contains(&format!("winter-{}", year - 2)), "{year}");
+            let single = |id: &&String| id.parse::<i64>().is_ok();
+            let single: Vec<i64> = ids
+                .iter()
+                .filter(single)
+                .flat_map(|id| id.parse())
+                .collect();
+            assert_eq!(single[0], year - 3);
+            let last = single.last().expect("a year");
+            assert!(last % 10 == 0 && (10..20).contains(&single.len()), "{year}");
+            assert!(ids.contains(&format!("{}s", last - 10)), "{year}");
+            assert!(!ids.contains(&format!("{last}s")), "{year}");
+        }
         // The last days of December are of the winter, and so on.
         for (day, next) in [
             ("2026-12-21", "winter-2027"),
@@ -625,7 +680,34 @@ mod tests {
             let known = Era::by_id(&era.id).expect("an era");
             assert_eq!((known.id(), known.name()), (era.id, era.name));
         }
-        for bad in ["fall", "fall-26", "fall-+202", "autumn-2026", "fall-1800"] {
+        // A pin of what has left the choices.
+        for (id, years) in [("2020s", (2020, 2029)), ("2026", (2026, 2026))] {
+            assert_eq!(Era::by_id(id).and_then(Era::years), Some(years), "{id}");
+        }
+        for bad in [
+            "fall",
+            "fall-26",
+            "fall-+202",
+            "autumn-2026",
+            "fall-1800",
+            "1970s",
+            "2015s",
+            "1870",
+            "26",
+        ] {
+            assert!(Era::by_id(bad).is_none(), "{bad}");
+        }
+        let days = Era::by_id("2019-03-01..2020-02-29").expect("days");
+        assert_eq!(days.id(), "2019-03-01..2020-02-29");
+        assert_eq!(days.name(), "2019-03-01 to 2020-02-29");
+        for bad in [
+            "2019-03-01",
+            "2019-03-01..",
+            "2019-03-02..2019-03-01",
+            "2019-02-30..2019-03-01",
+            "2019-3-1..2019-03-02",
+            "1890-01-01..1900-01-01",
+        ] {
             assert!(Era::by_id(bad).is_none(), "{bad}");
         }
         let (from, until) = Season::Winter.days(2027);
