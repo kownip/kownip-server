@@ -1,21 +1,11 @@
 # Backlog
 
-Not important yet. Work that needs doing now is in `../TODO.md`; an item moves there when it becomes next.
+Older items that are not important yet and have no GitHub issue. **Add nothing here:** new work is an issue with the label
+"not planned". When you start on an item, file an issue for it and delete it here (`.agents/notes/git-and-flow.md`).
 
 Each item says why it is parked and the gate that would let us call it done. Where an item has no gate yet, write one
 before it moves to `TODO.md`. Code wins over this file: check a claim before acting on it (it was written partly in the
 Go era; names such as `SelectWithDefaults` now live in Rust).
-
-## API spec
-
-- **Servers entry.** `servers` only lists `http://localhost:8080`. Add a real
-  base URL, or document why there is none.
-- **`/healthz` promise.** It is tagged `admin` and `ops` and needs no
-  credentials today, but the spec does not promise it stays unauthenticated.
-  Decide whether KOW and monitors may rely on that, and say so in the spec.
-- **Minimum poll interval.** KOW polls the dashboard every 5 seconds. Decide
-  the minimum interval moss expects and state it in the `getDashboard`
-  description.
 
 ## Per-user preferences and subtitle styling
 
@@ -24,13 +14,8 @@ document per user and key, migration 0007. The only key is `subtitle-style`. mos
 and a whole-number `version` of at least 1, and does not read inside the document. Plan and rationale:
 `../../docs/subtitle-styling.md`; request text: `kow/MOSS-REQUESTS.md` section 19.
 
-Not built yet, parked here (the first two were deferred by the user on 2026-11-03):
+Not built yet, parked here (the first was deferred by the user on 2026-11-03):
 
-- **Override Embedded Styling (request 19, `override_embedded`).** Whether an ASS or SSA track is drawn in the
-  user's style or its own. Today moss already hands the client the original `.ass` (`subtitle.format: ass`), so
-  "the file's own look" works client-side with a libass renderer. To check: that a WebVTT rendition is still
-  offered when the `.ass` reference is, so "your style" has something to draw. The field lives inside the
-  `subtitle-style` document, so moss needs no change to store it.
 - **Burn-in with the user's style (request 19 items 3 and 5).** `subtitle_burn_in` (`never`, `when_needed`,
   `always`) and burning a text track into the picture with libass, styled from the spec (ASS style fields; list
   what libass cannot match). Burn-in covers only PGS and VobSub today (`burn_subtitle`, `burn_in` in the transcode
@@ -39,13 +24,8 @@ Not built yet, parked here (the first two were deferred by the user on 2026-11-0
   burn-in counts toward `KOWNIP_TRANSCODE_MAX_CONVERSIONS`.
 - **Capability report (request 19 item 4).** A way for a client to say which style fields it can draw, so moss
   can decide when "when needed" burns in. Decide whether the per-request `burn_subtitle` stays as the override.
-- **Per-device override (request 19 item 2).** A style for one device on top of the account default. Needs a
-  stable `device_id`: how it is issued, and whether a user can list and delete their devices.
-- **Stored Choosing preferences.** Saved `subtitle_mode` and `subtitle_languages` per user, applied when a
-  playback request leaves them out, plus a "foreign audio" mode. Relates to the server defaults in request 12.
-- **One more decision.** Whether a user's value should beat the server default or the other way round.
 - **Several saved styles per user (decided 2026-11-03).** Kept inside the one `subtitle-style` document (a list of
-  styles plus the active id, within the 8 KiB limit), so moss needs no change. A real collection
+  styles plus the active id, within the 8 KiB limit). The spec of the document has to allow it first. A real collection
   (`/me/subtitle-styles/{id}`: its own table, list and per-style endpoints, cap, client-chosen ids) was costed as
   about the size of the preferences store and parked. Revisit if two devices overwriting each other's saves becomes a
   problem, or when styles need to be listed or edited on their own.
@@ -61,23 +41,7 @@ Raised 2026-11-12 after vod B7's E-AC-3 follow-up (`vod/docs/backlog.md`). moss 
 (`selection.tryAudioTranscode`) and returns `cannot_play` rather than remux audio the profile excluded. The same
 class of gap remains; each item needs a gate written first.
 
-Items 1 (excluded video refused), 2 (resolution triggers a transcode) and 4 (codec spelling) were done on 2026-11-12;
-see the tests in `src/playback/`. Open:
-
-3. **`subtitle_formats` is validated and never read.** Selection ignores it, so a client that excludes WebVTT or
-   cannot render the ASS/PGS document still gets it.
-4. **Codec spelling (done 2026-11-12).** `codecAllowed` now also matches a profile entry to the probe's codec by family
-   (`codecFamily`): `h265`/`hev1` for hevc, `avc`/`avc3` for h264, `vp09...` for vp9, `ec3`/`e-ac-3` for eac3,
-   `dtsc`/`dtse`/`dtsh`/`dtsl`/`dca` for dts, `mp4a.69` for mp3, `mp4a`/`mp4a.40` for aac. An entry with profile or
-   level detail (`hvc1.1.6.L93.B0`, `avc1.42e01e`) still has to match the probe's string, so a level 3.1 client is not
-   taken to play a level 5.1 stream; only a probe string with no detail (vp9, opus) is matched by family. The same
-   matching decides whether the audio-only AAC conversion is offered (`codecListAllows`). Tests:
-   `TestCodecAllowedSpellings`, `TestCodecAllowedKeepsProfileLimits`, `TestCodecListAllowsAACSpellings`. kow sends moss's
-   short names, so it was never affected. Not covered: `truehd` and `alac` probes (vod's `TrackName` reports no name for
-   them, so a profile naming them is matched only by exact string) and what an MKV `mp3` track's `Codec` looks like.
-5. **Inexpressible limits.** The profile has no HDR/Dolby Vision, channel-count or bitrate field, so an SDR-only or
-   stereo-only client cannot be told apart. Needs an API decision (spec change) before any code.
-6. **kow reads only the default audio track** (`kow/apps/app/src/title/specs.ts:39`) to predict a transcode, while moss
+- **kow reads only the default audio track** (`kow/apps/app/src/title/specs.ts:39`) to predict a transcode, while moss
    selects by language preference. Check whether the label can disagree with the stream; no playback feature work in
    kow without asking.
 
@@ -174,12 +138,6 @@ Gate: commitlint fails a commit message with no type and passes this repo's last
 turns a `fix:` into a patch bump, a `feat:` into a minor bump and a `feat!:` into the bump chosen above, and writes the
 tag and notes; a release build pushes `:X.Y.Z`, `:X.Y` and `:stable` next to `:dev`.
 
-## Gates for the open playback items
-
-- Item 3: a profile that excludes WebVTT gets no WebVTT rendition; gate is a selection test.
-- Item 5: spec decision first (new profile fields), then tests.
-- Item 6: a kow test or a manual check that the specs label matches the stream moss selects.
-
 ## Phase 14 leftovers (cross-library titles, tags, hubs)
 
 Briefs written 2026-10-22; none is in the spec as of 0.35.0 (credits, 14.2, are built: `migrations/0018_credits.sql`,
@@ -204,51 +162,28 @@ Built (spec 0.34.0; `src/platform/tasks/`). Open, from `task-scheduler.md`:
 
 - **16.9 Measure, then timeouts and governor.** Run real libraries, record average and maximum duration per task kind,
   propose timeouts and ask the user before changing (Q16); big scan with two streams on the same disk to choose the
-  first governor rule (Q29). Gate: the numbers recorded. Playback-aware tuning is tracked in kownip/moss#2.
-- **Per-disk I/O lanes:** kownip/moss#1.
+  first governor rule (Q29). Gate: the numbers recorded. Playback-aware tuning is tracked in issue #2.
 - **Settings export and import** (the portal exports `settings.toml` without secrets and imports a file into it) and a first-run setup step
   (a Gentle/Balanced/Fast preset, first library, TMDB key if required). `task-scheduler.md` Q14.
-- **Diagnostics download** in the admin portal: failed tasks, stored job log, queue snapshot, version, settings without
-  secrets. Q26.
+- **Diagnostics download** in the admin portal: a report exists; left: failed tasks and a queue snapshot. Q26.
 
 ## Other deferred, decided not to build yet
 
-- **Accounts beyond Phase 12:** sign-in with an outside OIDC provider (`identities`; moss as provider is in `TODO.md`), TV pairing code (see the device grant in `docs/passkeys-oidc.md`), deleting users (one transaction: user,
-  credentials, sessions, roles, grants, watch progress), dropping the loopback gates, separate profiles under one
-  account, cluster join and a first-run page that offers it.
+- **Accounts beyond Phase 12:** deleting users (one transaction: user, credentials, sessions, grants, watch progress),
+  separate profiles under one account, cluster join and a first-run page that offers it.
 - **Tag-based permissions** (`scope_type='tag'`).
-- **Radarr-style configurable naming formats** (the parser stays behind its function seam).
 - **Web UI polish:** player preload on detail open gated on intent and `navigator.connection`; hover or viewport
   prefetch; passive bandwidth inference from playback telemetry (persisted estimates, no active probes).
-- **Automatic transcode quality** (`quality: auto`) from measured bandwidth and display size.
-- **Hardware-accelerated transcode** exists as vod capability and settings (`docs/hardware-settings.md`); remaining work
-  is the container device and driver flags (see Containerization).
-- **Search:** people and credits (credits storage now exists), typo tolerance for media titles (`spellfix1` on SQLite,
+- **Search:** typo tolerance for media titles (`spellfix1` on SQLite,
   `pg_trgm` on Postgres; check availability first), "search as user", requests and per-title grants, query operators,
-  per-user boosts, recent searches in the per-user settings store.
-- **vod-dependent:** thumbnails (B5; decided 2026-12-09: moss job, TP1 in `TODO.md`), subtitle extraction (B4), chapters/tags/attachments (B1). Check `vod/docs/backlog.md`
-  before starting; transcode (B6) is built.
-
-- [ ] **Wanted titles.** Nothing calls `want_title` yet: the request flow does,
-  and a request record (requester, state, job) should replace the bare flag.
-  A wanted title's guide uses TMDB's own list only (no library seasons to pick
-  a group or TVDB by). Gate: a request makes the guide and thumbnails appear
-  without a library.
-  Deferred by the user (2026-11-19): request flow comes soon, not now.
-
-- **Requests outlive their deleted series** (found 2026-11-30 on Magic Repo Man): after a series is deleted, its
-  requests stay in state `available`. A series delete should move them to a state that says the title is gone (or
-  remove them). Gate: a delete test that checks the request state; spec if a new state shows.
+  per-user boosts.
 
 ## Download sources and subtitle fetching
 
 Parked 2026-11-19: the first work is release choice and automation (`../TODO.md`), which touches nothing outside moss.
-These items reach external services. Each is a study with no moss code; if a study says to build, it adds its own
-implementation items. The first four need the release choice work first, because they take the releases it picks.
+These items reach external services. Each is a study with no moss code.
 
-- Usenet and torrent download sources: decided 2026-11-22, see `docs/downloaders.md` and the "Indexers and
-  download clients" items in `TODO.md`. Later: Prowlarr application sync. (WebDAV export
-  and SABnzbd emulation are in `TODO.md`: X3, U7, U8.)
+- Prowlarr application sync (the download sources themselves are built).
 - **Bazarr subtitle request flow.** Read the Bazarr source and docs. Cover, in request order: wanted subtitles
   (language profiles and order, cutoff, forced, hearing impaired, "only if missing"; compare with the tracks moss
   already reads); providers (search by hash, IDs or release name; accounts, limits, failures, disabling after errors);
@@ -268,48 +203,26 @@ implementation items. The first four need the release choice work first, because
 
 ## Quality profiles: follow-ups from item 2
 
-- Block deleting a quality profile that a request or library uses (nothing uses profiles yet, so delete is
-  free today). Return a 409 with the users.
 - `Propers` (prefer and upgrade, do not upgrade, do not prefer) is a parameter of `is_upgrade`. Make it a server
   setting when the decision engine (item 4) calls it.
 - A repack should replace a file only from the same release group. This needs the group on the held file, so it
   belongs to item 4.
 
-- Sonarr and Radarr have no badge on a profile or format card. The "failures" in Sonarr's code are those size
-  messages. moss already refuses bad limits with a reason that kow shows in the field.
-
-## Custom formats: follow-ups from item 3
-
-- Deleting a custom format removes its score from every profile with a read-then-update, not one transaction. A
-  profile saved at the same moment can keep a score for a deleted format. Do it in one transaction.
-- The minimum score (`formats.min`) is stored and checked by `Profile::score_allows`, but nothing refuses a
-  release for it yet. The decision engine (item 4) calls it.
-- `Candidate` takes the indexer flags and the size as given. The indexer client (item 6) fills them.
-
 ## Decision engine: follow-ups from item 4
 
-Built in `src/release/decision.rs` (checks), `rank.rs` (order) and `terms.rs` (release profile terms). Pure functions:
-nothing stores release profiles or calls the engine yet.
+Built in `crates/release/src/decision.rs` (checks), `rank.rs` (order) and `terms.rs` (release profile terms).
 
 - **Release profiles have no storage, admin API or kow screen.** `ReleaseProfile` (name, switch, required and ignored
   terms) is a type with validation only. Add a table, `/api/v1/admin/release-profiles` and an Acquisition tab like
   Formats. Sonarr also scopes a release profile by tag and by indexer; moss has neither yet.
-- **Disk-only and queue checks are not in the engine:** free space, already imported, queue and history (a recent
-  grab), minimum age, retention, minimum seeders, blocked indexer, maximum size setting, not a sample, not a raw disk
-  image, hardcoded subtitles, wanted language and required indexer flags. Add each with its data source (item 6).
-- **Delay profiles and the pending list** (see `docs/release-choice.md` section 6) are skipped, as the finding says.
+- **Checks the engine does not have:** free space, not a raw disk image, hardcoded subtitles, required indexer flags.
 - **Propers and repacks:** the repack-only-from-the-same-group rule still needs the group of the held file (see the
   item 2 follow-ups). `Context.propers` is a parameter; make it a server setting.
-- **Season packs:** `Release.episode_count` is given by the caller. `resolve` (`src/release/numbering.rs`) counts the
-  episodes a name covers from the guide; item 6 builds the `Guide` from `titles_metadata` and passes the count.
 - **Numbering follow-ups:** scene rules (`SceneRule`) have no source or storage (Sonarr gets them from XEM and its own
   scene mappings); add a table and an admin screen when a real case needs it. Daily shows (air date) are not mapped to
-  guide episodes. `Context.anime` is a caller flag; the title kind (anime or not) has no stored field yet.
-- **Blocklist is matched by name or info hash only**, for the title the caller passes. Storage and the "failed
-  download adds an entry" flow belong to item 6.
+  guide episodes.
 - **"Try a release" in kow** could call the engine (a test route that returns the rejections). Add it with the
   release profile screen.
-
 
 ## Media segments
 
@@ -329,8 +242,6 @@ Design: `docs/media-segments.md` (local). Parked until the S2 harness shows a ga
 
 Parked by the user on 2026-11-25. Design and status: `../../docs/media-segments.md` section 6.
 
-- **IntroDB submission and admin keys** (issue #7). Low priority. Ask the IntroDB maintainers first. Gate: they agree
-  to a server sending submissions, and moss has a setting for the key.
 - **MAL id source for AniSkip.** The AniSkip lookup needs a MyAnimeList id, and nothing writes `external_ids`
   rows with `provider = 'mal'` yet (`segments::community` already reads them, per series or per season). The usual
   TVDB/TMDB to MAL map, `Fribb/anime-lists` (and its source `Anime-Lists/anime-lists`), has no licence. Gate: a
@@ -404,21 +315,10 @@ category, the on-demand switch, a link to each service's token page). Add it to 
   hook to drop vod's cache entry for that path, so the entry only ages out. Parked because the stale entry is harmless
   until the cache fills. Gate: a test that an upgrade delete drops the old path from the vod cache.
 
-- **A scan can start during a title move.** `App::busy` makes renames and library deletes wait for a move, but starting a scan does not check it. Gate: a test that a scan request during a move answers 409 `library_busy` (or waits).
-
 - **Windows local mount (WinFsp).** kownip is open source, so the unmodified WinFsp installer may ship (show its
   notice). Not now: WebDAV and `.strm` cover Windows. Revisit when users ask. Gate if built: a standard-user install
   shows one UAC prompt; the drive appears for the non-elevated user; killing moss removes it. Research:
   `docs/other-apps-x4-research.md`.
-
-
-- **The client profile cannot say "no HDR" (found 2026-12-09).** `ClientProfile` has no field for 10-bit or PQ, and kow's short
-  `hevc` matches any HEVC, so a device that plays HEVC but not Main 10 PQ still gets a remux. Needs a design: profile fields for bit
-  depth and transfer function, kow filling them from `mediaCapabilities`, and moss choosing tone-mapped transcode when they say no.
-
-- **Series and film rows that do not merge (left from CT1, 2026-12-10).** One row per (library, metadata id) is enforced,
-  but (1) a TMDB row and a TVDB row for the same show do not merge, and (2) a scan already running can make a merged
-  movie row again (it merges on the next link). Gate: a test per case; `make check`.
 
 ## HTTPS without bringing a certificate
 
@@ -462,15 +362,6 @@ Not planned (owner, 2026-12-09): left for the community to propose. Sign-in with
   directories that walk already passed wait for the next scan. Owner to decide: queue one follow-up walk when a request
   arrives during a running walk, or keep it as is.
 
-- **Sign-in follow-ups kept from M-N1 (2026-12-10 TODO cleanup).** (1) Check whether M-N8's recent sign-in now covers login
-  codes, new users, granting admin and access keys; add any that are missing. (2) M-N1 noted "OIDC `max_age` still reads
-  `created_at`": check against E2's `require_recent_sign_in` and fix if still true.
-
-- **Retry a failed client removal after a grab DELETE** (found 2026-12-10 in the fix/remove-moves-first review). DELETE moves
-  the grab to `removed` before it asks the download client; if the client call fails (502 `download_client_error`), the job or
-  torrent stays in the client and moss cannot retry it (a second DELETE gives 409 by design). Proposed: store a "client removal
-  pending" flag on the grab when the call fails; the poller, which holds the client adapters, retries it and clears the flag.
-
 ## Jellyfin clients: transcoding (Swiftfin, Findroid, Jellyfin Web)
 
 The first version (TODO, JF1 to JF10) is direct play only, for Infuse and Plezy. Clients that cannot decode
@@ -479,11 +370,6 @@ same selection, and returns moss's own signed `/video/<token>/…` HLS URL (no J
 routes); `DELETE /Videos/ActiveEncodings` answers 204 (idle reaping and VS3 end runs). Needs VS2 (device limits) first.
 Check per client whether it edits parameters in the URL before relying on it as opaque. Design:
 `docs/jellyfin-api.md` (local).
-
-## Admin: a Networking settings page (owner, 2026-12-17)
-
-The HTTPS settings (now in Settings → General) and the public (external) URL (now in Security → Sign-in) go
-together on one Networking settings page. Where the page sits in the admin rail is still open.
 
 ## kownip-site
 

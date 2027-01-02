@@ -12,7 +12,7 @@ opens an admin route.
 Early. The admin portal has an app shell, a typed kownip API client, and the Dashboard,
 Libraries (with library items), Jobs (with job detail), Settings, Users and API docs pages.
 Inspector, Policy, Acquisition and Logs are placeholders. The client has sign-in, Home, library and
-title pages, search, preferences and the player. Open work: `TODO.md` and `docs/backlog.md`.
+title pages, search, preferences and the player. Open work: the GitHub issues of `kownip/kownip-server`.
 
 ## Getting started
 
