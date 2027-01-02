@@ -18,7 +18,7 @@ function MainButton({ title, onGranular }: { title: TitleModel; onGranular: () =
     <button
       type="button" className="btn hero-btn primary rqa-main" data-checking={main === 'checking' || undefined} data-asked={asked || undefined}
       data-sweep={(asked && request.done) || undefined} aria-disabled={off || undefined}
-      onClick={off ? undefined : more ? onGranular : request.send}
+      onClick={off ? undefined : more || title.needsLibrary ? onGranular : request.send}
     >
       <span aria-hidden={asked}>{more ? 'Request More…' : sending ? 'Requesting…' : 'Request'}</span>
       <span aria-hidden={!asked}><CheckIcon />Requested</span>
