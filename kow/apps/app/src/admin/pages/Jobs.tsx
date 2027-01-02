@@ -161,7 +161,7 @@ export function Jobs() {
       <SectionNav page={JOBS_PATH} />
 
       <div className="jobs-top">
-        <RunningJobs rows={rows.filter((row) => row.job.state === 'running')} now={now} />
+        <RunningJobs rows={jobsQ.data && rows.filter((row) => row.job.state === 'running')} failed={failed} now={now} />
         <ActivityCard />
       </div>
 
