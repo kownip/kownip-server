@@ -6,6 +6,7 @@ import { SideScroll } from '../SideScroll'
 import { TitleTile, useLive, useTiles, type Item, type Row } from './Tile'
 import { bandFor, placed, seedOf, sizeFor, type Tile } from './tiling'
 import type { View } from './topics'
+import { useArrival } from './useArrival'
 import './Band.css'
 
 const place = ([x, y, w, h]: Tile, width: number, height: number) =>
@@ -21,13 +22,14 @@ function RowHead({ row, more }: { row: Row; more: string | undefined }) {
   )
 }
 
-/** `seed` decides the pattern: another one each time moss makes the page again. */
-export function Band({ row, more, width, seed, onOpen }: { row: Row; more?: string; width: number; seed: string; onOpen: (item: Item) => void }) {
+/** `page` names the page that it is on, whose rows fly in once. `seed` decides the pattern: another one each time moss makes the page again. */
+export function Band({ row, page, more, width, seed, onOpen }: { row: Row; page: string; more?: string; width: number; seed: string; onOpen: (item: Item) => void }) {
   const number = seedOf(`${row.id} ${seed}`)
   const band = bandFor(row.items.length, sizeFor(width), number)
   const items = placed(row.items, row.best, band.tiles, number)
   const { corner, requested } = useTiles(row.items)
   const live = useLive<HTMLElement>()
+  useArrival(live, page, row.id)
   return (
     <section className="dv-row" ref={live} aria-labelledby={`dv-${row.id}`}>
       <RowHead row={row} more={more} />
@@ -47,9 +49,10 @@ export function Band({ row, more, width, seed, onOpen }: { row: Row; more?: stri
 }
 
 /** A row as one line of wide pictures. */
-export function Shelf({ row, more, onOpen }: { row: Row; more?: string; onOpen: (item: Item) => void }) {
+export function Shelf({ row, page, more, onOpen }: { row: Row; page: string; more?: string; onOpen: (item: Item) => void }) {
   const { corner, requested } = useTiles(row.items)
   const live = useLive<HTMLElement>()
+  useArrival(live, page, row.id)
   return (
     <section className="dv-row" ref={live} aria-labelledby={`dv-${row.id}`}>
       <RowHead row={row} more={more} />
