@@ -505,3 +505,13 @@ fn a_list_of_fake_releases_is_decided_and_ranked() {
         .collect();
     assert_eq!(rank(&ctx, &items), vec![1, 0], "Blu-ray, then WEB-DL");
 }
+
+#[test]
+fn a_name_says_how_many_episodes_it_holds_but_not_for_a_whole_season() {
+    let count = |name: &str| Release::new(name, Protocol::Usenet).episode_count;
+    assert_eq!(count("The.Movie.2021.1080p.WEB-DL.H.264-GRP"), Some(1));
+    assert_eq!(count("Show.S01E01.1080p.WEB-DL.H.264-GRP"), Some(1));
+    assert_eq!(count("Show.S01E01E02.1080p.WEB-DL.H.264-GRP"), Some(2));
+    assert_eq!(count("Show.S01.1080p.WEB-DL.H.264-GRP"), None);
+    assert_eq!(count("Show.S01-S03.1080p.WEB-DL.H.264-GRP"), None);
+}

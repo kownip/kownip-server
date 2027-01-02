@@ -246,6 +246,7 @@ impl Env {
             },
             profile_id: "hd".into(),
             runtime_minutes: Some(126.0),
+            season_episodes: Default::default(),
             original_language: Some("English".into()),
             anime: false,
             interactive,

@@ -231,6 +231,9 @@ pub(super) struct Title {
     pub(super) tvdb_id: Option<u32>,
     pub(super) imdb_id: Option<String>,
     pub(super) runtime_minutes: Option<f64>,
+    /// A series: how many episodes of each season aired, by the season that
+    /// releases name ([`Item::named`]).
+    pub(super) season_episodes: BTreeMap<u32, u32>,
     pub(super) monitored: bool,
     pub(super) anime: bool,
     /// The series numbers its episodes in absolute order (every numbered
@@ -761,6 +764,11 @@ impl TitleSearch {
         let (profile_id, profile) = self.profile(&library_id, profile_id.as_deref()).await?;
         let original_language = language.as_deref().and_then(original_language);
         let formats = self.quality.formats().await.map_err(store_err)?;
+        let absolute_order = episode_order == moss_metadata::episode_order::ORDER_ABSOLUTE;
+        let season_episodes = match kind {
+            TitleKind::Movie => BTreeMap::new(),
+            TitleKind::Series => self.season_episodes(id, absolute_order).await?,
+        };
         Ok(Title {
             kind,
             id: id.to_string(),
@@ -771,9 +779,10 @@ impl TitleSearch {
             tvdb_id,
             imdb_id,
             runtime_minutes: minutes(runtime_s),
+            season_episodes,
             monitored: row.get("monitored")?,
             anime: series_type == "anime",
-            absolute_order: episode_order == moss_metadata::episode_order::ORDER_ABSOLUTE,
+            absolute_order,
             profile_id,
             profile,
             formats: formats.compiled.for_title(original_language.as_deref()),
@@ -781,6 +790,36 @@ impl TitleSearch {
             tags,
             request: None,
         })
+    }
+
+    /// How many episodes of each season of series `id` aired.
+    async fn season_episodes(
+        &self,
+        id: &str,
+        absolute_order: bool,
+    ) -> Result<BTreeMap<u32, u32>, Error> {
+        let rows = self
+            .db
+            .query(
+                "SELECT s.number AS season, e.alt_season, e.air_date \
+                 FROM episodes e JOIN seasons s ON s.id = e.season_id WHERE e.series_id = ?",
+            )
+            .bind(id)
+            .fetch_all(&self.db)
+            .await?;
+        let today = today();
+        let mut out = BTreeMap::new();
+        for r in &rows {
+            let air_date: Option<String> = r.get("air_date")?;
+            let alt = to_u32(r.get("alt_season")?).filter(|s| absolute_order && *s > 0);
+            if let (true, Some(season)) = (
+                aired(air_date.as_deref(), &today),
+                alt.or(to_u32(r.get("season")?)),
+            ) {
+                *out.entry(season).or_default() += 1;
+            }
+        }
+        Ok(out)
     }
 
     /// The best live file of each owner in `rows` (`owner_id`, `rel_path`,
@@ -1000,6 +1039,7 @@ impl TitleSearch {
             query: Self::query(title, item, pack),
             profile_id: title.profile_id.clone(),
             runtime_minutes: item.runtime_minutes,
+            season_episodes: title.season_episodes.clone(),
             original_language: title.original_language.clone(),
             anime: title.anime,
             interactive,

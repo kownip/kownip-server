@@ -144,6 +144,7 @@ fn movie_input() -> SearchInput {
         },
         profile_id: "p1".into(),
         runtime_minutes: Some(100.0),
+        season_episodes: Default::default(),
         original_language: None,
         anime: false,
         interactive: true,
@@ -1843,6 +1844,7 @@ mod request_flow {
                     format!("Season {number}")
                 },
                 episode_count,
+                aired_count: episode_count,
                 available_count: 0,
                 air_date: (number > 0).then(|| format!("200{number}-01-20")),
             };

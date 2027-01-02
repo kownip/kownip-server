@@ -235,6 +235,7 @@ fn input(interactive: bool) -> SearchInput {
         },
         profile_id: "p1".into(),
         runtime_minutes: Some(100.0),
+        season_episodes: Default::default(),
         original_language: None,
         anime: false,
         interactive,

@@ -74,13 +74,13 @@ impl SizeLimits {
     }
 }
 
-/// The runtime a release covers, in minutes: `episodes` (0 counts as 1) times
-/// the runtime of one, or [`DEFAULT_RUNTIME_MINUTES`] when that is not known.
+/// The runtime a release covers, in minutes: `episodes` times the runtime of
+/// one, or [`DEFAULT_RUNTIME_MINUTES`] when that is not known.
 pub fn total_minutes(runtime_minutes: Option<f64>, episodes: u32) -> f64 {
     let runtime = runtime_minutes
         .filter(|r| r.is_finite() && *r > 0.0)
         .unwrap_or(DEFAULT_RUNTIME_MINUTES);
-    runtime * f64::from(episodes.max(1))
+    runtime * f64::from(episodes)
 }
 
 /// The result of a size check.
@@ -98,16 +98,16 @@ pub enum SizeCheck {
 ///
 /// `runtime_minutes` is the runtime of one episode or film; `None` counts as
 /// [`DEFAULT_RUNTIME_MINUTES`]. A season pack of `episodes` episodes has
-/// `episodes` times that runtime (0 counts as 1). An unknown size passes:
-/// the feed did not say, and the file is checked after it is downloaded. Both
-/// bounds are inclusive.
+/// `episodes` times that runtime. An unknown size or number of episodes
+/// passes: there is nothing to judge, and the file is checked after it is
+/// downloaded. Both bounds are inclusive.
 pub fn check_size(
     limits: &SizeLimits,
     size_bytes: Option<u64>,
     runtime_minutes: Option<f64>,
-    episodes: u32,
+    episodes: Option<u32>,
 ) -> SizeCheck {
-    let Some(bytes) = size_bytes else {
+    let (Some(bytes), Some(episodes)) = (size_bytes, episodes.filter(|n| *n > 0)) else {
         return SizeCheck::Pass;
     };
     let per_minute = bytes as f64 / BYTES_PER_MB / total_minutes(runtime_minutes, episodes);

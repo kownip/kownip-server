@@ -89,7 +89,7 @@ impl RequestSettings {
 }
 
 /// Today in UTC as `YYYY-MM-DD`.
-fn today() -> String {
+pub(crate) fn today() -> String {
     Timestamp::now().rfc3339().chars().take(10).collect()
 }
 

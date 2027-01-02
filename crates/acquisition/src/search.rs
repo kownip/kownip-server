@@ -1,6 +1,7 @@
 //! A release search: one query sent to every enabled indexer at once, every
 //! item judged by the decision engine, the accepted ones ranked.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use futures_util::future::join_all;
@@ -30,6 +31,9 @@ pub struct SearchInput {
     pub profile_id: String,
     /// The runtime of the film or of one episode, for the size limits.
     pub runtime_minutes: Option<f64>,
+    /// How many episodes of each season aired, for the size limits of a
+    /// pack. A season that is not in it is not known.
+    pub season_episodes: BTreeMap<u32, u32>,
     /// The original language of the title, by its English name, when it is
     /// known ([`crate::quality::original_language`]).
     pub original_language: Option<String>,
@@ -580,6 +584,14 @@ struct Rules {
     release_limits: ReleaseLimits,
 }
 
+/// How many episodes a pack of `seasons` holds; `None` when one is not known.
+fn pack_episodes(seasons: &[u32], aired: &BTreeMap<u32, u32>) -> Option<u32> {
+    if seasons.is_empty() {
+        return None;
+    }
+    seasons.iter().map(|s| aired.get(s).copied()).sum()
+}
+
 /// Judges every answer and ranks the accepted releases.
 fn judge(rules: &Rules, input: &SearchInput, answers: Vec<Answer>, now: Timestamp) -> Outcome {
     let Rules {
@@ -664,6 +676,10 @@ fn judge(rules: &Rules, input: &SearchInput, answers: Vec<Answer>, now: Timestam
         for item in items {
             let mut release = item.to_release(protocol, settings.priority, now);
             release.multi_languages = settings.multi_languages.clone();
+            if release.episode_count.is_none() {
+                release.episode_count =
+                    pack_episodes(&release.parsed.episodes.seasons, &input.season_episodes);
+            }
             let decision = decide(&ctx, &release);
             let mut refusals: Vec<Refusal> = decision
                 .rejections
