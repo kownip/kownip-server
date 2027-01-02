@@ -492,10 +492,14 @@ async fn set_mode_644(_path: &std::path::Path) -> std::result::Result<(), String
     Ok(())
 }
 
+/// The downloads that run, by owner. A receiver closes when its download has
+/// ended.
+type BusyStills = std::collections::HashMap<(String, String), tokio::sync::watch::Receiver<()>>;
+
 /// Coalesces background requests for missing full-size stills.
 pub struct StillDownloads {
     service: std::sync::Arc<Service>,
-    busy: std::sync::Arc<std::sync::Mutex<std::collections::HashSet<(String, String)>>>,
+    busy: std::sync::Arc<std::sync::Mutex<BusyStills>>,
     background: moss_platform::background::Background,
 }
 
@@ -515,24 +519,32 @@ impl StillDownloads {
 }
 
 impl moss_catalog::StillFetcher for StillDownloads {
-    fn fetch(&self, owner_kind: &str, owner_id: &str) {
+    fn fetch(
+        &self,
+        owner_kind: &str,
+        owner_id: &str,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>> {
         if self.service.still_policy.load().off || !super::service::safe_id(owner_id) {
-            return;
+            return Box::pin(std::future::ready(()));
         }
+        // Nothing is ever sent: the wait is for the sender to go.
+        let wait = |mut running: tokio::sync::watch::Receiver<()>| {
+            Box::pin(async move { while running.changed().await.is_ok() {} })
+        };
         let key = (owner_kind.to_owned(), owner_id.to_owned());
-        if !self
-            .busy
-            .lock()
-            .expect("still downloads lock")
-            .insert(key.clone())
+        let (done, running) = tokio::sync::watch::channel(());
         {
-            return;
+            let mut busy = self.busy.lock().expect("still downloads lock");
+            if let Some(running) = busy.get(&key) {
+                return wait(running.clone());
+            }
+            busy.insert(key.clone(), running.clone());
         }
         let service = self.service.clone();
         let busy = self.busy.clone();
         self.background.spawn("still.download", async move {
             struct Guard(
-                std::sync::Arc<std::sync::Mutex<std::collections::HashSet<(String, String)>>>,
+                std::sync::Arc<std::sync::Mutex<BusyStills>>,
                 (String, String),
             );
             impl Drop for Guard {
@@ -540,6 +552,8 @@ impl moss_catalog::StillFetcher for StillDownloads {
                     self.0.lock().expect("still downloads lock").remove(&self.1);
                 }
             }
+            // Dropped after the guard: who waits finds the download gone.
+            let _done = done;
             let _guard = Guard(busy, key.clone());
             let result: Result<()> = async {
                 let images = service.store.list_images(&key.0, &key.1).await?;
@@ -582,5 +596,6 @@ impl moss_catalog::StillFetcher for StillDownloads {
                 tracing::warn!(%error, "metadata: still download failed");
             }
         });
+        wait(running)
     }
 }

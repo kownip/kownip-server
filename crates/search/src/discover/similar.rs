@@ -5,6 +5,7 @@ use std::sync::Arc;
 use axum::extract::{Path, State};
 use axum::response::Response;
 use http::StatusCode;
+use moss_catalog::TitleMetadata;
 use moss_metadata::tmdb::Listed;
 use moss_metadata::Kind;
 use moss_platform::api::{self, Failure};
@@ -13,6 +14,8 @@ use moss_platform::timestamp::Timestamp;
 use serde::Serialize;
 
 use super::lists::Ask;
+use super::taste::Traits;
+use super::topic::{Topic, Type};
 use super::Discover;
 use crate::http::HitJson;
 use crate::online::{refusal, store_results, OnlineError};
@@ -25,6 +28,14 @@ const MOST: usize = 20;
 #[derive(Debug, Serialize)]
 struct SimilarJson {
     items: Vec<HitJson>,
+    more: MoreJson,
+}
+
+/// The Discover page that goes on where the titles end.
+#[derive(Debug, Serialize)]
+struct MoreJson {
+    title: String,
+    topic: Topic,
 }
 
 impl Discover {
@@ -43,6 +54,29 @@ impl Discover {
             None if complete => Err(OnlineError::NoProviders),
             None => Err(OnlineError::AllFailed),
         })
+    }
+
+    /// The page with more titles of the genre that says most about `row`.
+    async fn more_like(&self, row: &TitleMetadata) -> MoreJson {
+        let of = if row.kind == KIND_SERIES {
+            Type::Shows
+        } else {
+            Type::Movies
+        };
+        let taste = Traits::of_names(
+            of.is_series(),
+            &row.genres,
+            &row.keywords,
+            &row.original_language,
+            self.genre_ids().await,
+        )
+        .main_taste();
+        let all = Topic::of(of);
+        MoreJson {
+            title: taste.title(),
+            // All live-action shows, or films, are the page of the type.
+            topic: all.clone().in_genre(&taste.genre_id()).unwrap_or(all),
+        }
     }
 
     /// The `titles_metadata` ids of `listed`, which get a row as the results of
@@ -72,7 +106,7 @@ pub(crate) async fn similar(
     let policy = online.policy_for(&user).map_err(|e| refusal(&e))?;
     online.take_shelf(&user, &policy).map_err(|e| refusal(&e))?;
     let tmdb_id = if row.provider == "tmdb" {
-        Some(row.provider_id)
+        Some(row.provider_id.clone())
     } else {
         let details = online.details(&user, &row.id).await;
         let details = details.map_err(|e| refusal(&e))?;
@@ -98,7 +132,11 @@ pub(crate) async fn similar(
     let mut items = h
         .hits_json(&user.id, &hits.map_err(Failure::internal)?)
         .await?;
+    let more = discover.more_like(&row).await;
     // The copy of a library can lack the picture that TMDB has.
     items.retain(|hit| !hit.poster_url.is_empty());
-    Ok(api::write_json(StatusCode::OK, &SimilarJson { items }))
+    Ok(api::write_json(
+        StatusCode::OK,
+        &SimilarJson { items, more },
+    ))
 }

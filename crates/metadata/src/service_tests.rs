@@ -505,30 +505,27 @@ async fn still_downloads_coalesce_and_preserve_last_view() {
         Arc::clone(&service),
         moss_platform::background::Background::new(),
     );
-    for _ in 0..5 {
-        fetcher.fetch(moss_catalog::OWNER_EPISODE, "episode1");
-    }
+    let waits: Vec<_> = (0..5)
+        .map(|_| fetcher.fetch(moss_catalog::OWNER_EPISODE, "episode1"))
+        .collect();
     tokio::time::timeout(std::time::Duration::from_secs(5), async {
-        loop {
-            let row = store
-                .list_images(moss_catalog::OWNER_EPISODE, "episode1")
-                .await
-                .unwrap()
-                .remove(0);
-            if !row.file_path.is_empty()
-                && std::path::Path::new(&service.data_dir)
-                    .join(&row.file_path)
-                    .is_file()
-            {
-                assert!(row.size_bytes.is_some_and(|size| size > 0));
-                assert_eq!(row.last_viewed_at, Some(viewed));
-                break;
-            }
-            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        for wait in waits {
+            wait.await;
         }
     })
     .await
-    .expect("still downloaded");
+    .expect("the waits end");
+    // Each wait ends only when the picture is there.
+    let row = store
+        .list_images(moss_catalog::OWNER_EPISODE, "episode1")
+        .await
+        .unwrap()
+        .remove(0);
+    assert!(std::path::Path::new(&service.data_dir)
+        .join(&row.file_path)
+        .is_file());
+    assert!(row.size_bytes.is_some_and(|size| size > 0));
+    assert_eq!(row.last_viewed_at, Some(viewed));
     assert_eq!(server.hits(), 1);
 }
 

@@ -56,9 +56,15 @@ pub use guide_rows::{
 pub use store::*;
 pub use title_delete::{DeletedTitle, TitleFile, TitleFiles};
 
-/// Requests a full-size still in the background.
+/// Downloads a full-size still that is not on disk.
 pub trait StillFetcher: Send + Sync {
-    fn fetch(&self, owner_kind: &str, owner_id: &str);
+    /// Starts the download at once, in the background. The future ends when it
+    /// has ended, also when it failed. A dropped future does not stop it.
+    fn fetch(
+        &self,
+        owner_kind: &str,
+        owner_id: &str,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>>;
 }
 
 /// A row that does not exist.

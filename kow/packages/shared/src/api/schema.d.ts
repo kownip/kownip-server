@@ -5552,6 +5552,9 @@ export interface paths {
          *     a poster. Empty when TMDB knows none, or does not know the title. TMDB's
          *     list is kept for 7 days, as for Discover. The online search permission
          *     applies, and the limit per minute of `getTitleSeason`.
+         *
+         *     `more` is the `getDiscover` page that goes on where the list ends: the
+         *     genre that says most about the title, or the whole type when it has none.
          */
         get: operations["listSimilarTitles"];
         put?: never;
@@ -11694,6 +11697,17 @@ export interface components {
         /** @description Provider name to id, for example `tmdb`. */
         ExternalIds: {
             [key: string]: string;
+        };
+        SimilarTitles: {
+            items: components["schemas"]["SearchHit"][];
+            more: {
+                /**
+                 * @description The name of the page.
+                 * @example Adventure Anime
+                 */
+                title: string;
+                topic: components["schemas"]["DiscoverTopic"];
+            };
         };
         DiscoverPage: {
             /**
@@ -25643,9 +25657,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        items: components["schemas"]["SearchHit"][];
-                    };
+                    "application/json": components["schemas"]["SimilarTitles"];
                 };
             };
             401: components["responses"]["Unauthenticated"];

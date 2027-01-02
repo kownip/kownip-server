@@ -25,6 +25,10 @@ use moss_platform::db::DbRef;
 use moss_platform::identity::{self, CurrentUser};
 use moss_platform::timestamp::Timestamp;
 
+/// How long a request waits for the download of a full-size still before it
+/// gets the small one.
+const STILL_WAIT: std::time::Duration = std::time::Duration::from_secs(4);
+
 const DEFAULT_LIMIT: i64 = 50;
 const MAX_LIMIT: i64 = 200;
 const MAX_QUERY_LEN: usize = 200;
@@ -371,11 +375,30 @@ impl Handler {
             Query::parse(request.uri().query().unwrap_or(""))?.get("w"),
         )?;
         // A library row's art may be stored on its metadata row.
-        let images = self
+        let mut images = self
             .store
             .list_art(owner_kind, id)
             .await
             .map_err(Failure::internal)?;
+        let data_dir = path::Path::new(&self.data_dir);
+        // A full-size still is downloaded when somebody first asks for it.
+        if image_kind == super::IMAGE_STILL {
+            if let (Some(image), Some(fetcher)) = (
+                images.iter().find(|i| i.kind == image_kind),
+                &self.still_fetcher,
+            ) {
+                if !super::art_files::exists(data_dir, image) {
+                    let download = fetcher.fetch(&image.owner_kind, &image.owner_id);
+                    if tokio::time::timeout(STILL_WAIT, download).await.is_ok() {
+                        images = self
+                            .store
+                            .list_art(owner_kind, id)
+                            .await
+                            .map_err(Failure::internal)?;
+                    }
+                }
+            }
+        }
         let Some(image) = images.iter().find(|i| i.kind == image_kind) else {
             return Err(not_found("image", id));
         };
@@ -384,13 +407,9 @@ impl Handler {
                 tracing::warn!(%error, "failed to record still view");
             }
         }
-        let data_dir = path::Path::new(&self.data_dir);
         let served = if super::art_files::exists(data_dir, image) {
             image
         } else if image_kind == super::IMAGE_STILL {
-            if let Some(fetcher) = &self.still_fetcher {
-                fetcher.fetch(&image.owner_kind, &image.owner_id);
-            }
             images
                 .iter()
                 .find(|i| i.kind == IMAGE_THUMB)
@@ -402,13 +421,21 @@ impl Handler {
             .await
             .ok_or_else(|| not_found("image", id))?;
         let etag = file.etag();
-        Ok(serve_content(
+        let mut response = serve_content(
             &request,
             file.bytes,
             file.content_type,
             &etag,
             file.modified,
-        ))
+        );
+        if served.kind != image_kind {
+            // The small one in its place. A client that keeps it would go on
+            // to show it when the large one is here.
+            response
+                .headers_mut()
+                .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+        }
+        Ok(response)
     }
 }
 

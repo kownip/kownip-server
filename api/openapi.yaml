@@ -8732,6 +8732,9 @@ paths:
         a poster. Empty when TMDB knows none, or does not know the title. TMDB's
         list is kept for 7 days, as for Discover. The online search permission
         applies, and the limit per minute of `getTitleSeason`.
+
+        `more` is the `getDiscover` page that goes on where the list ends: the
+        genre that says most about the title, or the whole type when it has none.
       tags: [user, admin]
       security:
         - bearerAuth: []
@@ -8743,14 +8746,7 @@ paths:
           description: The titles.
           content:
             application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    maxItems: 20
-                    items: { $ref: "#/components/schemas/SearchHit" }
+              schema: { $ref: "#/components/schemas/SimilarTitles" }
         "403":
           description: Online search is turned off for users (`online_search_disabled`).
           content:
@@ -17472,6 +17468,20 @@ components:
       type: object
       description: Provider name to id, for example `tmdb`.
       additionalProperties: { type: string }
+    SimilarTitles:
+      type: object
+      required: [items, more]
+      properties:
+        items:
+          type: array
+          maxItems: 20
+          items: { $ref: "#/components/schemas/SearchHit" }
+        more:
+          type: object
+          required: [title, topic]
+          properties:
+            title: { type: string, description: The name of the page., examples: [Adventure Anime] }
+            topic: { $ref: "#/components/schemas/DiscoverTopic" }
     DiscoverPage:
       type: object
       required: [status, built_at, genres, studios, languages, eras, rows]
