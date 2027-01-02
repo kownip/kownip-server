@@ -5,13 +5,6 @@ done, verified (its gate passes), committed and merged, **delete it from this
 file**. Nothing here is history; `git log` is. Not-yet-important work lives in
 `docs/backlog.md`. An item needs its gate written before it starts.
 
-- [ ] **DW. The details window makes a person want to watch the title** (owner, 2027-01-01). The window that opens from
-  Discover, search and requests: scenes that change over its whole height, one Request button, the match line, then shelves of
-  episodes, similar titles, cast and crew. Server: `scenes` in a title's details, a season's episodes, similar titles, and
-  whether a request waits for approval. Gate: tests of moss-metadata, moss-search and the spec gate, kow's checks, a look at
-  390 to 3440 px in Chromium and WebKit with real titles. Branch: feat/details-window,
-  worktree: .claude/worktrees/agent-a1359f51579b8ea46
-
 - [ ] **SV. Titles saved on a device, the server's part** (owner, 2026-12-26). People keep films and episodes on a phone or
   tablet and watch them without a connection. `/api/v1/saves`: a link of its own per copy that lives through a restart,
   whole subtitle files, a check call, reads that wait behind playback, an admin switch. First files on the disk, then
