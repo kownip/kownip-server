@@ -3,17 +3,18 @@ import { CONTINUE_ROW, moveRow, orderRows, showRow, type RowKey } from '../../ho
 import { PickCount, SortableList } from '../SortableList'
 import { useEmptyRows, useHomeRowList, type NamedRow } from './homeRows'
 
-/** What each of moss's rows says about itself. Every row has a line, so that a tick does not change its height. */
+/** What each of moss's rows says about itself. Every row has a line, so that a tick does not change its height.
+    Keep each one short enough for one line on a phone. */
 const ABOUT: Record<RowKey, string> = {
-  [CONTINUE_ROW]: 'Titles you started and did not finish',
-  'row:just_added': 'The newest titles you can see',
-  'row:top_rated': 'The highest rated titles you can see',
+  [CONTINUE_ROW]: 'Titles you have not finished',
+  'row:just_added': 'The newest titles',
+  'row:top_rated': 'The highest rated titles',
 }
-const EMPTY = 'No titles now, so Home hides it'
+const EMPTY = 'Hidden while empty'
 
 function noteOf(row: NamedRow, empty: boolean) {
   const hides = row.on && empty
-  if (row.key === CONTINUE_ROW && !row.on) return 'kownip still keeps your place in each title'
+  if (row.key === CONTINUE_ROW && !row.on) return 'Each title keeps your place'
   if (row.kind === 'row') return hides ? EMPTY : ABOUT[row.key]
   const about = row.kind === 'library' ? 'Library' : row.library ? `Collection in ${row.library}` : 'Collection'
   return hides ? `${about} · ${EMPTY}` : about

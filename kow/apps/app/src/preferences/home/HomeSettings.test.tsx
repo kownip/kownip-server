@@ -148,10 +148,10 @@ test('a drag by the handle drops the row where the pointer is; Escape puts it ba
 
 test('the notes: a row that is on and has no titles says that Home hides it, and Continue Watching says what it keeps when it is off', async () => {
   open({ shownRows: { 'row:continue': false } })
-  await waitFor(() => expect(box('Shows')).toHaveAccessibleDescription('Library · No titles now, so Home hides it'))
+  await waitFor(() => expect(box('Shows')).toHaveAccessibleDescription('Library · Hidden while empty'))
   expect(box('Films')).toHaveAccessibleDescription('Library')
   expect(button('Move Heists')).toHaveAccessibleDescription('Collection in Films')
-  expect(box('Continue Watching')).toHaveAccessibleDescription('kownip still keeps your place in each title')
+  expect(box('Continue Watching')).toHaveAccessibleDescription('Each title keeps your place')
   fireEvent.click(box('Shows'))
   expect(box('Shows')).toHaveAccessibleDescription('Library')
 })
