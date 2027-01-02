@@ -79,7 +79,7 @@ export default async function posterBadges({ page, open, app, expect, step, evid
   step('bd-joined: the banner off, a custom order and the badges, together, on the open Home and in every frame of a reload')
   const libraries = (await viewer.get('/api/v1/libraries')).items
   const films = libraries.find((l) => l.name === 'Films')
-  await put('home', { heroBanner: false, rowOrder: 'custom', customOrder: [`library:${films.id}`, 'row:just_added', 'row:continue'] })
+  await put('home', { heroBanner: false, customOrder: [`library:${films.id}`, 'row:just_added', 'row:continue'] })
   await expect(page.locator('.hm-main .hero')).toHaveCount(0)
   await expect(page.locator('.hm-main h2').first()).toHaveText('Films')
   const right = (all, name) => {
