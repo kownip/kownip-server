@@ -132,9 +132,9 @@ the task needs), not the whole tree. Project `CLAUDE.md` files are normally just
     - **kow (UI)**: `npm run typecheck`, `npm run lint` (it also finds files that import each other), `npm run build`, and `npx vitest run <the changed folders>`, in `kow/`.
     - **moss**: `cargo check --workspace --all-targets`, and `cargo test -p <changed crate> <filter>`.
     - **Dev files, docs and notes**: nothing, or a syntax check such as `node --check`.
-  - **Weekly run (the sweep), only when the user asks:** use the skill `sweep`. It runs `make check`, `make vod-check`, and `npm test`, lint,
-    typecheck and build in `kow/`, reviews every change since the last sweep, files the bugs, and fixes them in one pull request. Its last commit,
-    `test(sweep): full sweep <date>`, names the commit that was tested. `node scripts/dev/sweep.mjs status` says when the last one was.
+  - **Weekly run, only when the user asks:** the skill `sweep` (`/sweep server`, also `apple`, `android`, `site`). It runs every test and every formal
+    verification, hunts for bugs in all changes since the last sweep, files them, and asks the user if it fixes them. The commit
+    `test(sweep): full sweep <date>` marks what was swept. `node scripts/dev/sweep.mjs status` says when the last one was.
   - A change that can lose data, or that touches sign-in or permissions, still runs all tests of its crate before the merge.
 - **Noisy work goes to a scouting subagent** (logs, test/build/lint runs, wide
   searches, big files or diffs, bulk edits, summaries). Huge input, tiny answer:
