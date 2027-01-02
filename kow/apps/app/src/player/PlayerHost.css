@@ -83,12 +83,10 @@
     var(--mat-chrome-live, var(--mat-control-fill)) var(--mat-chrome-solid, var(--mat-control-fallback));
 }
 .pl-btn { display: inline-grid; place-items: center; width: 40px; height: 40px; padding: 0; border-radius: var(--radius-control); cursor: pointer; font: inherit; font-size: var(--fs-xs); }
-.pl-btn:active { transform: scale(.92); }
 .pl-btn { position: relative; }
 .pl-tip { position: absolute; top: calc(100% + 10px); left: 0; padding: 4px 8px; color: var(--text); font-size: var(--fs-sm); white-space: nowrap; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity var(--dur-fast) var(--ease-soft); z-index: 30; }
 .pl-btn:hover .pl-tip, .pl-btn:focus-visible:where([data-input-mode="keyboard"] *) .pl-tip { opacity: 1; visibility: visible; }
 .pl-btn:disabled { opacity: calc(var(--pl-shown, 1) * 0.5); cursor: default; }
-.pl-btn:disabled:active { transform: none; }
 .pl-btn svg { width: 55%; height: 55%; }
 /* Icons come on different grids (20 or 24); a screen-pixel stroke keeps them one weight. */
 .pl-btn svg { stroke-width: 1.4px; }

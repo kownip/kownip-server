@@ -27,9 +27,8 @@ textarea.kow-input { display: block; height: auto; min-height: calc(var(--contro
 .kow-segmented-icons span { justify-content: center; width: 38px; height: 38px; padding: 0; border-radius: var(--radius-item); color: var(--text); }
 /* The ink is --text, and the icons that are not chosen are faded. An opacity goes on with the glass while the page renders the
    other view; a colour would wait for it. */
-.kow-segmented-icons svg { width: 20px; height: 20px; opacity: 0.65; transition: opacity var(--dur-base) var(--ease-soft), scale var(--dur-slow) var(--ease-elastic); }
+.kow-segmented-icons svg { width: 20px; height: 20px; opacity: 0.65; transition: opacity var(--dur-base) var(--ease-soft); }
 .kow-segmented-icons input:is(:hover, :checked) + span svg { opacity: 1; }
-.kow-segmented-icons label:active svg { scale: 0.88; }
 .kow-segmented-icons input:checked + span { color: var(--text); }
 /* One glass for all the options, the size of one: it goes to the chosen one with a bounce (Fields.tsx). */
 .kow-segmented-icons label::before { content: none; }
@@ -137,11 +136,10 @@ html[data-reduced-motion] .kow-dial-dot { scale: none !important; }
 .kow-check { position: relative; display: inline-grid; flex: none; width: 20px; height: 20px; }
 .kow-check-row { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; color: var(--muted); font-size: var(--fs-md); }
 .kow-check input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
-.kow-check-box { display: grid; place-items: center; width: 100%; height: 100%; border-radius: 6px; background: var(--well); box-shadow: inset 0 0 0 1px var(--control); color: var(--ground); transition: background-color var(--dur-fast) var(--ease-soft), box-shadow var(--dur-fast) var(--ease-soft), scale var(--dur-base) var(--ease-elastic); pointer-events: none; }
+.kow-check-box { display: grid; place-items: center; width: 100%; height: 100%; border-radius: 6px; background: var(--well); box-shadow: inset 0 0 0 1px var(--control); color: var(--ground); transition: background-color var(--dur-fast) var(--ease-soft), box-shadow var(--dur-fast) var(--ease-soft); pointer-events: none; }
 .kow-check-box svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .kow-check-tick, .kow-check-dash { stroke-dasharray: 14; stroke-dashoffset: 14; transition: stroke-dashoffset var(--dur-base) var(--ease-out); }
 .kow-check:not(:has(input:disabled)):hover .kow-check-box { box-shadow: inset 0 0 0 1px var(--faint); }
-.kow-check input:active + .kow-check-box { scale: 0.9; }
 .kow-check input:checked + .kow-check-box, .kow-check input:indeterminate + .kow-check-box { background: var(--accent); box-shadow: none; }
 .kow-check input:checked + .kow-check-box .kow-check-tick, .kow-check input:indeterminate + .kow-check-box .kow-check-dash { stroke-dashoffset: 0; }
 .kow-check input:indeterminate + .kow-check-box .kow-check-tick { stroke-dashoffset: 14; }

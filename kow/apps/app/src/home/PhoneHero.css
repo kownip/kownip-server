@@ -46,9 +46,7 @@
 .ph-hero:is([data-hero-dragging], [data-hero-turning]) .ph-name::after { content: none; }
 .ph-lede, .ph-actions { position: relative; z-index: 1; }
 /* The clear art stays modest, so the picture keeps the hero: at most 52% of the width and --phone-logo-h high. */
-.ph-name-box { display: flex; align-items: flex-end; width: min(52vw, 220px); height: var(--phone-logo-h); margin: 0; font-size: var(--fs-title); font-weight: 700; line-height: 1.1; transform-origin: left bottom; transition: scale var(--dur-slow) var(--ease-press); }
-/* A tap presses the clear art in, and it springs back (useTapPress). */
-.ph-name[data-pressed] .ph-name-box { scale: 0.96; transition: scale var(--dur-instant) var(--ease-out); }
+.ph-name-box { display: flex; align-items: flex-end; width: min(52vw, 220px); height: var(--phone-logo-h); margin: 0; font-size: var(--fs-title); font-weight: 700; line-height: 1.1; transform-origin: left bottom; }
 .ph-name-text { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .ph-logo { display: block; max-width: 100%; max-height: 100%; width: auto; height: auto; object-fit: contain; object-position: left bottom; -webkit-user-drag: none; }
 .ph-facts { margin: 0; max-width: 100%; color: var(--muted); font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

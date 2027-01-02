@@ -11,14 +11,10 @@
 .account-btn:hover .avatar-disc, .account-btn[aria-expanded="true"] .avatar-disc { scale: 1.06; }
 html[data-reduced-motion] .account-btn .avatar-disc { scale: none !important; }
 .account-btn[aria-expanded="true"] .account-chev { rotate: -90deg; }
-.account-btn:active .avatar-disc { scale: 0.94; transition-duration: var(--dur-fast); }
 @media (--rail-bar) {
   .account-btn { justify-content: center; width: 44px; padding: 0; }
   .account-btn .avatar-disc { width: 100%; height: 100%; background: none; color: var(--text); }
   .account-btn .avatar-disc:has(img) { width: 34px; height: 34px; }
   .account-name, .account-chev { display: none; }
-  /* The whole button is pressed in and springs back, as the brand does (controls.css). */
-  .account-btn { transition: background-color var(--dur-fast) var(--ease-soft), scale var(--dur-slow) var(--ease-press); }
-  .account-btn:active { scale: 0.9; transition-duration: var(--dur-instant); transition-timing-function: var(--ease-out); }
-  .account-btn .avatar-disc, .account-btn:active .avatar-disc { scale: none; }
+  .account-btn .avatar-disc { scale: none; }
 }

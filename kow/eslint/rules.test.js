@@ -64,3 +64,13 @@ tester.run('title-case', rules['title-case'], {
     { code: '<button>{`Add ${n} ${n === 1 ? "library" : "Libraries"}`}</button>', output: null },
   ].map((test) => ({ ...test, errors: test.code.includes('Turn it') ? 2 : 1 })),
 })
+
+tester.run('press-on-click', rules['press-on-click'], {
+  valid: [
+    '<button onClick={open} />', '<Card onClick={open} />', '<div role="button" onClick={open} />', '<div data-press onClick={open} />',
+    '<li data-press="parent" onClick={open} />', '<div className="drawer-backdrop" data-press="none" onClick={close} />', '<tr data-press={open ? "" : undefined} onClick={open} />',
+  ],
+  // The picture of an episode, a row of the episode table and the Now Playing card, as they were before the rule.
+  invalid: ['<div className="td-th" data-material="tile" onClick={onSelect} />', '<tr onDoubleClick={onDetails} />', '<div className="wp-now" onClick={onOpen} role="presentation" />']
+    .map((code) => ({ code, errors: [{ messageId: 'none' }] })),
+})

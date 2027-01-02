@@ -10,13 +10,9 @@
 .settings-toggle .knob-1 { --nth: 0; --len: 1.1; --by: 6; }
 .settings-toggle .knob-2 { --nth: 1; --len: 1.6; --by: -7; }
 .settings-toggle .knob-3 { --nth: 2; --len: 1.3; --by: 6; }
-/* Press: the button dips in and springs back out past its size (the overshoot curve), rather than the stock 1px nudge.
-   Going in is quick and soft; coming out is the bounce. */
 /* Unselected: no ring either. The border stays, transparent, so the button does not change size when it turns to glass. */
 .btn.settings-toggle:not([data-material]) { border-color: transparent; }
-.settings-toggle { color: var(--text); transition: background-color var(--dur-fast) var(--ease-soft), color var(--dur-fast) var(--ease-soft), scale var(--dur-slow) var(--ease-overshoot); }
-.settings-toggle:active { transform: none; scale: 0.9; transition: background-color var(--dur-fast) var(--ease-soft), color var(--dur-fast) var(--ease-soft), scale var(--dur-fast) var(--ease-out); }
-&[data-reduced-motion] .settings-toggle:active { transform: none; }
+.settings-toggle { color: var(--text); transition: background-color var(--dur-fast) var(--ease-soft), color var(--dur-fast) var(--ease-soft); }
 .settings-toggle[aria-pressed="true"] { color: var(--accent); }
 }
 

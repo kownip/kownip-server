@@ -15,13 +15,12 @@
 .page-jump-edit input::-webkit-inner-spin-button, .page-jump-edit input::-webkit-outer-spin-button { appearance: none; margin: 0; }
 @media (pointer: coarse) { .page-jump-edit input { font-size: 16px; } } /* Safari zooms into a smaller field */
 
-/* A press squeezes the button and pushes its chevron the way the page turns; on release both spring back. The same for the
+/* A press pushes the chevron the way the page turns, and it springs back. The same for the
    small arrows of a table's toolbar (Toolbar.css). */
-:is(.pager, .lead-pager) :is(.pager-prev, .pager-next, .lead-prev, .lead-next) { --turn: 4px; transition: scale var(--dur-slow) var(--ease-elastic), background-color var(--dur-fast) var(--ease-soft), color var(--dur-fast) var(--ease-soft), opacity var(--dur-fast) var(--ease-soft); }
+:is(.pager, .lead-pager) :is(.pager-prev, .pager-next, .lead-prev, .lead-next) { --turn: 4px; transition: background-color var(--dur-fast) var(--ease-soft), color var(--dur-fast) var(--ease-soft), opacity var(--dur-fast) var(--ease-soft); }
 :is(.pager, .lead-pager) :is(.pager-prev, .lead-prev) { --turn: -4px; }
 :is(.pager, .lead-pager) :is(.pager-prev, .pager-next, .lead-prev, .lead-next) svg { transition: translate var(--dur-slow) var(--ease-elastic); }
-:is(.pager, .lead-pager) :is(.pager-prev, .pager-next, .lead-prev, .lead-next):active:not(:disabled) { scale: 0.94; transform: none; transition-duration: var(--dur-instant), var(--dur-fast), var(--dur-fast), var(--dur-fast); }
-:is(.pager, .lead-pager) :is(.pager-prev, .pager-next, .lead-prev, .lead-next):active:not(:disabled) svg { translate: var(--turn) 0; transition-duration: var(--dur-instant); }
+:is(.pager, .lead-pager) :is(.pager-prev, .pager-next, .lead-prev, .lead-next)[data-pressed] svg { translate: var(--turn) 0; transition-duration: var(--dur-instant); }
 &[data-reduced-motion] :is(.pager, .lead-pager) :is(.pager-prev, .pager-next, .lead-prev, .lead-next) svg { translate: none !important; }
 
 /* The pager row: Previous/Next and the page-size menu sit together and wrap instead of overflowing a phone. */

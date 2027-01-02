@@ -52,7 +52,7 @@ export function NowPlaying({ onOpen }: { onOpen?: () => void }) {
   const line = parts?.season !== undefined ? [`S${parts.season}`, `E${parts.episode}`, parts.episodeTitle].filter(Boolean).join(' · ') : null
   return (
     // The whole card opens the player; the icon button is the way in for the keyboard.
-    <div className="wp-now" data-material="well" data-open={onOpen ? '' : undefined} onClick={onOpen} role="presentation">
+    <div className="wp-now" data-material="well" data-open={onOpen ? '' : undefined} data-press={onOpen ? '' : undefined} onClick={onOpen} role="presentation">
       <Still srcs={title.info?.stills} className="wp-now-still" />
       <div className="wp-now-main">
         <span className="wp-now-label" role="status">Now playing · {word}</span>

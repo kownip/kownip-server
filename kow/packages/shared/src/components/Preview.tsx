@@ -43,7 +43,7 @@ export function Preview({ title, onClose: onClosed, children, actions, footer, u
       initialFocus={() => panel.current?.querySelector<HTMLElement>('[data-autofocus]') ?? panel.current}
     >
       {/* The backdrop is a pointer shortcut; Escape and the close button are the keyboard paths. */}
-      <div className="preview-backdrop" aria-hidden="true" onClick={onClose} />
+      <div className="preview-backdrop" data-press="none" aria-hidden="true" onClick={onClose} />
       <div
         ref={panel}
         className={`preview${className ? ` ${className}` : ''}`}

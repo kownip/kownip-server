@@ -31,6 +31,3 @@
 @keyframes dv-glow { from { opacity: 0.22; } to { opacity: 0.6; } }
 :is(.dv-band, .dv-shelf, .dv-wall) > li[data-best] .pb[data-look='dark'] .pb-badge[data-badge='rating'] { color: var(--gold); }
 
-/* A press squeezes the tile, its light with it, and it springs back behind the details that open. */
-.dv-tile, .dv-gem { transition: scale var(--dur-slow) var(--ease-press); }
-.dv-tile[data-pressed], .dv-gem:has(+ .dv-tile[data-pressed]) { scale: 0.95; transition: scale var(--dur-instant) var(--ease-out); }

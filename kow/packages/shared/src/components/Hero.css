@@ -63,7 +63,6 @@
 html[data-reduced-motion] .hero-next-disc { scale: none !important; }
 .hero-next-disc svg { width: 22px; height: 22px; }
 :root:not([data-input-mode="keyboard"]) .hero-next:hover .hero-next-disc, .hero-next:focus-visible:where([data-input-mode="keyboard"] *) .hero-next-disc { opacity: 1; scale: 1; }
-.hero-next:active .hero-next-disc { scale: 0.94; transition-duration: var(--dur-fast); }
 .hero-next:focus-visible:where([data-input-mode="keyboard"] *) .hero-next-disc { outline: 2px solid var(--text); outline-offset: 2px; }
 @media (hover: none) { .hero-next-disc { opacity: 0.9; scale: 1; } }
 
@@ -88,9 +87,6 @@ html[data-reduced-motion] .hero-next-disc { scale: none !important; }
 }
 
 /* A title that opens its information (HeroTitle with onOpen): plain, as the heading is, with a dimmer on hover. */
-.hero-title-btn { display: block; max-width: 100%; margin: 0; padding: 0; border: 0; border-radius: var(--radius-control); background: none; color: inherit; font: inherit; letter-spacing: inherit; text-align: inherit; cursor: pointer; transform-origin: left center; transition: opacity var(--dur-fast) var(--ease-out), scale var(--dur-base) var(--ease-overshoot); }
+.hero-title-btn { display: block; max-width: 100%; margin: 0; padding: 0; border: 0; border-radius: var(--radius-control); background: none; color: inherit; font: inherit; letter-spacing: inherit; text-align: inherit; cursor: pointer; transform-origin: left center; transition: opacity var(--dur-fast) var(--ease-out); }
 .hero-title-btn:hover { opacity: 0.85; }
-/* A press squeezes the clear art (or the title) a little; on release it pops just past its size and back, as a button does. */
-.hero-title-btn:active { scale: 0.96; transition-duration: var(--dur-fast), var(--dur-fast); transition-timing-function: var(--ease-out), var(--ease-out); }
-html[data-reduced-motion] .hero-title-btn { scale: none !important; }
 .hero-title-btn:focus-visible:where([data-input-mode="keyboard"] *) { outline: 2px solid var(--text); --focus-ring-rest: 4px; }

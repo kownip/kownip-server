@@ -373,7 +373,7 @@ export function Menu({
           data-closing={open ? undefined : ''}
           inert={!open}
           aria-label={label}
-          data-material="menu"
+          data-material="menu" data-press="none"
           // Manual: this component closes the panel itself (outside click, Escape, Tab), with its own rules.
           popover={HAS_POPOVER ? 'manual' : undefined}
           onKeyDown={(event) => {

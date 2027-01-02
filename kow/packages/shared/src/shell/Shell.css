@@ -27,10 +27,9 @@
 .side-rail-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; width: 100%; }
 /* flex: none: once the list overflows and scrolls, flex items shrink, and an empty divider would shrink to nothing. */
 .side-rail-list li.gap { flex: none; height: 1px; width: 20px; margin: 10px auto; background: var(--glass-line); }
-.side-rail-list a { position: relative; display: grid; place-items: center; height: 44px; margin: 0 12px 0 var(--pad); border: 1px solid transparent; border-radius: var(--radius-chrome); color: var(--muted); transition: color var(--dur-fast) var(--ease-soft), background-color var(--dur-fast) var(--ease-soft), scale var(--dur-slow) var(--ease-elastic); }
+.side-rail-list a { position: relative; display: grid; place-items: center; height: 44px; margin: 0 12px 0 var(--pad); border: 1px solid transparent; border-radius: var(--radius-chrome); color: var(--muted); transition: color var(--dur-fast) var(--ease-soft), background-color var(--dur-fast) var(--ease-soft); }
 .side-rail-list a:hover { color: var(--text); background: var(--mat-chrome-live, var(--mat-control-fill)) var(--mat-chrome-solid, var(--mat-control-fallback)); -webkit-backdrop-filter: var(--mat-chrome-live, var(--mat-control-blur)) var(--mat-chrome-solid, none); backdrop-filter: var(--mat-chrome-live, var(--mat-control-blur)) var(--mat-chrome-solid, none); border-color: var(--mat-control-line); box-shadow: inset 0 1px 0 var(--mat-control-edge); } /* material-allow: control's lit state, MATERIALS.md keeps it with the component */
 /* Press the glass in, then let it spring back on release. */
-.side-rail-list a:active { scale: 0.96; transition: scale var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-soft), background-color var(--dur-fast) var(--ease-soft); }
 .side-rail-key-hint { position: absolute; right: 6px; top: 50%; translate: 0 -50%; color: var(--muted); font-size: var(--fs-xs); white-space: nowrap; pointer-events: none; z-index: 2; }
 .side-rail-go-hint { display: none; position: absolute; right: 6px; top: 50%; translate: 0 -50%; pointer-events: none; z-index: 2; }
 &[data-go-hints] .side-rail-go-hint { display: block; }
@@ -90,7 +89,6 @@
   .side-rail[data-material="side-rail"] { border: 0; border-right: 1px solid var(--mat-side-rail-line); border-radius: 0; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
 .side-rail-toggle { position: relative; display: grid; place-items: center; height: 44px; margin: auto 12px 16px var(--pad); padding: 0; border: 1px solid transparent; border-radius: var(--radius-chrome); background: none; color: var(--muted); font: inherit; cursor: pointer; transition: color var(--dur-fast) var(--ease-soft), background-color var(--dur-fast) var(--ease-soft), scale var(--dur-base) var(--ease-elastic); }
-.side-rail-toggle:active { scale: 0.96; }
 .side-rail-toggle:hover { color: var(--text); background: var(--mat-chrome-live, var(--mat-control-fill)) var(--mat-chrome-solid, var(--mat-control-fallback)); -webkit-backdrop-filter: var(--mat-chrome-live, var(--mat-control-blur)) var(--mat-chrome-solid, none); backdrop-filter: var(--mat-chrome-live, var(--mat-control-blur)) var(--mat-chrome-solid, none); border-color: var(--mat-control-line); box-shadow: inset 0 1px 0 var(--mat-control-edge); } /* material-allow: control's lit state, MATERIALS.md keeps it with the component */
 .side-rail-toggle:focus-visible:where([data-input-mode="keyboard"] *) { outline: 0; box-shadow: 0 0 0 2px var(--text); }
 .side-rail-toggle svg { width: var(--icon); height: var(--icon); flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
@@ -118,9 +116,7 @@
   .app .side-rail-list a .side-rail-badge, .app[data-side-rail="open"] .side-rail-list a .side-rail-badge, .ph-rail .side-rail-list a .side-rail-badge { position: absolute; top: 4px; left: calc(50% + 4px); margin: 0; }
   .app .side-rail-list a[aria-current="page"], .app[data-side-rail="open"] .side-rail-list a[aria-current="page"], .ph-rail .side-rail-list a[aria-current="page"] { color: var(--accent); }
   .side-rail-list a::before { border-color: var(--mat-control-edge); border-radius: inherit; background: var(--mat-chrome-live, rgba(255, 255, 255, 0.16)) var(--mat-chrome-solid, var(--mat-side-rail-fallback)); box-shadow: inset 0 1px 0 var(--mat-control-edge); }
-  .side-rail-list a { transition: color var(--dur-base) var(--ease-soft), scale var(--dur-slow) var(--ease-press); }
-  /* A tap is short: the tab is pressed in at once and springs back, as the brand does (controls.css). */
-  .side-rail-list a:active { scale: 0.9; transition: color var(--dur-base) var(--ease-soft), scale var(--dur-instant) var(--ease-out); }
+  .side-rail-list a { transition: color var(--dur-base) var(--ease-soft); }
   /* The bar floats over the page: a finger that moves on it does not scroll the page under it. */
   .side-rail { touch-action: none; }
   .side-rail-list svg { width: 24px; height: 24px; margin: 0 auto; }
@@ -143,7 +139,7 @@
   .rail-lens .browse-icon-box { fill: currentColor; }
   .rail-lens .browse-icon-play { display: none; }
   /* The bar under it: no tab has a glass or the accent of its own while the lens moves, and when it rests the tab's glass is there at once. */
-  .side-rail[data-lens] .side-rail-list a { transition: scale var(--dur-slow) var(--ease-press); }
+  .side-rail[data-lens] .side-rail-list a { transition: none; }
   .side-rail[data-lens] .side-rail-list a::before { animation: none; transition: none; }
   .side-rail[data-lens="moving"] > .side-rail-list a::before { opacity: 0; }
   :is(.app, .ph-rail) .side-rail[data-lens="moving"] > .side-rail-list a[aria-current="page"] { color: var(--muted); }

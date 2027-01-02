@@ -61,7 +61,6 @@
 .btn.qb-join { flex: none; height: 30px; padding: 0 14px; font-size: var(--fs-xs); }
 /* A tap on any part of the card is a tap on Join. A press must not move the button, or the cover would shrink to it. */
 .qb-join::after { content: ''; position: absolute; inset: 0; }
-.btn.qb-join:active { transform: none; }
 
 /* The arrows in the head are for a mouse, which has no sideways scroll. */
 .qb-steps { display: none; }

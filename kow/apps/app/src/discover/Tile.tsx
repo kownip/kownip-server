@@ -1,7 +1,7 @@
 // One title of Discover, in every view of the page. A wide tile has the title's wide picture with its logo, a tall one its poster.
 // The best rated title of a row has a golden shimmer around it: something to find.
 import { useEffect, useRef, useState } from 'react'
-import { useTapPress, type DiscoverAnswer } from '@kow/shared'
+import { type DiscoverAnswer } from '@kow/shared'
 import { BadgeNames, PosterBadges } from '../badges/PosterBadges'
 import { useBadgeSettings } from '../badges/settings'
 import { useMarkRequested } from '../search/requests'
@@ -60,15 +60,13 @@ export function useTiles(items: Item[]): { corner: string; requested: ReadonlySe
 export function TitleTile({ item, wide, large, bestOf, requested, onOpen }: {
   item: Item; wide: boolean; large?: boolean; bestOf?: string; requested: boolean; onOpen: (item: Item) => void
 }) {
-  const button = useRef<HTMLButtonElement>(null)
-  useTapPress(button)
   const state = requested ? 'Requested' : item.discovery ? undefined : 'In Library'
   const like = large && item.match?.because[0]
   return (
     <>
       {bestOf && <Shimmer />}
       <button
-        ref={button} type="button" className="dv-tile"
+        type="button" className="dv-tile" data-press="parent"
         onClick={() => onOpen(item)}
       >
         <TileArt item={item} wide={wide} tag={state ?? (like ? `Like ${like}` : undefined)} />

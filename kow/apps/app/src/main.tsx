@@ -2,7 +2,7 @@
 import '@kow/shared/controls.css'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { animateHistory, ErrorBoundary, installInputModality, installKeyboardInset, installLook, installScheme, installSheen, loadConfig } from '@kow/shared'
+import { animateHistory, ErrorBoundary, installInputModality, installKeyboardInset, installLook, installPress, installScheme, installSheen, loadConfig } from '@kow/shared'
 import { loadAdmin } from './adminChunk'
 import { App } from './App'
 import { installHeroScale } from './cardSize'
@@ -17,6 +17,7 @@ installStaleBuildReload()
 fitInstalledViewport()
 installSheen()
 installInputModality()
+installPress()
 installScheme()
 installLook()
 installKeyboardInset()

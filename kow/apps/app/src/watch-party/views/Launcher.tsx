@@ -102,7 +102,7 @@ function InRoom({ onClose }: { onClose: () => void }) {
         {!empty && (
           <button type="button" className="wp-launch-play" aria-label={`Play ${title.parts ? shortTitle(title.parts) : 'the room\'s title'}`}
             onClick={() => { play({ id: String(room.item_id), title: title.ref?.title ?? '', page: true }); onClose() }}>
-            <span aria-hidden="true"><PlayIcon /></span>
+            <span aria-hidden="true" data-press-part><PlayIcon /></span>
           </button>
         )}
       </div>

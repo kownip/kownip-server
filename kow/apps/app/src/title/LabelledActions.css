@@ -17,8 +17,7 @@
 .la-act { display: flex; flex-direction: column; align-items: center; gap: var(--space-2xs); min-width: 0; padding: 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: var(--fs-xs); line-height: 1.2; text-align: center; cursor: pointer; }
 /* A long name takes two centred lines and breaks between words; the circles stay on one line (the row aligns to the top). */
 .la-label { max-width: 100%; text-wrap: balance; overflow-wrap: normal; }
-.la-disc { display: grid; place-items: center; width: var(--phone-action); height: var(--phone-action); border-radius: 50%; color: var(--text); transition: scale var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-soft); }
-.la-act:active .la-disc { scale: 0.94; }
+.la-disc { display: grid; place-items: center; width: var(--phone-action); height: var(--phone-action); border-radius: 50%; color: var(--text); transition: color var(--dur-fast) var(--ease-soft); }
 .la-act:focus-visible:where([data-input-mode="keyboard"] *) { outline: none; }
 .la-act:focus-visible:where([data-input-mode="keyboard"] *) .la-disc, .la-act[aria-pressed="true"] .la-disc, .la-act[aria-expanded="true"] .la-disc { color: var(--accent); }
 .la-disc svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }

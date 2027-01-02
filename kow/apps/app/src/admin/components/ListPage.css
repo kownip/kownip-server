@@ -90,7 +90,7 @@
    a pane with a filled edge on hover (it can be clicked), a brighter pane once picked. Rows for folders that are
    already libraries stay flat and grey. */
 .lib-preview .lib-table { display: grid; gap: 6px; width: 100%; }
-.lib-preview .lib-row { display: grid; grid-template-columns: minmax(0, 1fr) 200px 196px; align-items: center; padding: 0; transition: scale var(--dur-slow) var(--ease-elastic), background-color var(--dur-fast) var(--ease-soft), box-shadow var(--dur-fast) var(--ease-soft); }
+.lib-preview .lib-row { display: grid; grid-template-columns: minmax(0, 1fr) 200px 196px; align-items: center; padding: 0; transition: background-color var(--dur-fast) var(--ease-soft), box-shadow var(--dur-fast) var(--ease-soft); }
 .lib-preview .lib-row > * { padding: 10px 14px; min-width: 0; overflow: hidden; }
 .lib-preview .lib-head { display: grid; grid-template-columns: minmax(0, 1fr) 200px 196px; padding: 0; color: var(--faint); font-size: var(--fs-md); line-height: 20px; }
 .lib-preview .lib-head > * { padding: 4px 14px 2px; font-weight: 400; }
@@ -111,8 +111,6 @@
 .lib-preview .lib-row:not([data-pickable]) input:not([type]), .lib-preview .lib-row:not([data-selected]):not(:hover) input:not([type]) { background: transparent; }
 .lib-preview .lib-row:not([data-pickable]) .kow-segmented, .lib-preview .lib-row:not([data-selected]):not(:hover) .kow-segmented { background: transparent; border-color: transparent; box-shadow: none; }
 .lib-preview .lib-row:has(input[type="checkbox"]:focus-visible:where([data-input-mode="keyboard"] *)) { outline: 2px solid var(--text); outline-offset: -2px; }
-/* Pressed, the row dips inward; on release it springs back out past rest and settles, as the glass pane lights. */
-.lib-preview .lib-row[data-pickable]:active:not(:has(.kow-segmented:active, input:not([type]):active)) { scale: 0.97; transition-duration: var(--dur-fast); }
 .lib-preview .lib-row:not([data-pickable]) { pointer-events: none; user-select: none; -webkit-user-select: none; }
 .lib-preview .lib-row:not([data-pickable]) > * { opacity: 0.4; filter: grayscale(1); }
 .lib-preview .lib-cols { display: grid; gap: 24px; align-items: start; }

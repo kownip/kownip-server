@@ -152,7 +152,7 @@ export function ConfirmDialog({
 
   const content = (
     <div ref={setBox} className={`confirm-layer${page ? ' page' : ''}`}>
-      <div className="confirm-backdrop" aria-hidden="true" onClick={() => { if (!pending) cancelNow.current() }} />
+      <div className="confirm-backdrop" data-press="none" aria-hidden="true" onClick={() => { if (!pending) cancelNow.current() }} />
       {/* The alert dialog owns Escape and Tab while it is open. */}
       <div
         ref={dialog}
