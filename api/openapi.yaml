@@ -18507,6 +18507,9 @@ components:
             video wider than this is downscaled by a transcode
             (`transcode_reason: resolution`), and if no transcode is
             available the start is refused with `cannot_play`.
+
+            This and `max_height` are for a picture that lies down. For an
+            upright one (a film of a phone) they change places.
         max_height:
           type: integer
           minimum: 0

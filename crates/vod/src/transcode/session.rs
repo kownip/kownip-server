@@ -246,6 +246,10 @@ pub struct StreamKey {
     pub burn_pos: i64,
     pub src_width: i64,
     pub src_height: i64,
+    /// The file tells a player to turn the picture or to cut its borders. ffmpeg
+    /// does that with filters, and only to frames that are not on the GPU. It
+    /// follows from `id` and `version`, so the hash leaves it out.
+    pub edited: bool,
     /// This and `fps` are for the expected cost only: they follow from `id` and
     /// `version`, so the hash leaves them out. vod's name of the source codec.
     pub src_codec: String,
@@ -1765,7 +1769,7 @@ impl Manager {
         // policy cannot stall or poison every other stream (V-R2).
         let mut inp = self.policy_input();
         inp.intent = key.intent.clone();
-        inp.burn = key.burn_pos >= 0;
+        inp.software_frames = key.burn_pos >= 0 || key.edited;
         inp.codec = key.spec.video_codec.clone();
         inp.source.hdr = key.hdr;
         inp.source.dovi = key.dovi;

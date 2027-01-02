@@ -12562,6 +12562,9 @@ export interface components {
              *     video wider than this is downscaled by a transcode
              *     (`transcode_reason: resolution`), and if no transcode is
              *     available the start is refused with `cannot_play`.
+             *
+             *     This and `max_height` are for a picture that lies down. For an
+             *     upright one (a film of a phone) they change places.
              */
             max_width?: number;
             /** @description The tallest picture the client can decode. Same rules as `max_width`. */

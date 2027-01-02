@@ -302,7 +302,7 @@ fn hdr_burn_in_uses_a_chain_that_was_proven_with_the_encoder() {
             (&*plain.profile.backend, &*plain.tone_map),
             ("qsv", "vpp_qsv")
         );
-        input.burn = true;
+        input.software_frames = true;
         let burn = policy::choose(&input);
         assert_eq!(
             (&*burn.profile.backend, &*burn.tone_map),
@@ -311,7 +311,7 @@ fn hdr_burn_in_uses_a_chain_that_was_proven_with_the_encoder() {
         );
         input.source.dovi = true;
         for burn in [false, true] {
-            input.burn = burn;
+            input.software_frames = burn;
             let dovi = policy::choose(&input);
             assert_eq!(
                 (&*dovi.profile.backend, &*dovi.tone_map),

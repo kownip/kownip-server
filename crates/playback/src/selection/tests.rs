@@ -234,6 +234,30 @@ fn limited(max_width: i64, max_height: i64) -> ClientProfile {
     }
 }
 
+/// A phone film is upright. A client that plays 1920x1080 plays 1080x1920, and
+/// a larger one is made to fit that.
+#[test]
+fn an_upright_picture_has_the_limits_of_one_that_lies_down() {
+    let fits = |size: (i64, i64), limits: (i64, i64)| {
+        let profile = limited(limits.0, limits.1);
+        let tracks = sized_info(size.0, size.1).tracks;
+        let cap = transcode_profile(&profile, &tracks, 1).max_height;
+        (video_within_limits(&tracks[0], &profile), cap)
+    };
+    for (size, limits, want) in [
+        ((1920, 1080), (1920, 1080), (true, 1080)),
+        ((1080, 1920), (1920, 1080), (true, 1920)),
+        ((3840, 2160), (1920, 1080), (false, 1080)),
+        ((2160, 3840), (1920, 1080), (false, 1920)),
+        ((3840, 1600), (1920, 0), (false, 800)),
+        ((1600, 3840), (1920, 0), (false, 1920)),
+        ((1600, 3840), (0, 1080), (false, 2592)),
+        ((1600, 3840), (0, 0), (true, 0)),
+    ] {
+        assert_eq!(fits(size, limits), want, "{size:?} in {limits:?}");
+    }
+}
+
 #[tokio::test]
 async fn select_refuses_oversize_without_transcode() {
     let judge = playable();

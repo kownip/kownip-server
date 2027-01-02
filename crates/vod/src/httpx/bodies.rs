@@ -1058,7 +1058,11 @@ pub fn hls_segments_aligned(route: &Route, tracks: &[impl Borrow<media::Track>])
     tracks.iter().map(Borrow::borrow).any(|t| {
         (t.media_info.media_type == media::MediaType::Video
             || t.media_info.media_type == media::MediaType::Audio)
-            && !media::codec_in_mask(t.media_info.codec_id, crate::hls::supported_codecs_ts())
+            && (!media::codec_in_mask(t.media_info.codec_id, crate::hls::supported_codecs_ts())
+                || t.media_info
+                    .video
+                    .as_ref()
+                    .is_some_and(|v| !v.orientation.is_upright()))
     })
 }
 

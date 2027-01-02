@@ -52,15 +52,17 @@ pub struct Input {
     pub source: Source,
     pub segment_ms: u64,
     pub tone_map: HashMap<String, String>,
-    /// The chain each hardware backend uses for HDR with burned-in subtitles.
-    /// The overlay needs software frames, so it is never a chain of the GPU.
+    /// The chain each hardware backend uses for HDR with `software_frames`.
+    /// The filter needs software frames, so it is never a chain of the GPU.
     pub burn_tone_map: HashMap<String, String>,
     /// The chain each backend, `software` included, uses for a source that is
     /// `dovi`. It takes software frames, so burned-in subtitles use it too.
     pub dovi_tone_map: HashMap<String, String>,
     pub decode: bool,
     pub codec: String,
-    pub burn: bool,
+    /// The picture is changed by a filter that takes no frames of the GPU: burned-in
+    /// subtitles, or a turn.
+    pub software_frames: bool,
 }
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Decision {
@@ -73,7 +75,7 @@ impl Input {
     fn chain(&self, backend: &str) -> &str {
         let chains = if self.source.dovi {
             &self.dovi_tone_map
-        } else if self.burn && backend != "software" {
+        } else if self.software_frames && backend != "software" {
             &self.burn_tone_map
         } else {
             &self.tone_map
@@ -167,7 +169,7 @@ fn choose_inner(input: &Input) -> Decision {
         };
     }
     profile.full = input.decode
-        && !input.burn
+        && !input.software_frames
         && b == ffargs::BACKEND_VIDEOTOOLBOX
         && (tm.is_empty() || ffargs::tone_map_needs_full(tm));
     let reason = if input.intent == "bulk" || input.prefer == "speed" {
@@ -307,11 +309,17 @@ mod tests {
         i.source.hdr = true;
         i.tone_map.insert("videotoolbox".into(), "zscale".into());
         cases.push((i, REASON_HARDWARE, true));
+        // A frame of the GPU is not turned and takes no subtitles.
+        let mut i = base();
+        i.decode = true;
+        assert!(choose(&i).profile.full);
+        i.software_frames = true;
+        assert!(!choose(&i).profile.full && choose(&i).profile.hardware());
         // Burned-in subtitles use their own chain: a chain of the GPU cannot
         // take the overlay's software frames.
         let mut burn = base();
         burn.source.hdr = true;
-        burn.burn = true;
+        burn.software_frames = true;
         burn.tone_map
             .insert("videotoolbox".into(), "tonemap_videotoolbox".into());
         cases.push((burn.clone(), REASON_HDR, false));
@@ -350,7 +358,7 @@ mod tests {
             .insert("videotoolbox".into(), "libplacebo".into());
         cases.push((dovi.clone(), REASON_HARDWARE, true));
         assert_eq!(choose(&dovi).tone_map, "libplacebo");
-        dovi.burn = true;
+        dovi.software_frames = true;
         cases.push((dovi.clone(), REASON_HARDWARE, true));
         assert_eq!(choose(&dovi).tone_map, "libplacebo");
         let mut i = base();

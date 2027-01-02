@@ -78,7 +78,7 @@ fn compare_tracks(threshold: u32, a: &media::MediaInfo, b: &media::MediaInfo) ->
         return false;
     }
     if a.media_type == media::MediaType::Video {
-        let dims = |t: &media::MediaInfo| t.video.as_ref().map_or((0, 0), |v| (v.width, v.height));
+        let dims = |t: &media::MediaInfo| t.video.as_ref().map_or((0, 0), |v| v.sent_size());
         return dims(a) == dims(b);
     }
     a.tags.label.0.is_empty() || b.tags.label.0.is_empty() || a.tags.label == b.tags.label
@@ -698,8 +698,9 @@ fn period(
             for &i in &set.tracks {
                 let t = &tracks[i];
                 if let Some(v) = &t.info.video {
-                    c.acc.width = c.acc.width.max(v.width as u32);
-                    c.acc.height = c.acc.height.max(v.height as u32);
+                    let (width, height) = v.sent_size();
+                    c.acc.width = c.acc.width.max(width as u32);
+                    c.acc.height = c.acc.height.max(height as u32);
                 }
                 if c.acc.frame_duration == 0 || c.acc.frame_duration > t.info.min_frame_duration {
                     c.acc.frame_duration = t.info.min_frame_duration;
@@ -845,11 +846,7 @@ fn period(
                 &t.info.codec_name
             };
             if mt == media::MediaType::Video {
-                let (w, h) = t
-                    .info
-                    .video
-                    .as_ref()
-                    .map_or((0, 0), |v| (v.width, v.height));
+                let (w, h) = t.info.video.as_ref().map_or((0, 0), |v| v.sent_size());
                 write!(out,"      <Representation\n          id=\"{rep}\"\n          mimeType=\"{}\"\n          codecs=\"{}\"\n          width=\"{w}\"\n          height=\"{h}\"\n          frameRate=\"{}\"\n          sar=\"1:1\"\n          startWithSAP=\"1\"\n          bandwidth=\"{}\">\n",ci.mime,name,frame_rate(t.info.min_frame_duration),t.info.bitrate.min(media::MAX_BITRATE)).unwrap();
             } else if mt == media::MediaType::Audio {
                 let rate = t.info.audio.as_ref().map_or(0, |a| a.sample_rate);

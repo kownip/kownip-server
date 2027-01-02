@@ -179,7 +179,8 @@ pub struct ClientProfile {
     pub video_codecs: Vec<String>,
     /// The audio codecs the client decodes.
     pub audio_codecs: Vec<String>,
-    /// The widest picture the client shows; 0 means no limit.
+    /// The widest picture the client shows; 0 means no limit. Both limits are for
+    /// a picture that lies down: for an upright one they change places.
     #[serde(default, skip_serializing_if = "is_zero_i64")]
     pub max_width: i64,
     /// The tallest picture the client shows; 0 means no limit.
@@ -1517,10 +1518,7 @@ fn choose_video(tracks: &[Track], profile: &ClientProfile) -> i64 {
             continue;
         }
         if let Some(video) = &track.video {
-            if profile.max_width > 0 && video.width > profile.max_width {
-                continue;
-            }
-            if profile.max_height > 0 && video.height > profile.max_height {
+            if !size_within_limits(video, profile) {
                 continue;
             }
         }
@@ -2237,33 +2235,44 @@ fn video_within_limits(track: &Track, profile: &ClientProfile) -> bool {
     let Some(video) = &track.video else {
         return true;
     };
-    (profile.max_width <= 0 || video.width <= profile.max_width)
-        && (profile.max_height <= 0 || video.height <= profile.max_height)
+    size_within_limits(video, profile)
 }
 
-/// The profile with `max_height` tightened so a transcode of the selected video
-/// fits `max_width` as well: vod's spec has a height cap and no width, so the
-/// width limit is turned into the height that keeps the aspect.
+/// Whether a picture fits the largest one a client takes. That is stated lying
+/// down, and a decoder takes an upright picture (a film of a phone) of the same
+/// size too: its long side counts as the width.
+fn size_within_limits(video: &VideoInfo, profile: &ClientProfile) -> bool {
+    let width = video.width.max(video.height);
+    let height = video.width.min(video.height);
+    (profile.max_width <= 0 || width <= profile.max_width)
+        && (profile.max_height <= 0 || height <= profile.max_height)
+}
+
+/// The profile with `max_height` set so that a transcode of the selected video
+/// fits both limits: vod's spec has a height cap and no width, so the limit
+/// across the picture is turned into the height that keeps the aspect. The two
+/// limits change places for an upright picture ([`size_within_limits`]).
 fn transcode_profile(profile: &ClientProfile, tracks: &[Track], video: i64) -> ClientProfile {
     let mut tightened = profile.clone();
-    if tightened.max_width <= 0 {
+    let picture = tracks
+        .iter()
+        .filter(|track| track.track_type == TRACK_VIDEO && track.number == video)
+        .find_map(|track| track.video.as_ref())
+        .filter(|picture| picture.width > 0 && picture.height > 0);
+    let Some(picture) = picture else {
         return tightened;
-    }
-    for track in tracks {
-        if track.track_type != TRACK_VIDEO || track.number != video {
-            continue;
+    };
+    let (across, tall) = if picture.height > picture.width {
+        (profile.max_height, profile.max_width)
+    } else {
+        (profile.max_width, profile.max_height)
+    };
+    tightened.max_height = tall;
+    if across > 0 && picture.width > across {
+        let height = across * picture.height / picture.width;
+        if tall <= 0 || height < tall {
+            tightened.max_height = height;
         }
-        let Some(info) = &track.video else { continue };
-        if info.width <= 0 || info.height <= 0 {
-            continue;
-        }
-        if info.width > tightened.max_width {
-            let height = tightened.max_width * info.height / info.width;
-            if tightened.max_height <= 0 || height < tightened.max_height {
-                tightened.max_height = height;
-            }
-        }
-        break;
     }
     tightened
 }
