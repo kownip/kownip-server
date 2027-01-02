@@ -4,8 +4,16 @@
 /* The pointer lights the edge, as on the posters of Home (HomePage.css). The tile has a picture, so no glass and no line of its own. */
 .dv-art[data-material='tile'] { border: 0; background: var(--skeleton); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; }
 :root[data-sheen] .dv-art[data-material='tile']::after { z-index: 1; --sheen-light: var(--sheen-rim-poster); --sheen-m1: 28%; --sheen-m2: 7%; }
-.dv-wait { background: var(--skeleton); cursor: default; }
-.dv-pic { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 25%; }
+.dv-tile.sk { border-radius: var(--radius-item); background: var(--skeleton); cursor: default; }
+.dv-pic { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 25%; opacity: 0; }
+.dv-pic[data-ready] { opacity: 1; }
+.dv-pic[data-ready='loaded'] { animation: dv-pic-in var(--dur-slow) var(--ease-out); --reduced-animation: var(--reduced-fade); }
+.dv-pic-wait { position: absolute; inset: 0; height: 100%; border-radius: 0; }
+.dv-pic-wait:has(+ .dv-pic[data-ready='loaded']) { animation: dv-wait-out var(--dur-slow) var(--ease-soft) forwards; --reduced-animation: var(--reduced-fade-out); }
+/* A page has hundreds of tiles: only those of a row on the screen move while they wait. */
+.dv-row:not([data-live]) .dv-pic-wait::after { animation: none; }
+@keyframes dv-pic-in { from { opacity: 0; scale: 1.04; } }
+@keyframes dv-wait-out { to { opacity: 0; } }
 
 /* The logo, or the name, over the foot of a wide picture. */
 .dv-name { position: absolute; inset: 30% 0 0; display: flex; align-items: flex-end; padding: 0 6cqmin 6cqmin; background: linear-gradient(transparent, color-mix(in srgb, var(--ground) 72%, transparent)); }

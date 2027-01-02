@@ -1,6 +1,6 @@
 // One title of Discover, in every view of the page. A wide tile has the title's wide picture with its logo, a tall one its poster.
 // The best rated title of a row has a golden shimmer around it: something to find.
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { type DiscoverAnswer } from '@kow/shared'
 import { BadgeNames, PosterBadges } from '../badges/PosterBadges'
 import { useBadgeSettings } from '../badges/settings'
@@ -10,9 +10,9 @@ import './Tile.css'
 export type Row = DiscoverAnswer['rows'][number]
 export type Item = Row['items'][number]
 
-/** The light around the best title moves only while it is on the screen. */
-function Shimmer() {
-  const box = useRef<HTMLSpanElement>(null)
+/** Marks an element with `data-live` while it is on the screen: what moves in it stands still elsewhere. */
+export function useLive<E extends HTMLElement>(): RefObject<E | null> {
+  const box = useRef<E>(null)
   useEffect(() => {
     const el = box.current
     if (!el || typeof IntersectionObserver === 'undefined') return
@@ -20,7 +20,29 @@ function Shimmer() {
     observer.observe(el)
     return () => observer.disconnect()
   }, [])
+  return box
+}
+
+/** The light around the best title. */
+function Shimmer() {
+  const box = useLive<HTMLSpanElement>()
   return <span className="dv-gem" ref={box} aria-hidden="true"><i /><i /></span>
+}
+
+/** A picture over its skeleton. One that arrives fades in, and the skeleton fades out under it; one from the cache is there at once. */
+function Picture({ url, onError }: { url: string; onError: () => void }) {
+  const image = useRef<HTMLImageElement>(null)
+  const [status, setStatus] = useState<'loaded' | 'shown'>()
+  useLayoutEffect(() => {
+    if (image.current?.complete && image.current.naturalWidth > 0) setStatus('shown')
+  }, [])
+  return (
+    <>
+      {status !== 'shown' && <span className="sk dv-pic-wait" />}
+      <img ref={image} className="dv-pic" src={url} alt="" loading="lazy" decoding="async" data-ready={status}
+        onLoad={() => setStatus((now) => now ?? 'loaded')} onAnimationEnd={() => setStatus('shown')} onError={onError} />
+    </>
+  )
 }
 
 function TileArt({ item, wide, tag }: { item: Item; wide: boolean; tag?: string }) {
@@ -35,7 +57,7 @@ function TileArt({ item, wide, tag }: { item: Item; wide: boolean; tag?: string 
   const named = wide || picture !== poster
   return (
     <span className="dv-art" data-material="tile">
-      {picture && <img className="dv-pic" src={picture} alt="" loading="lazy" decoding="async" onError={fail(picture)} />}
+      {picture && <Picture key={picture} url={picture} onError={fail(picture)} />}
       {named && (
         <span className="dv-name">
           {logo ? <img src={logo} alt="" loading="lazy" decoding="async" onError={fail(logo)} /> : <b>{item.title}</b>}

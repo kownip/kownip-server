@@ -8,7 +8,7 @@ import { Chips, ChevronIcon, Collapse, DiscoverIcon, EmptyState, ErrorPanel, Men
 import { discoverQuery, useGenres, useStudios, waiting } from '../queries/discover'
 import { RequestCard } from '../search/RequestCard'
 import { Frame } from '../search/SearchPages'
-import { Band, BandSkeleton, Shelf } from './Band'
+import { Band, RowsSkeleton, Shelf } from './Band'
 import type { Item, Row } from './Tile'
 import { MAX_PINS, TYPES, VIEWS, eraName, genreName, isNarrow, languageName, outerGenre, parseTopic, studioName, topicKey, topicName, topicSearch, withGenre } from './topics'
 import { useChoices } from './useChoices'
@@ -114,7 +114,7 @@ export function DiscoverPage() {
         <div className="dv" role="tabpanel" id={tabPanelId(tab)} aria-labelledby={`tab-${tab}`}>
           {page.isError && !page.data && <ErrorPanel error={page.error} title="Couldn't load Discover" onRetry={() => void page.refetch()} />}
           {loading && <p className="sr-hint" role="status">{topic ? `Looking for ${topicName(topic)}…` : 'Looking for titles you may like…'}</p>}
-          {loading && <BandSkeleton width={bandWidth} />}
+          {loading && <div className="dv-rows" data-columns={view === 'bands' ? columns : undefined}><RowsSkeleton view={view} width={bandWidth} /></div>}
           {page.data?.status === 'failed' && rows.length === 0 && (
             <EmptyState icon={<DiscoverIcon />}>kownip could not make your suggestions. Open this page again in a few minutes.</EmptyState>
           )}
