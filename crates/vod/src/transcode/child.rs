@@ -36,7 +36,7 @@ struct State {
 /// Runs `cmd` until it exits, `ctx` is cancelled or the deadline of `ctx`
 /// passes. In the last two cases the whole process group is killed. The streams
 /// that `cmd` pipes are collected; `Err` means that the child could not be
-/// started or waited for.
+/// started or waited for. When this process is killed, the group ends with it.
 pub(crate) fn run_child(ctx: &Context, cmd: &mut Command) -> io::Result<Finished> {
     // Its own group, so that a kill reaches the helpers of the child. Such a
     // group is in the background of a terminal, where a read from stdin would
@@ -45,6 +45,7 @@ pub(crate) fn run_child(ctx: &Context, cmd: &mut Command) -> io::Result<Finished
     cmd.stdin(Stdio::null());
     let mut child = cmd.spawn()?;
     let pid = child.id() as i32;
+    let guard = guard(pid);
 
     let state = Arc::new((Mutex::new(State::default()), Condvar::new()));
     let (output, waiter) = match start_threads(&mut child, &state) {
@@ -52,6 +53,10 @@ pub(crate) fn run_child(ctx: &Context, cmd: &mut Command) -> io::Result<Finished
         Err(err) => {
             let _ = force_kill(pid);
             let _ = child.wait();
+            if let Some(mut guard) = guard {
+                let _ = guard.kill();
+                let _ = guard.wait();
+            }
             return Err(err);
         }
     };
@@ -73,12 +78,31 @@ pub(crate) fn run_child(ctx: &Context, cmd: &mut Command) -> io::Result<Finished
         OUTPUT_LIMIT_KILLED
     };
     let (stdout, stderr) = collect_output(output, limit);
+    if let Some(mut guard) = guard {
+        let _ = guard.kill();
+        let _ = guard.wait();
+    }
     Ok(Finished {
         status,
         stopped,
         stdout,
         stderr,
     })
+}
+
+/// A process in the group `pgid` that kills the group when the pipe to it
+/// closes, which is when this process is gone, however it ended. ffmpeg would go
+/// on by itself: it ignores a broken pipe. `run_child` stops the guard when the
+/// child has ended. `None` when the guard could not be started.
+fn guard(pgid: i32) -> Option<Child> {
+    Command::new("/bin/sh")
+        .args(["-c", "read -r _; kill -KILL 0"])
+        .process_group(pgid)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()
 }
 
 /// Blocks until the child has exited (`true`) or must be stopped (`false`).
@@ -248,5 +272,46 @@ mod tests {
     fn gone(pid: i32) -> bool {
         rustix::process::test_kill_process(Pid::from_raw(pid).unwrap())
             == Err(rustix::io::Errno::SRCH)
+    }
+
+    const STARTER: &str = "VOD_TEST_STARTER_PID_FILE";
+
+    /// Not a test by itself: the process that the next test kills.
+    #[test]
+    fn a_starter_that_is_killed() {
+        let Some(file) = std::env::var_os(STARTER) else {
+            return;
+        };
+        let script = "echo $$ > \"$1\"; echo end >> \"$1\"; exec sleep 60";
+        let _ = run_child(&Context::background(), &mut sh(script, Path::new(&file)));
+    }
+
+    #[test]
+    fn a_child_ends_when_its_starter_is_killed() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("pid");
+        let mut starter = Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "transcode::child::tests::a_starter_that_is_killed",
+            ])
+            .env(STARTER, &file)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap();
+        let pid = wait_for("the child", || read_pids(&file))[0];
+        // The guard starts right after the child.
+        thread::sleep(Duration::from_millis(300));
+        starter.kill().unwrap();
+        starter.wait().unwrap();
+        let until = Instant::now() + Duration::from_secs(10);
+        while !gone(pid) {
+            if Instant::now() > until {
+                let _ = force_kill(pid);
+                panic!("the child went on without its starter");
+            }
+            thread::sleep(Duration::from_millis(5));
+        }
     }
 }
