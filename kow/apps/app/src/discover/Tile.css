@@ -18,12 +18,13 @@
 
 /* The best title of the band: a light goes round its edge, and shines a little over the tiles beside it. The ring is a gradient whose
    angle turns, painted anew each frame. Not a large gradient that is rotated behind the mask: Safari sometimes painted only a part of
-   that layer, and the ring had gaps. */
+   that layer, and the ring had gaps. The glow is a shadow, which has no gold inside the tile. It was a blurred gold box
+   behind the tile, and Safari sometimes painted that over the picture. */
 @property --dv-turn { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
 :is(.dv-band, .dv-shelf, .dv-wall) > li[data-best] { z-index: 1; }
 .dv-gem { position: absolute; inset: calc(var(--dv-gap) / 2); pointer-events: none; }
 .dv-gem > i { position: absolute; z-index: 1; inset: -1px; padding: 2px; border-radius: calc(var(--radius-item) + 1px); background: conic-gradient(from var(--dv-turn), var(--gold-light)); mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
-.dv-gem > i:first-child { z-index: auto; inset: -7px; border-radius: calc(var(--radius-item) + 7px); background: var(--gold); mask: none; filter: blur(9px); clip-path: inset(-14px round 20px); opacity: 0.5; }
+.dv-gem > i:first-child { z-index: auto; inset: 0; border-radius: var(--radius-item); background: none; mask: none; box-shadow: 0 0 18px 7px var(--gold); opacity: 0.5; }
 .dv-gem[data-live] > i { animation: dv-turn var(--dur-shimmer) var(--ease-turn) infinite; }
 .dv-gem[data-live] > i:first-child { animation: dv-glow calc(var(--dur-shimmer) / 2) var(--ease-drift) infinite alternate; }
 @keyframes dv-turn { to { --dv-turn: 1turn; } }
