@@ -1,49 +1,46 @@
-# Git, worktrees, TODO flow, commits
+# Git, worktrees, issues, commits
 
-Read before you create a worktree, commit, push, or change `TODO.md` or the backlog.
+Read before you create a worktree, commit, push, or change an issue.
 
-## Development flow: TODO, backlog, no PLAN
+## Development flow: GitHub issues
 
-Applies to moss, vod, kow and kownip-site.
+Applies to every kownip project (the owner, 2027-01-01; before, the work was in `TODO.md`).
 
-- `TODO.md` (project root): work that needs doing, in order. Each item names its
-  gate (how it is verified). The file holds no history (`git log` does).
-- `TODO.md` is also the live record of who works on what. Agents use it to
-  coordinate their work and their merges. See "Claim the work" below.
-- `docs/backlog.md`: known work that is not important yet. An item moves to
-  `TODO.md` when it becomes next, and leaves the backlog at the same time.
-- No `PLAN.md`. A one-off migration plan may live in `docs/` while it runs and is
-  deleted when it ends. Design decisions that must outlive a task go in the code,
-  its tests or the project's `docs/`.
-- No item starts without its gate written first. Put new work in `TODO.md` or the
-  backlog, not in chat.
-- `TODO.md` is tracked. If `.gitignore` hides `*.md`, negate `TODO.md` and
-  `docs/backlog.md`.
+- The open issues of a project's GitHub repo are its work queue, and the live record of who works on what.
+- An issue says what is wanted and how it is checked. No work starts without that. New work goes into an issue, not in chat.
+- Work that is not important yet is an issue too, with the label "not planned".
+- `TODO.md` and `docs/backlog.md` only hold older items. Add nothing there. When you start on one, file an issue for it
+  and delete the item in the same pull request.
+- The server and site repos are public: no secret, private address or personal data in an issue.
+- No `PLAN.md`. Design decisions that must outlive a task go in the code, its tests or the decisions.
+
+### File it
+
+`gh issue create -R kownip/<repo> -t "Area: task" -F <file> -l "priority: medium"`, then the type:
+`gh api -X PATCH repos/kownip/<repo>/issues/12 -f type=Feature` (or `Bug`, `Task`).
+
+- **The type says what it is, never a label.** Every issue gets one. Do not use the labels `bug` and `enhancement`: they say the same
+  a second time. Labels are for the rest (priority, "not planned", "in progress", accessibility, documentation).
+- The text says what is wanted, what happens today, how it is checked, and what is not part of it.
+- The priority is what the owner said. With no word from the owner, choose one and say so.
+- A wish for several repos is one issue in each, with links between them.
 
 ### Claim the work
 
-Two agents can work on one project at the same time. Each agent claims its work in
-the project's `TODO.md`, so that no agent changes code that another agent is
-changing.
+Many sessions work at the same time, all with the owner's GitHub account. So the assignee does not say which session has an
+issue: the branch does, and each piece of work has a branch of its own.
 
-1. **Before you start**, find the item in `TODO.md`, or add one (with its gate).
-   Add the branch and the worktree that you use, at the end of the item:
-   `- [ ] Add the download queue. Gate: queue tests, 390px and desktop check. Branch: feat/download-queue, worktree: .worktrees/download-queue/kow`
-2. **Use a new worktree for feature work**, unless the user says otherwise. Work
-   on `main` only when the user tells you to.
-3. **Read the claims before you start.** If an item claims code that you must
-   change, tell the user before you change it.
-4. **Keep the claim current.** If you change branch or worktree, update the item.
-   If you stop the work before it is merged, remove the branch and worktree from
-   the item, and leave the item.
-5. **When the work is done, delete the item.** The work is done when it is
-   committed and merged into local `main`. Delete the item in the merge, or in a
-   commit on `main` right after the merge. Do not delete it before then (when the
-   work is only committed, or only verified). An item that stays after its merge
-   tells other agents that the work is still open.
-
-Change `TODO.md` on `main`, where all agents can see it: claim the item there before
-you create the worktree.
+1. **Look for free work:** `gh issue list -R kownip/<repo> --search "-label:\"in progress\" -label:\"not planned\""`. The owner says
+   what comes first; with no word, the highest priority does.
+2. **Make your worktree** (feature work never runs on `main`, unless the user tells you to), and take the issue in it:
+   `node scripts/dev/claim-issue.mjs take 12`. For another repo add `--repo kownip/kownip-apple`, and run it from there by its full path.
+   The script writes the claim as a comment, adds the label "in progress" and the assignee. When two sessions take an issue in the
+   same moment, the first comment counts and the other session is told so.
+3. **"Taken" means stop.** Choose another issue. An "in progress" issue whose work seems to have ended can be a session that died: look at the
+   branch, and ask the owner before you release it for that branch (`release 12 --branch <its branch>`).
+4. **Read the other claimed issues** of the repo. If one changes the same code as yours, tell the user before you start.
+5. **The pull request closes the issue:** write "Closes #12" in it. If you stop before the merge, write on the issue what is left,
+   and `release` it.
 
 ## Git worktrees
 
@@ -83,7 +80,7 @@ its work is verified or reviewed.
 
 1. Run the quick build check of `AGENTS.md` for the area touched. The full tests wait for the weekly run.
 2. Commit, push the branch, open a pull request and merge it (see "Branching and pushing"). Alpha has no review.
-3. Delete the item from `TODO.md` (see "Claim the work").
+3. Check that the merge closed the issue (see "Claim the work").
 4. Remove the worktree with the removal tool, and delete the merged branch. The
    worktree's own `target/` and `node_modules` go with it. If the directory is still
    there afterwards (ignored files can block removal), delete it.
@@ -98,8 +95,8 @@ Do not remove a worktree whose merge failed or whose verification did not pass.
 
 When work is finished, or the user asks you to commit, merge or push, spawn one subagent on **Sonnet**
 (`model: "sonnet"`) and give it the whole job: the quick build check of `AGENTS.md`, the
-commit, the merge into the target branch, the push to `main` if asked, the `TODO.md`
-item removal, and the worktree and branch cleanup. If Sonnet is unavailable or the
+commit, the merge into the target branch, the push to `main` if asked, the issue
+closed, and the worktree and branch cleanup. If Sonnet is unavailable or the
 subagent cannot complete the job, inspect the current git state and finish the
 requested work yourself. Continue from the state the subagent left; do not repeat
 completed steps.

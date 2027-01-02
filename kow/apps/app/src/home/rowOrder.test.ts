@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { MAX_ORDER, bounded, moveRow, orderRows } from './rowOrder'
+import { MAX_ORDER, bounded, isRowShown, moveRow, orderRows, showRow } from './rowOrder'
 
 const FIXED = ['row:continue', 'row:just_added', 'row:top_rated']
 const ALL = [...FIXED, 'collection:c1', 'library:l1', 'library:l2', 'library:l3']
@@ -81,4 +81,18 @@ test('an order stays inside the limit of moss: ids of rows that are gone leave f
   expect(next[0]).toBe('library:gone0')
   const many = Array.from({ length: MAX_ORDER + 5 }, (_, i) => `library:l${i}`)
   expect(bounded(many, many)).toEqual(many.slice(0, MAX_ORDER))
+})
+
+test('each row shows until it is turned off, and turned on again it is as if it was never changed', () => {
+  expect(ALL.filter((row) => !isRowShown({}, row))).toEqual([])
+  const off = showRow({ 'library:gone': false }, ALL, 'library:l2', false)
+  expect(ALL.filter((row) => !isRowShown(off, row))).toEqual(['library:l2'])
+  expect(showRow(off, ALL, 'library:l2', true)).toEqual({ 'library:gone': false })
+})
+
+test('the rows that are off stay inside the limit of moss: the ids of rows that are gone leave first', () => {
+  const gone = Object.fromEntries(Array.from({ length: MAX_ORDER - 1 }, (_, i) => [`library:gone${i}`, false]))
+  const next = showRow(showRow(gone, ALL, 'library:l1', false), ALL, 'library:l2', false)
+  expect(Object.keys(next)).toHaveLength(MAX_ORDER)
+  expect(ALL.filter((row) => !isRowShown(next, row))).toEqual(['library:l1', 'library:l2'])
 })

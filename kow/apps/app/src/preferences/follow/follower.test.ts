@@ -5,6 +5,7 @@ import { CARD_SIZE } from '../../cardSize'
 import { DASHBOARD, PREFS, SETTINGS_ADVANCED, type Prefs } from '../../portalPrefs'
 import { CALENDAR_ENABLED, CALENDAR_VIEW, CALENDAR_WEEK_START, HOME_LAYOUT, PINS, SEARCH_VIEW } from '../../storageKeys'
 import { BADGE_CHOICES } from '../../badges/model'
+import { DISCOVER_CHOICES } from '../../discover/topics'
 import { SWIPES, type SwipeSettings } from '../../title/swipeActions'
 import { FOLLOWED } from './docs'
 import { useSaveFailed } from './failedSaves'
@@ -196,6 +197,16 @@ test('a value moss refuses keeps the local value, is logged, and does not stop l
   expect(readStored(CARD_SIZE)).toBe('large')
 })
 
+test('Discover pins of an older kownip are read as today\'s, and a save of another field does not send them as they were', async () => {
+  moss.docs.set('discover', { version: 1, pinned: [{ type: 'anime' }, { type: 'series', language: 'fr', genre: 'Noir' }, { type: 'films' }] })
+  await signIn()
+  const pinned = [{ type: 'shows', genre: 'anime' }, { type: 'shows', genre: 'noir', language: 'fr' }]
+  expect(readStored(DISCOVER_CHOICES)).toEqual({ pinned })
+  writeStored(DISCOVER_CHOICES, { ...readStored(DISCOVER_CHOICES), view: 'wall' })
+  await followers.at(-1)!.idle()
+  expect(moss.docs.get('discover')).toEqual({ version: 1, pinned, view: 'wall' })
+})
+
 test('a clear of the recent searches follows the user as an empty list', async () => {
   moss.docs.set('recent-searches', { version: 1, items: ['a'] })
   await signIn()
@@ -314,7 +325,7 @@ test('a browser with no recorded owner (settings from before the record) goes to
 /* `home` is an exact document: the local key says what moss has, and nothing else. */
 const HOME = 'home'
 const failures = () => {
-  const { result } = renderHook(() => ({ order: useSaveFailed(HOME, ['rowOrder', 'customOrder']), banner: useSaveFailed(HOME, ['heroBanner']) }))
+  const { result } = renderHook(() => ({ order: useSaveFailed(HOME, ['customOrder', 'shownRows']), banner: useSaveFailed(HOME, ['heroBanner']) }))
   return result
 }
 
@@ -337,9 +348,9 @@ test('the layout of Home is unknown until moss answers, and known after an answe
 })
 
 test('the layout of Home follows the user, and a field that moss lacks goes back to its default', async () => {
-  moss.docs.set(HOME, { version: 1, heroBanner: false, rowOrder: 'custom', customOrder: ['library:l1', 'row:continue'] })
+  moss.docs.set(HOME, { version: 1, heroBanner: false, customOrder: ['library:l1', 'row:continue'], shownRows: { 'row:continue': false } })
   const follower = await signIn()
-  expect(readStored(HOME_LAYOUT)).toEqual({ heroBanner: false, rowOrder: 'custom', customOrder: ['library:l1', 'row:continue'] })
+  expect(readStored(HOME_LAYOUT)).toEqual({ heroBanner: false, customOrder: ['library:l1', 'row:continue'], shownRows: { 'row:continue': false } })
   moss.docs.set(HOME, { version: 1, customOrder: ['library:l1'] })
   follower.changed([HOME])
   await follower.idle()
@@ -350,28 +361,28 @@ test('the layout of Home follows the user, and a field that moss lacks goes back
 test('fast moves are saved in order: the last one is what moss has, with fewer saves than moves', async () => {
   const follower = await signIn()
   const rows = Array.from({ length: 9 }, (_, i) => `library:l${i}`)
-  for (let i = 0; i < 9; i++) writeStored(HOME_LAYOUT, { rowOrder: 'custom', customOrder: rows.toSpliced(0, 1).toSpliced(i, 0, rows[0]!) })
+  for (let i = 0; i < 9; i++) writeStored(HOME_LAYOUT, { customOrder: rows.toSpliced(0, 1).toSpliced(i, 0, rows[0]!) })
   await follower.idle()
   const last = [...rows.slice(1), rows[0]]
-  expect(moss.docs.get(HOME)).toEqual({ version: 1, rowOrder: 'custom', customOrder: last })
+  expect(moss.docs.get(HOME)).toEqual({ version: 1, customOrder: last })
   expect(readStored(HOME_LAYOUT)?.customOrder).toEqual(last)
   expect(moss.puts(HOME).length).toBeLessThanOrEqual(2)
 })
 
 test('a save of Home that fails is taken back and reported for that setting only, until the next change', async () => {
-  moss.docs.set(HOME, { version: 1, rowOrder: 'custom', customOrder: ['library:a', 'library:b'] })
+  moss.docs.set(HOME, { version: 1, customOrder: ['library:a', 'library:b'] })
   const follower = await signIn()
   const failed = failures()
   moss.refuse.set(HOME, 500)
-  writeStored(HOME_LAYOUT, { rowOrder: 'custom', customOrder: ['library:b', 'library:a'] })
+  writeStored(HOME_LAYOUT, { customOrder: ['library:b', 'library:a'] })
   await act(() => follower.idle())
-  expect(readStored(HOME_LAYOUT)).toEqual({ rowOrder: 'custom', customOrder: ['library:a', 'library:b'] })
+  expect(readStored(HOME_LAYOUT)).toEqual({ customOrder: ['library:a', 'library:b'] })
   expect(failed.current).toEqual({ order: true, banner: false })
   moss.refuse.delete(HOME)
-  act(() => writeStored(HOME_LAYOUT, { rowOrder: 'default', customOrder: ['library:a', 'library:b'] }))
+  act(() => writeStored(HOME_LAYOUT, { customOrder: ['library:a', 'library:b'], shownRows: { 'library:a': false } }))
   expect(failed.current.order).toBe(false)
   await follower.idle()
-  expect(moss.docs.get(HOME)).toMatchObject({ rowOrder: 'default' })
+  expect(moss.docs.get(HOME)).toEqual({ version: 1, customOrder: ['library:a', 'library:b'], shownRows: { 'library:a': false } })
 })
 
 test('a failed save with a newer change behind it is not taken back: the newer save sends both', async () => {
@@ -380,14 +391,14 @@ test('a failed save with a newer change behind it is not taken back: the newer s
   const saved = moss.fetch.getMockImplementation()!
   moss.fetch.mockImplementation(async (url, init) => {
     const answer = await saved(url, init)
-    if (init?.method === 'PUT' && moss.refuse.delete(HOME)) writeStored(HOME_LAYOUT, { ...readStored(HOME_LAYOUT), continueWatching: false })
+    if (init?.method === 'PUT' && moss.refuse.delete(HOME)) writeStored(HOME_LAYOUT, { ...readStored(HOME_LAYOUT), shownRows: { 'row:continue': false } })
     return answer
   })
   writeStored(HOME_LAYOUT, { heroBanner: false })
   await follower.idle()
   await follower.idle()
-  expect(moss.docs.get(HOME)).toEqual({ version: 1, heroBanner: false, continueWatching: false })
-  expect(readStored(HOME_LAYOUT)).toEqual({ heroBanner: false, continueWatching: false })
+  expect(moss.docs.get(HOME)).toEqual({ version: 1, heroBanner: false, shownRows: { 'row:continue': false } })
+  expect(readStored(HOME_LAYOUT)).toEqual({ heroBanner: false, shownRows: { 'row:continue': false } })
 })
 
 test('an answer that is older than what another tab just wrote does not replace it', async () => {

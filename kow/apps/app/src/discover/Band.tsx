@@ -1,4 +1,6 @@
 // The rows of Discover in each view: a band of staggered tiles (tiling.ts), a line that scrolls sideways, and all rows mixed on a wall.
+import { Link } from 'react-router'
+import { ChevronIcon } from '@kow/shared'
 import { becauseText } from './because'
 import { TitleTile, useTiles, type Item, type Row } from './Tile'
 import { bandFor, mixed, placed, seedOf, sizeFor, type Tile } from './tiling'
@@ -7,24 +9,25 @@ import './Band.css'
 const place = ([x, y, w, h]: Tile, width: number, height: number) =>
   ({ left: `${(x / width) * 100}%`, top: `${(y / height) * 100}%`, width: `${(w / width) * 100}%`, height: `${(h / height) * 100}%` })
 
-function RowHead({ row }: { row: Row }) {
+/** `more`: the query of the page with more of the row, which its name opens. */
+function RowHead({ row, more }: { row: Row; more: string | undefined }) {
   return (
     <div className="dv-head">
-      <h2 id={`dv-${row.id}`}>{row.title}</h2>
+      <h2 id={`dv-${row.id}`}>{more ? <Link to={{ search: more }} state={{ fromTop: true }}><span>{row.title}</span><ChevronIcon /></Link> : row.title}</h2>
       {row.because.length > 0 && <p>{becauseText(row.because)}</p>}
     </div>
   )
 }
 
 /** `seed` decides the pattern: another one each time moss makes the page again. */
-export function Band({ row, width, seed, onOpen }: { row: Row; width: number; seed: string; onOpen: (item: Item) => void }) {
+export function Band({ row, more, width, seed, onOpen }: { row: Row; more?: string; width: number; seed: string; onOpen: (item: Item) => void }) {
   const number = seedOf(`${row.id} ${seed}`)
   const band = bandFor(row.items.length, sizeFor(width), number)
   const items = placed(row.items, row.best, band.tiles, number)
   const { corner, requested } = useTiles(row.items)
   return (
     <section className="dv-row" aria-labelledby={`dv-${row.id}`}>
-      <RowHead row={row} />
+      <RowHead row={row} more={more} />
       <ul className="dv-band" data-corner={corner} style={{ aspectRatio: `${band.width} / ${band.height}` }}>
         {items.map((item, i) => {
           const tile = band.tiles[i]!
@@ -41,11 +44,11 @@ export function Band({ row, width, seed, onOpen }: { row: Row; width: number; se
 }
 
 /** A row as one line of wide pictures. */
-export function Shelf({ row, onOpen }: { row: Row; onOpen: (item: Item) => void }) {
+export function Shelf({ row, more, onOpen }: { row: Row; more?: string; onOpen: (item: Item) => void }) {
   const { corner, requested } = useTiles(row.items)
   return (
     <section className="dv-row" aria-labelledby={`dv-${row.id}`}>
-      <RowHead row={row} />
+      <RowHead row={row} more={more} />
       <ul className="dv-shelf" data-corner={corner}>
         {row.items.map((item) => (
           <li key={item.id} data-best={item.id === row.best ? '' : undefined}>

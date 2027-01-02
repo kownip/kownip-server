@@ -12,8 +12,7 @@ use moss_platform::identity::{self, CurrentUser};
 use serde::Serialize;
 
 use super::build::{LEAST_VOTES, SHORTEST_ROW};
-use super::taste::World;
-use super::topic::{languages, Era, Language, Topic, ERAS};
+use super::topic::{Era, Language, Topic, Type, ERAS};
 use super::{taste, Reader, Reason, RowKind, Work};
 use crate::http::HitJson;
 use crate::{Handler, Scope};
@@ -35,6 +34,8 @@ struct RowJson {
     id: String,
     kind: RowKind,
     title: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    topic: Option<Topic>,
     because: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     best: Option<String>,
@@ -119,10 +120,29 @@ struct MatchJson {
     because: Vec<String>,
 }
 
+/// A genre of a type.
+#[derive(Debug, Serialize)]
+struct GenreJson {
+    id: String,
+    name: &'static str,
+}
+
+/// The genres someone can choose from on the pages of a type.
+fn genres(of: Type) -> Vec<GenreJson> {
+    let choices = of.choices().into_iter();
+    choices
+        .map(|genre| GenreJson {
+            id: genre.genre_id(),
+            name: genre.heading(),
+        })
+        .collect()
+}
+
 #[derive(Debug, Serialize)]
 struct DiscoverJson {
     status: Status,
     built_at: Option<String>,
+    genres: Vec<GenreJson>,
     languages: Vec<&'static Language>,
     eras: &'static [Era],
     rows: Vec<RowJson>,
@@ -166,8 +186,8 @@ impl Handler {
                     continue;
                 }
             };
-            // Of one language or era, a page is made when someone opens it.
-            let topics = World::ALL.map(|world| Some(Topic::of(world)));
+            // Of one genre, language or era, a page is made when someone opens it.
+            let topics = Type::ALL.map(|of| Some(Topic::of(of)));
             for topic in std::iter::once(None).chain(topics) {
                 reader.topic = topic;
                 if let Err(error) = discover.refresh(&reader, user.shown_name()).await {
@@ -182,28 +202,35 @@ impl Handler {
 fn topic(request: &Request) -> Result<Option<Topic>, Failure> {
     let values = QueryString::parse(request.uri().query().unwrap_or_default())?;
     let given = |name: &str| values.get(name).filter(|value| !value.is_empty());
-    let refused = |field: &'static str, allowed: Vec<&'static str>| {
+    let refused = |field: &'static str, allowed: Vec<String>| {
         let message = format!("{field} must be one of {}", allowed.join(", "));
         api::Invalid::new(field, api::Expected::OneOf, api::Got::Unknown)
             .allowed(allowed)
             .error(api::codes::INVALID_KIND, message)
     };
-    let world = match given("type") {
-        Some(name) => World::ALL.into_iter().find(|world| world.id() == name),
-        None if given("language").is_none() && given("era").is_none() => return Ok(None),
+    let narrows = ["genre", "language", "era"];
+    let of = match given("type") {
+        Some(name) => Type::ALL.into_iter().find(|of| of.id() == name),
+        None if narrows.iter().all(|name| given(name).is_none()) => return Ok(None),
         None => None,
     };
-    let Some(world) = world else {
-        return Err(refused("type", World::ALL.map(World::id).to_vec()).into());
+    let Some(of) = of else {
+        let ids = Type::ALL.map(|of| of.id().to_string());
+        return Err(refused("type", ids.to_vec()).into());
     };
-    let mut topic = Topic::of(world);
+    let mut topic = Topic::of(of);
+    if let Some(id) = given("genre") {
+        let in_it = topic.in_genre(id);
+        topic = in_it.ok_or_else(|| refused("genre", of.genre_ids()))?;
+    }
     if let Some(code) = given("language") {
-        let codes = || languages(world).iter().map(|l| l.code).collect();
+        let languages = topic.languages();
+        let codes = languages.iter().map(|l| l.code.to_string()).collect();
         let in_it = topic.in_language(code);
-        topic = in_it.ok_or_else(|| refused("language", codes()))?;
+        topic = in_it.ok_or_else(|| refused("language", codes))?;
     }
     if let Some(id) = given("era") {
-        let ids = || ERAS.iter().map(|era| era.id).collect();
+        let ids = || ERAS.iter().map(|era| era.id.to_string()).collect();
         let in_it = topic.in_era(id);
         topic = in_it.ok_or_else(|| refused("era", ids()))?;
     }
@@ -218,7 +245,8 @@ pub(crate) async fn discover(
     request: Request,
 ) -> Result<Response, Failure> {
     let topic = topic(&request)?;
-    let languages = topic.as_ref().map_or_else(Vec::new, |t| languages(t.world));
+    let languages = topic.as_ref().map_or_else(Vec::new, Topic::languages);
+    let genres = topic.as_ref().map_or_else(Vec::new, |t| genres(t.of));
     let Some(discover) = &h.discover else {
         return Err(api::no_endpoint().into());
     };
@@ -247,6 +275,7 @@ pub(crate) async fn discover(
         let none = DiscoverJson {
             status,
             built_at: None,
+            genres,
             languages,
             eras: ERAS,
             rows: Vec::new(),
@@ -302,10 +331,19 @@ pub(crate) async fn discover(
                 id: row.id,
                 kind: row.kind,
                 title: row.title,
+                topic: row.topic,
                 because: Reason::names(row.because, &scope),
             }
         })
-        .filter(|row| row.items.len() >= SHORTEST_ROW)
+        .filter(|row| {
+            // A genre with two titles is still that genre.
+            let least = if row.kind == RowKind::Group {
+                1
+            } else {
+                SHORTEST_ROW
+            };
+            row.items.len() >= least
+        })
         .collect();
     // Empty because TMDB did not answer, not because there is nothing to show.
     let status = match status {
@@ -315,6 +353,7 @@ pub(crate) async fn discover(
     let page = DiscoverJson {
         status,
         built_at: Some(at.rfc3339()),
+        genres,
         languages,
         eras: ERAS,
         rows,

@@ -236,6 +236,8 @@ Components on top:
   right while it is on, because a wash would read as the chosen value of a picker. Menus never nest. `triggerMaterial` puts a chrome
   role on the trigger, for an icon trigger that is quiet at rest and glass on hover (the title page's `.quiet`
   buttons: the `control` role with its fill, blur and edge switched off until hover, focus or open).
+  `search` puts a field over a long list (more than 12 entries): it has the focus at once with a mouse, Enter takes the first match, and a
+  letter on an entry goes on with the search. On a touch screen the keyboard waits for a tap on the field.
   `container` (a ref) draws the panel into that element instead of `<body>`: the player passes its root, since a
   fullscreen element draws nothing outside itself.
 - **AuthCard** (`AuthCard.tsx`): the pre-app card (login, admins only). Backdrop, mark, one `Surface` panel; no new tokens. See `PAGES.md`.

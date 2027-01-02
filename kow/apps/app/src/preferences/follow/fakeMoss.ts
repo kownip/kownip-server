@@ -18,6 +18,8 @@ const isWidget = (v: unknown) => {
   return named(id, 32) && named(size, 32) && (option === undefined || named(option, 128)) && Object.keys(rest).length === 0
 }
 
+const isHomeRow = (v: unknown) => typeof v === 'string' && /^(row|collection|library):[A-Za-z0-9_-]{1,128}$/.test(v)
+
 /** The fields each key names, and whether a value fits (the same limits as the spec). */
 const SHAPES: Record<string, Record<string, (v: unknown) => boolean>> = {
   appearance: {
@@ -50,7 +52,10 @@ const SHAPES: Record<string, Record<string, (v: unknown) => boolean>> = {
     look: (v) => v === 'dark' || v === 'light' || v === 'accent',
     ratingIn: (v) => !!v && Object.entries(v).every(([place, on]) => (place === 'discover' || place === 'home') && typeof on === 'boolean'),
   },
-  discover: { pinned: (v) => Array.isArray(v) && v.length <= 20 },
+  discover: {
+    view: (v) => typeof v === 'string',
+    pinned: (v) => Array.isArray(v) && v.length <= 20 && v.every((pin: { type: string; genre?: string }) => ['movies', 'shows'].includes(pin.type) && /^[a-z-]+$/.test(pin.genre ?? 'all')),
+  },
   calendar: {
     enabled: (v) => typeof v === 'boolean',
     view: (v) => v === 'month' || v === 'week' || v === 'list',
@@ -59,9 +64,12 @@ const SHAPES: Record<string, Record<string, (v: unknown) => boolean>> = {
   },
   home: {
     heroBanner: (v) => typeof v === 'boolean',
-    continueWatching: (v) => typeof v === 'boolean',
-    rowOrder: (v) => v === 'default' || v === 'custom',
-    customOrder: (v) => Array.isArray(v) && v.length <= 200 && new Set(v).size === v.length && v.every((id) => typeof id === 'string' && /^(row|collection|library):[A-Za-z0-9_-]{1,128}$/.test(id)),
+    customOrder: (v) => Array.isArray(v) && v.length <= 200 && new Set(v).size === v.length && v.every(isHomeRow),
+    shownRows: (v) => {
+      if (typeof v !== 'object' || v === null || Array.isArray(v)) return false
+      const rows = Object.entries(v)
+      return rows.length <= 200 && rows.every(([id, on]) => isHomeRow(id) && typeof on === 'boolean')
+    },
   },
 }
 

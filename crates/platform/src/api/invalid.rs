@@ -89,7 +89,7 @@ pub struct Invalid {
     #[serde(skip_serializing_if = "Option::is_none")]
     max: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    allowed: Option<Vec<&'static str>>,
+    allowed: Option<Vec<Cow<'static, str>>>,
 }
 
 impl Invalid {
@@ -127,8 +127,11 @@ impl Invalid {
     }
 
     /// The values the field takes.
-    pub fn allowed(mut self, allowed: impl IntoIterator<Item = &'static str>) -> Invalid {
-        self.allowed = Some(allowed.into_iter().collect());
+    pub fn allowed<T: Into<Cow<'static, str>>>(
+        mut self,
+        allowed: impl IntoIterator<Item = T>,
+    ) -> Invalid {
+        self.allowed = Some(allowed.into_iter().map(Into::into).collect());
         self
     }
 

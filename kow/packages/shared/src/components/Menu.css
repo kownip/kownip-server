@@ -102,6 +102,20 @@
   background: color-mix(in srgb, var(--text) 20%, transparent);
 }
 
+/* A search over a long list: the field stays, and the list scrolls under it. A fixed width, so that fewer entries do not make it narrower. */
+.menu.has-search { display: flex; flex-direction: column; gap: 6px; width: 280px; overflow: hidden; }
+.menu .menu-search { display: flex; flex: none; align-items: center; gap: 10px; height: 40px; padding: 0 12px; border-radius: var(--radius-item); background: var(--well); color: var(--muted); cursor: text; }
+.menu .menu-search svg { flex: none; width: 18px; height: 18px; }
+.menu .menu-search input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: none; color: var(--text); font: inherit; font-size: var(--fs-sm); }
+.menu .menu-search input::placeholder { color: var(--muted); }
+.menu .menu-search:focus-within:where([data-input-mode="keyboard"] *) { box-shadow: inset 0 0 0 2px var(--text); }
+.menu .menu-list { display: grid; flex: 0 1 auto; gap: 2px; align-content: start; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--control) transparent; }
+/* The entry that Enter takes. */
+.menu .menu-search:has(input:focus):not(:has(input:placeholder-shown)) + .menu-list > :first-child { background: color-mix(in srgb, var(--text) 12%, transparent); }
+.menu .menu-none { margin: 0; color: var(--muted); font-size: var(--fs-sm); }
+.menu .menu-none:empty { display: none; }
+.menu .menu-none:not(:empty) { padding: 4px 12px 10px; }
+
 .menu .menu-foot {
   padding: 8px 14px 6px;
   color: var(--faint);

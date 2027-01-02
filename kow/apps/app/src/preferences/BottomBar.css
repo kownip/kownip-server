@@ -1,5 +1,4 @@
 /* Layout > Bottom bar (BottomBar.tsx). */
-.bb-count { color: var(--muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
 /* The picture is only as high as the bar needs, so that the list is in view with it. */
 .pf-stage-art:has(.bb-bar) { height: 112px; }
 .pf-stage-scene:has(> .bb-bar) { position: relative; padding-inline: 6px; }

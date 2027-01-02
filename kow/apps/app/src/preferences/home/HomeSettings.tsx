@@ -1,20 +1,8 @@
-// The controls of Layout > Home that work: Hero banner, Continue watching and Row order. Home reads the same values (home/layout.ts).
-import { Segmented, Switch } from '@kow/shared'
+// The switch of Layout > Home. Home reads the same value (home/layout.ts).
+import { Switch } from '@kow/shared'
 import { useHomeLayout } from '../../home/layout'
 
 export function HeroBannerSwitch() {
   const [{ known, heroBanner }, change] = useHomeLayout()
   return <Switch label="Hero Banner" checked={heroBanner} disabled={!known} onChange={(on) => change(() => ({ heroBanner: on }))} />
-}
-
-export function ContinueWatchingSwitch() {
-  const [{ known, continueWatching }, change] = useHomeLayout()
-  return <Switch label="Continue Watching" checked={continueWatching} disabled={!known} onChange={(on) => change(() => ({ continueWatching: on }))} />
-}
-
-const ORDERS = { default: 'Default', custom: 'Custom' }
-
-export function RowOrderChoice() {
-  const [{ known, rowOrder }, change] = useHomeLayout()
-  return <Segmented label="Row Order" options={Object.keys(ORDERS)} labels={ORDERS} value={rowOrder} disabled={!known} onChange={(to) => change(() => ({ rowOrder: to as keyof typeof ORDERS }))} />
 }

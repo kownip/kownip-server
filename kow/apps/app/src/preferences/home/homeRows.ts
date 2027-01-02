@@ -3,41 +3,38 @@ import { useQuery } from '@tanstack/react-query'
 import { librariesQuery, useAuth } from '@kow/shared'
 import { homeScope } from '../../home/homeCopy'
 import { useHomeLayout } from '../../home/layout'
-import { CONTINUE_ROW, orderRows, rowKey, type RowKey } from '../../home/rowOrder'
+import { CONTINUE_ROW, isRowShown, orderRows, rowKey, type RowKey } from '../../home/rowOrder'
 import { allRows, rowQuery, shelvesOf, type DeferredRow } from '../../home/useHomeRows'
 import { titleCount } from '../../libraries/model'
 import { homeCollectionsQuery } from '../../queries/rows'
 import { continueQuery } from '../../queries/titles'
 
 /** `library` is the name of the library that a collection is in: two libraries can have a collection of the same name. */
-export interface NamedRow { key: RowKey; name: string; kind: DeferredRow['kind']; library?: string }
+export interface NamedRow { key: RowKey; name: string; kind: DeferredRow['kind']; library?: string; on: boolean }
 
-/** The rows of the person's Home for the settings page: every one that Home can show, in the default order (`all`), and
-    the ones that show in the order that is chosen (`shown`). Continue watching is in `shown` only while it is on. */
+/** Every row that the person's Home can show, for the settings page: in the default order (`all`) and in the person's order
+    (`rows`). `changed`: one of them is off, or is not where it is by default. */
 export function useHomeRowList() {
   const [layout, change] = useHomeLayout()
   const libraries = useQuery({ ...librariesQuery(), staleTime: 60_000 })
   const collections = useQuery(homeCollectionsQuery())
-  const rows = useMemo(() => {
+  const { customOrder, shownRows } = layout
+  const all = useMemo(() => {
     const [inside, places] = [collections.data?.items ?? [], libraries.data?.items ?? []]
     const names = new Map(places.map((l) => [l.id, l.name]))
     const libraryOf = new Map(inside.map((c) => [c.id, names.get(c.library_id)]))
     return allRows(shelvesOf(inside, places)).map((row): NamedRow => ({
       key: rowKey(row), name: row.name, kind: row.kind, library: row.kind === 'collection' ? libraryOf.get(row.id) : undefined,
+      on: isRowShown(shownRows, rowKey(row)),
     }))
-  }, [collections.data, libraries.data])
-  const { continueWatching, customOrder, rowOrder } = layout
-  const ordered = useMemo(() => {
-    const byKey = new Map(rows.map((row) => [row.key, row]))
-    const list = (saved: readonly RowKey[]) => orderRows(saved, rows.map((row) => row.key))
-      .flatMap((key) => { const row = byKey.get(key); return row && (key !== CONTINUE_ROW || continueWatching) ? [row] : [] })
-    return { custom: list(customOrder), standard: list([]) }
-  }, [continueWatching, customOrder, rows])
+  }, [collections.data, libraries.data, shownRows])
+  const rows = useMemo(() => {
+    const byKey = new Map(all.map((row) => [row.key, row]))
+    return orderRows(customOrder, [...byKey.keys()]).flatMap((key) => byKey.get(key) ?? [])
+  }, [all, customOrder])
   return {
-    layout, change,
-    all: rows,
-    ...ordered,
-    shown: rowOrder === 'custom' ? ordered.custom : ordered.standard,
+    heroBanner: layout.heroBanner, change, all, rows,
+    changed: rows.some((row, i) => row.key !== all[i]!.key || row.on !== isRowShown({}, row.key)),
     pending: !layout.known || libraries.isPending || collections.isPending,
     failed: [libraries, collections].find((q) => q.isLoadingError),
   }

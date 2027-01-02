@@ -49,7 +49,13 @@ export interface FollowedDoc {
 /** A stored document as the follower sees it: it only hands it from `pull` to `upload`. */
 export type StoredDoc = Readonly<Record<string, unknown>>
 
-export function followDoc<D extends PreferenceDoc>(key: string, empty: D, parts: readonly Part<D>[], { exact = false }: { exact?: boolean } = {}): FollowedDoc {
+/** `upgrade` writes what an older kownip stored in the way that moss takes now. A save sends the whole document, so without it moss
+    would refuse a change of another field. */
+export function followDoc<D extends PreferenceDoc>(key: string, empty: D, parts: readonly Part<D>[], { exact = false, upgrade = (doc) => doc }: { exact?: boolean; upgrade?: (doc: D) => D } = {}): FollowedDoc {
+  const load = async () => {
+    const doc = await loadFollowedPreference<D>(key)
+    return doc && upgrade(doc)
+  }
   const read = (): Fields<D> => Object.assign({}, ...parts.map((part) => part.read()))
   return {
     key,
@@ -60,7 +66,7 @@ export function followDoc<D extends PreferenceDoc>(key: string, empty: D, parts:
     // What is stored came from `pull` or `patch` of this document, so it is a D.
     apply: (stored, skip) => parts.forEach((part) => part.apply(stored as unknown as D, skip)),
     pull: async (begin, end) => {
-      const doc = await loadFollowedPreference<D>(key)
+      const doc = await load()
       if (doc === undefined && !exact) return undefined
       const skipped = begin()
       try {
@@ -74,7 +80,7 @@ export function followDoc<D extends PreferenceDoc>(key: string, empty: D, parts:
       const mine = read()
       // The names come from `read`, so they are fields of D; TypeScript cannot follow a name through `Object.fromEntries`.
       const changed = Object.fromEntries(Object.entries(mine).filter(([name]) => names.has(name))) as Fields<D>
-      const current = (await loadFollowedPreference<D>(key)) ?? empty
+      const current = (await load()) ?? empty
       const next = { ...current, ...changed, version: 1 as const }
       await savePreference(key, next)
       return next

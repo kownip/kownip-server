@@ -36,8 +36,9 @@ const MAX_LANGUAGE: usize = 32;
 const MAX_ID: usize = 128;
 /// Most library ids pinned to Browse.
 pub(super) const MAX_PINS: usize = 100;
-/// Most rows in the person's own order of Home. The client keeps the ids of rows
-/// that the person cannot see now, so this is more than Home ever shows.
+/// Most rows in the person's own order of Home, and most rows in `shownRows`.
+/// The client keeps the ids of rows that the person cannot see now, so this is
+/// more than Home ever shows.
 pub(super) const MAX_HOME_ROWS: usize = 200;
 /// Most widgets on the portal's Dashboard, and the longest name of a widget and
 /// of a size. The portal knows the names; moss checks only how they are written.
@@ -52,14 +53,13 @@ const CARD_SIZES: &[&str] = &["compact", "medium", "large", "x-large"];
 const SEARCH_VIEWS: &[&str] = &["list", "cards"];
 const SUBTITLE_MODES: &[&str] = &["off", "foreign_only", "always"];
 const SWIPE_ACTIONS: &[&str] = &["none", "play", "restart", "watched", "search"];
-const DISCOVER_TYPES: &[&str] = &["anime", "series", "films", "cartoons"];
+const DISCOVER_TYPES: &[&str] = &["movies", "shows"];
 const DISCOVER_ERAS: &[&str] = &["2020s", "2010s", "2000s", "1990s", "1980s", "before-1980"];
 /// How the Discover page shows its titles.
 const DISCOVER_VIEWS: &[&str] = &["bands", "wall", "shelves"];
 /// The most pins on the Discover page.
 const MAX_TOPICS: usize = 20;
 const CALENDAR_VIEWS: &[&str] = &["month", "week", "list"];
-const ROW_ORDERS: &[&str] = &["default", "custom"];
 const ROW_KINDS: &[&str] = &["row", "collection", "library"];
 const WEEK_STARTS: &[&str] = &["auto", "sunday", "monday"];
 /// The badges a poster can show; the names are the fields of `TitleBadges`
@@ -580,17 +580,18 @@ fn swipe_actions(map: &Map<String, Value>) -> Check {
     one_of(map, "", "rightLong", SWIPE_ACTIONS)
 }
 
-/// Home: what it shows, and the order of its rows. `customOrder` stays stored
-/// while `rowOrder` is `default`. moss does not check that a row exists: a
+/// Home: what it shows, and the order of its rows. Where a row is
+/// (`customOrder`) and whether it shows (`shownRows`) are two facts: neither
+/// says anything about the other. moss does not check that a row exists: a
 /// library can be deleted, and access to one can come back.
 fn home(map: &Map<String, Value>) -> Check {
-    top(
-        map,
-        &["heroBanner", "continueWatching", "rowOrder", "customOrder"],
-    )?;
+    top(map, &["heroBanner", "customOrder", "shownRows"])?;
     boolean(map, "", "heroBanner")?;
-    boolean(map, "", "continueWatching")?;
-    one_of(map, "", "rowOrder", ROW_ORDERS)?;
+    custom_order(map)?;
+    shown_rows(map)
+}
+
+fn custom_order(map: &Map<String, Value>) -> Check {
     let Some(order) = map.get("customOrder") else {
         return Ok(());
     };
@@ -616,6 +617,45 @@ fn home(map: &Map<String, Value>) -> Check {
                 format!("{field} is in the order twice"),
             ));
         }
+    }
+    Ok(())
+}
+
+/// The rows that the person turned on or off. A row that is not named has its
+/// own default.
+fn shown_rows(map: &Map<String, Value>) -> Check {
+    const FIELD: &str = "shownRows";
+    let Some(rows) = map.get(FIELD) else {
+        return Ok(());
+    };
+    let Value::Object(rows) = rows else {
+        return Err(fail(
+            FIELD.to_string(),
+            Expected::Object,
+            Got::Invalid,
+            format!("{FIELD} must be a JSON object"),
+        ));
+    };
+    if rows.len() > MAX_HOME_ROWS {
+        return Err(
+            Invalid::new(FIELD.to_string(), Expected::Object, Got::TooLong)
+                .max(MAX_HOME_ROWS)
+                .error(
+                    crate::codes::INVALID_PREFERENCE,
+                    format!("{FIELD} has more than {MAX_HOME_ROWS} rows"),
+                ),
+        );
+    }
+    for row in rows.keys() {
+        if !home_row_ok(row) {
+            return Err(fail(
+                join(FIELD, row),
+                Expected::String,
+                Got::Invalid,
+                format!("each name in {FIELD} must be a row such as library:5f2c"),
+            ));
+        }
+        boolean(rows, FIELD, row)?;
     }
     Ok(())
 }
@@ -659,9 +699,11 @@ fn discover(map: &Map<String, Value>) -> Check {
         one_of(pin_map, &path, "era", DISCOVER_ERAS)?;
         let is_code = |code: &str| code.len() == 2 && code.bytes().all(|b| b.is_ascii_lowercase());
         text(pin_map, &path, "language", 2, "an ISO 639-1 code", is_code)?;
-        text(pin_map, &path, "genre", 40, "a genre", |genre| {
-            !genre.trim().is_empty()
-        })?;
+        let is_slug = |id: &str| {
+            let plain = |b: u8| b.is_ascii_lowercase() || b == b'-';
+            !id.is_empty() && id.bytes().all(plain)
+        };
+        text(pin_map, &path, "genre", 40, "the id of a genre", is_slug)?;
         if pinned[..i].contains(pin) {
             return Err(fail(
                 path.clone(),

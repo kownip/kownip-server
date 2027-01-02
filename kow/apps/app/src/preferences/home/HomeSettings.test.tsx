@@ -32,44 +32,71 @@ function open(layout?: object) {
   render(<QueryClientProvider client={client}><AuthProvider><MemoryRouter><TabSection tab={LAYOUT[0]!} /></MemoryRouter></AuthProvider></QueryClientProvider>)
 }
 const setting = (id: string) => within(document.querySelector<HTMLElement>(`[data-setting="${id}"]`)!)
-const list = () => screen.findByRole('list', { name: 'Order of the Rows on Home' })
+const list = () => screen.findByRole('list', { name: 'Rows of Home' })
 const names = async () => [...(await list()).querySelectorAll('.ro-name')].map((el) => el.textContent)
 const button = (name: string) => screen.getByRole('button', { name })
+const box = (name: string) => screen.getByRole('checkbox', { name: `${name} on Home` })
+const MINE = ['library:l1', 'row:continue', 'row:just_added', 'row:top_rated', 'collection:c1', 'library:l2']
 const DEFAULT = ['Continue Watching', 'Just Added', 'Top Rated', 'Heists', 'Films', 'Shows']
 
-test('the two switches are on by default and save at once; what only planned rows had is gone', () => {
+test('one list has every row that Home can show, by name, and all are on', async () => {
+  open()
+  await waitFor(async () => expect(await names()).toEqual(DEFAULT))
+  for (const name of DEFAULT) expect(box(name)).toBeChecked()
+  expect(setting('home-rows').getByText('6 of 6')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Reset' })).toBeNull()
+  expect(document.querySelector('[data-setting="home-rows"]')).not.toHaveTextContent('Coming Soon')
+})
+
+test('the banner switch saves at once', () => {
   open()
   const hero = screen.getByRole('switch', { name: 'Hero Banner' })
   expect(hero).toBeChecked()
   fireEvent.click(hero)
-  fireEvent.click(screen.getByRole('switch', { name: 'Continue Watching' }))
-  expect(readStored(HOME_LAYOUT)).toEqual({ heroBanner: false, continueWatching: false })
-  expect(document.querySelector('[data-setting="scroll"], [data-setting="row-length"]')).toBeNull()
-  for (const id of ['hero', 'row-continue', 'row-order']) expect(setting(id).queryByText('Coming Soon')).toBeNull()
+  expect(readStored(HOME_LAYOUT)).toEqual({ heroBanner: false })
 })
 
-test('Custom lists every row that Home can show, by name; Default hides the list and keeps the order', async () => {
+test('a row that is turned off keeps its place, and the tick saves no order', async () => {
   open()
-  expect(screen.queryByRole('list', { name: 'Order of the Rows on Home' })).toBeNull()
-  fireEvent.click(screen.getByRole('radio', { name: 'Custom' }))
+  await waitFor(async () => expect(await names()).toEqual(DEFAULT))
+  fireEvent.click(box('Just Added'))
+  expect(box('Just Added')).not.toBeChecked()
+  expect(await names()).toEqual(DEFAULT)
+  expect(setting('home-rows').getByText('5 of 6')).toBeInTheDocument()
+  expect(setting('home-rows').getByRole('figure')).toHaveTextContent('The rows of Home: Continue Watching, Top Rated, Heists, Films, Shows.')
+  expect(readStored(HOME_LAYOUT)).toEqual({ shownRows: { 'row:just_added': false } })
+  fireEvent.click(box('Just Added'))
+  expect(setting('home-rows').getByRole('figure')).toHaveTextContent('The rows of Home: Continue Watching, Just Added, Top Rated, Heists, Films, Shows.')
+})
+
+test('a row that is off can be moved, and the move turns nothing on or off', async () => {
+  open({ shownRows: { 'library:l1': false } })
+  await waitFor(async () => expect(await names()).toEqual(DEFAULT))
+  fireEvent.click(button('Move Films up'))
+  expect(await names()).toEqual(['Continue Watching', 'Just Added', 'Top Rated', 'Films', 'Heists', 'Shows'])
+  expect(box('Films')).not.toBeChecked()
+  expect(readStored(HOME_LAYOUT)?.shownRows).toEqual({ 'library:l1': false })
+})
+
+test('every row can be turned off', async () => {
+  open()
+  await waitFor(async () => expect(await names()).toEqual(DEFAULT))
+  for (const name of DEFAULT) fireEvent.click(box(name))
+  expect(setting('home-rows').getByText('0 of 6')).toBeInTheDocument()
+  expect(setting('home-rows').getByRole('figure')).toHaveTextContent('Home with no rows.')
+  expect(await names()).toEqual(DEFAULT)
+})
+
+test('the buttons for a screen reader move a row, and Tab does not stop on them', async () => {
+  open()
   await waitFor(async () => expect(await names()).toEqual(DEFAULT))
   fireEvent.click(button('Move Shows up'))
   expect(await names()).toEqual(['Continue Watching', 'Just Added', 'Top Rated', 'Heists', 'Shows', 'Films'])
-  fireEvent.click(screen.getByRole('radio', { name: 'Default' }))
-  expect(screen.queryByRole('list', { name: 'Order of the Rows on Home' })).toBeNull()
-  fireEvent.click(screen.getByRole('radio', { name: 'Custom' }))
-  expect((await names()).slice(-2)).toEqual(['Shows', 'Films'])
-})
-
-test('Continue watching is in the list only while it is on, and comes back to its place', async () => {
-  open({ rowOrder: 'custom', customOrder: ['library:l1', 'row:continue', 'row:just_added', 'row:top_rated', 'collection:c1', 'library:l2'], continueWatching: false })
-  await waitFor(async () => expect(await names()).toEqual(['Films', 'Just Added', 'Top Rated', 'Heists', 'Shows']))
-  fireEvent.click(screen.getByRole('switch', { name: 'Continue Watching' }))
-  expect((await names()).slice(0, 3)).toEqual(['Films', 'Continue Watching', 'Just Added'])
+  for (const name of ['Move Shows up', 'Move Shows down']) expect(button(name)).toHaveAttribute('tabindex', '-1')
 })
 
 test('the up and down keys move a row, the focus goes with it, and the place is announced', async () => {
-  open({ rowOrder: 'custom' })
+  open()
   await waitFor(async () => expect(await names()).toEqual(DEFAULT))
   const grip = button('Move Films')
   grip.focus()
@@ -83,7 +110,7 @@ test('the up and down keys move a row, the focus goes with it, and the place is 
 })
 
 test('a button at an end does nothing, keeps the focus and says that it is off', async () => {
-  open({ rowOrder: 'custom' })
+  open()
   await waitFor(async () => expect(await names()).toEqual(DEFAULT))
   const up = button('Move Just Added up')
   up.focus()
@@ -94,22 +121,8 @@ test('a button at an end does nothing, keeps the focus and says that it is off',
   expect((await names()).slice(0, 2)).toEqual(['Just Added', 'Continue Watching'])
 })
 
-test('a run of clicks on one spot moves one row, also when another row comes under the pointer', async () => {
-  open({ rowOrder: 'custom' })
-  await waitFor(async () => expect(await names()).toEqual(DEFAULT))
-  const spot = { clientX: 600, clientY: 300 }
-  fireEvent.click(button('Move Films up'), { detail: 1, ...spot })
-  // Heists is under the pointer now, and then no button at all.
-  fireEvent.click(button('Move Heists up'), { detail: 2, ...spot })
-  fireEvent.click(await list(), { detail: 3, ...spot })
-  expect(await names()).toEqual(['Continue Watching', 'Films', 'Just Added', 'Top Rated', 'Heists', 'Shows'])
-  // A click somewhere else is about the row that is there.
-  fireEvent.click(button('Move Shows up'), { detail: 1, clientX: 600, clientY: 380 })
-  expect((await names()).slice(-2)).toEqual(['Shows', 'Heists'])
-})
-
 test('a drag by the handle drops the row where the pointer is; Escape puts it back', async () => {
-  open({ rowOrder: 'custom' })
+  open()
   await waitFor(async () => expect(await names()).toEqual(DEFAULT))
   const ol = await list()
   // jsdom has no layout: rows of 50px with 10px between them.
@@ -133,29 +146,48 @@ test('a drag by the handle drops the row where the pointer is; Escape puts it ba
   expect(ol).not.toHaveAttribute('data-dragging')
 })
 
-test('a row without titles says that Home hides it, and Reset order brings the default order back', async () => {
-  open({ rowOrder: 'custom', customOrder: ['library:l2', 'row:continue', 'library:gone'] })
-  const shows = await waitFor(() => { const row = button('Move Shows').closest('li')!; expect(row).toHaveTextContent('Library · No titles now, so Home hides it'); return row })
-  expect(shows).toBe((await list()).firstElementChild)
-  expect(button('Move Films').closest('li')).not.toHaveTextContent('No titles')
+test('the notes: a row that is on and has no titles says that Home hides it, and Continue Watching says what it keeps when it is off', async () => {
+  open({ shownRows: { 'row:continue': false } })
+  await waitFor(() => expect(box('Shows')).toHaveAccessibleDescription('Library · Hidden while empty'))
+  expect(box('Films')).toHaveAccessibleDescription('Library')
   expect(button('Move Heists')).toHaveAccessibleDescription('Collection in Films')
+  expect(box('Continue Watching')).toHaveAccessibleDescription('Each title keeps your place')
+  fireEvent.click(box('Shows'))
+  expect(box('Shows')).toHaveAccessibleDescription('Library')
+})
+
+test('Reset brings back the first order and turns every row on', async () => {
+  open({ customOrder: ['library:l2', 'row:continue', 'library:gone'], shownRows: { 'library:l1': false } })
+  await waitFor(async () => expect((await names())[0]).toBe('Shows'))
   expect(document.body).not.toHaveTextContent('gone')
-  fireEvent.click(button('Reset Order'))
+  fireEvent.click(button('Reset'))
   expect(await names()).toEqual(DEFAULT)
-  expect(screen.queryByRole('button', { name: 'Reset Order' })).toBeNull()
+  for (const name of DEFAULT) expect(box(name)).toBeChecked()
+  expect(screen.queryByRole('button', { name: 'Reset' })).toBeNull()
   expect((await list()).contains(document.activeElement)).toBe(true)
 })
 
+test('Reset is there for a tick alone', async () => {
+  open()
+  await waitFor(async () => expect(await names()).toEqual(DEFAULT))
+  fireEvent.click(box('Top Rated'))
+  expect(button('Reset')).toBeInTheDocument()
+  fireEvent.click(box('Top Rated'))
+  expect(screen.queryByRole('button', { name: 'Reset' })).toBeNull()
+})
+
 test('a failed save shows at its own setting', () => {
-  open({ rowOrder: 'custom' })
+  open()
   act(() => reportFailedSave('home', ['heroBanner']))
   expect(setting('hero').getByRole('alert')).toHaveTextContent('Couldn’t save that change.')
-  expect(setting('row-order').queryByRole('alert')).toBeNull()
+  expect(setting('home-rows').queryByRole('alert')).toBeNull()
+  act(() => reportFailedSave('home', ['shownRows']))
+  expect(setting('home-rows').getByRole('alert')).toBeInTheDocument()
 })
 
 test('a list that does not load offers to try again', async () => {
   failLibraries = true
-  open({ rowOrder: 'custom' })
+  open()
   expect(await screen.findByText("Couldn't load your rows")).toBeInTheDocument()
   failLibraries = false
   fireEvent.click(screen.getByRole('button', { name: /again|retry/i }))
@@ -163,13 +195,12 @@ test('a list that does not load offers to try again', async () => {
 })
 
 test('the pictures say what Home shows now, with the rows in the person\'s order', async () => {
-  open({ rowOrder: 'custom', customOrder: ['library:l1', 'row:continue', 'row:just_added', 'row:top_rated', 'collection:c1', 'library:l2'] })
-  await waitFor(() => expect(setting('row-order').getByRole('figure')).toHaveTextContent('The rows of Home in your own order: Films, Continue Watching, Just Added, Top Rated, Heists, Shows.'))
+  open({ customOrder: MINE, shownRows: { 'row:top_rated': false } })
+  await waitFor(() => expect(setting('home-rows').getByRole('figure')).toHaveTextContent('The rows of Home: Films, Continue Watching, Just Added, Heists, Shows.'))
   fireEvent.click(screen.getByRole('switch', { name: 'Hero Banner' }))
   expect(setting('hero').getByRole('figure')).toHaveTextContent('Home without a banner: the first row is at the top.')
   // The part that this setting lights is gone, so nothing steps back.
   expect(document.querySelectorAll('[data-setting="hero"] [data-dim]')).toHaveLength(0)
-  expect(document.querySelectorAll('[data-setting="row-continue"] [data-dim]').length).toBeGreaterThan(0)
-  // One Home in all three: each picture draws the banner as it is.
-  expect(document.querySelectorAll('.hp-banner[data-off]')).toHaveLength(3)
+  // One Home in both: each picture draws the banner as it is.
+  expect(document.querySelectorAll('.hp-banner[data-off]')).toHaveLength(2)
 })

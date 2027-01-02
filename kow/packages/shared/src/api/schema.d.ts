@@ -5323,7 +5323,7 @@ export interface paths {
         /**
          * The caller's Discover page
          * @description Rows of titles for the caller. `taste` rows come first: each is one
-         *     taste of the caller (`Adventure Anime`, `Mystery Series`), made from
+         *     taste of the caller (`Adventure Anime`, `Mystery Shows`), made from
          *     what they watched, with films and series like it that they have not
          *     seen. A taste needs two watched titles, and a title is in one `taste`
          *     row at most. One kind (anime, cartoons, series, films) has at most half
@@ -5345,14 +5345,25 @@ export interface paths {
          *     caller can see holds it, else a `discovery` hit. On a server with
          *     acquisition off, and for a user who may not search online
          *     (`admin.settings.search.online_for_users`), there are no `discovery`
-         *     hits. A row with fewer than four items is left out.
+         *     hits. A row with fewer than four items is left out, except a `group` row.
          *
-         *     With a `type` the page is of that only, and has a `genre` row for each
-         *     of its genres: first those the caller watches, then the others.
-         *     `language` and `era` narrow it, so `type=series&language=fr` has French
-         *     series by genre (noir, romance), and `type=films&era=before-1980` old
-         *     films. A page of a `type` alone is there at the first look; a narrower
-         *     one is made when it is first asked for, which takes some seconds.
+         *     With a `type` the page is of shows or movies only, and has a `genre` row
+         *     for each genre: first those the caller watches, then the others. Anime
+         *     and cartoons are a genre each, and no other genre has an animated title.
+         *
+         *     With a `genre` too, it has only the titles of that genre, in `group`
+         *     rows: `Picked for You` (`Most Popular` when the caller has watched
+         *     nothing of it), `Highest Rated`, `New Releases`, `Hidden Gems`,
+         *     `Classics` and `More to Explore`. A row with too few titles is left out,
+         *     and a small genre is in one or two rows. Anime and cartoons have
+         *     `genre` rows of their own instead, such as `adventure-anime`, and each
+         *     of these is a `genre` with `group` rows.
+         *
+         *     `language` and `era` narrow all of it, so
+         *     `type=shows&genre=noir&language=fr` has French noir shows, and
+         *     `type=movies&era=before-1980` old movies by genre. A page of a `type`
+         *     alone is there at the first look; a narrower one is made when it is
+         *     first asked for, which takes some seconds.
          */
         get: operations["getDiscover"];
         put?: never;
@@ -6923,7 +6934,7 @@ export interface paths {
                  *     | `browse` | yes | `pinnedLibraries`, `searchView` |
                  *     | `swipe-actions` | yes | `leftShort`, `leftLong`, `rightShort`, `rightLong` |
                  *     | `calendar` | yes | `enabled`, `view`, `weekStart`, `specials` |
-                 *     | `home` | yes | `heroBanner`, `continueWatching`, `rowOrder`, `customOrder` |
+                 *     | `home` | yes | `heroBanner`, `customOrder`, `shownRows` |
                  *     | `badges` | yes | `enabled`, `show`, `corner`, `look`, `ratingIn` |
                  *     | `discover` | yes | `pinned` |
                  *     | `recent-searches` | yes | `items` |
@@ -6974,7 +6985,7 @@ export interface paths {
          *     256 bytes for `swipe-actions` and the series and item keys, 64 for the
          *     language keys, 512 for `appearance` and `badges`, 1 KiB for `playback`, 2 KiB for
          *     `subtitle-style`, 16 KiB for `browse`, `recent-searches` and
-         *     `admin-portal`, and 32 KiB for `home`. All of one user's documents together may hold 2 MiB of
+         *     `admin-portal`, and 64 KiB for `home`. All of one user's documents together may hold 2 MiB of
          *     characters.
          */
         put: operations["putPreference"];
@@ -11672,7 +11683,14 @@ export interface components {
              * @description When the rows were made; null when there are none yet.
              */
             built_at: string | null;
-            /** @description The languages this `type` can be asked for in, by name. Empty for anime, and without a `type`. */
+            /** @description The genres of this `type`, by name and always in the same order. Empty without a `type`. */
+            genres: {
+                /** @example sci-fi-fantasy */
+                id: string;
+                /** @example Sci-Fi & Fantasy */
+                name: string;
+            }[];
+            /** @description The languages this page can be asked for in, by name. Empty for anime, and without a `type`. */
             languages: {
                 /** @example fr */
                 code: string;
@@ -11694,16 +11712,22 @@ export interface components {
              */
             id: string;
             /** @enum {string} */
-            kind: "taste" | "service" | "genre";
+            kind: "taste" | "service" | "genre" | "group";
             /**
-             * @example Adventure anime
+             * @example Adventure Anime
              * @example Popular on Netflix
              */
             title: string;
             /**
+             * @description The page that has more of the row: its `type` and `genre`. Of `taste`
+             *     and `genre` rows only. A client adds the `language` and the `era` of
+             *     the page that the row is on.
+             */
+            topic?: components["schemas"]["DiscoverTopic"];
+            /**
              * @description For a `taste` row, up to three titles the caller watched that made
-             *     it, and for a `genre` row up to three that they watched of it;
-             *     empty for a `service` row.
+             *     it, and for a `genre` row and `Picked for You` up to three that they
+             *     watched of it; empty for the others.
              */
             because: string[];
             /**
@@ -13525,53 +13549,54 @@ export interface components {
              */
             view?: "bands" | "wall" | "shelves";
         };
-        /**
-         * @description A mix of `getDiscover`'s parameters, and the genre that the client shows
-         *     first.
-         */
+        /** @description A mix of `getDiscover`'s parameters. */
         DiscoverTopic: {
             type: components["schemas"]["DiscoverType"];
+            /**
+             * @description The `id` of a genre.
+             * @example noir
+             */
+            genre?: string;
             /** @description A `code` of the page's `languages`. */
             language?: string;
             era?: components["schemas"]["DiscoverEra"];
-            /**
-             * @description The `title` of a `genre` row.
-             * @example Noir
-             */
-            genre?: string;
         };
-        /**
-         * @description `anime` is animation from Japan and `cartoons` all other animation, both
-         *     films and series. `series` and `films` are not animated.
-         * @enum {string}
-         */
-        DiscoverType: "anime" | "series" | "films" | "cartoons";
+        /** @enum {string} */
+        DiscoverType: "movies" | "shows";
         /**
          * @description When a film came out, or a series began.
          * @enum {string}
          */
         DiscoverEra: "2020s" | "2010s" | "2000s" | "1990s" | "1980s" | "before-1980";
-        /** @description Key `home`. What the client's Home shows, and the order of its rows. */
+        /**
+         * @description Key `home`. What the client's Home shows, and the order of its rows. A
+         *     row is its kind, a colon and its id, such as `row:continue`,
+         *     `row:just_added` or `library:{id}`. `customOrder` says where a row is
+         *     and `shownRows` whether it shows. Neither says anything about the other.
+         */
         HomePreference: {
             /** @enum {integer} */
             version: 1;
             /** @description False hides the large featured title at the top of Home. Absent: shown. */
             heroBanner?: boolean;
-            /** @description False hides the Continue watching row of Home. The watch progress stays. Absent: shown. */
-            continueWatching?: boolean;
             /**
-             * @description `custom` uses `customOrder`. Absent: `default`, the client's own order.
-             * @enum {string}
-             */
-            rowOrder?: "default" | "custom";
-            /**
-             * @description The user's own order: a row is its kind, a colon and its id, such
-             *     as `row:continue`, `row:just_added` or `library:{id}`. It stays
-             *     stored while `rowOrder` is `default`. A client skips a row it does
-             *     not know or that the user may not see, and puts a row that is not
-             *     in the list beside the row that precedes it in the default order.
+             * @description The user's own order. Absent or empty: the client's own order. A
+             *     client skips a row it does not know or that the user may not see,
+             *     and puts a row that is not in the list beside the row that
+             *     precedes it in the default order. A row that is turned off keeps
+             *     its place.
              */
             customOrder?: string[];
+            /**
+             * @description The rows that the user turned on (`true`) or off (`false`). A row
+             *     that is absent has its own default, which is on for every row that
+             *     exists today. It is a map and not a list of hidden rows, so that a
+             *     later kind of row can be off until the user turns it on. The
+             *     `row:continue` row can be off while the watch progress stays.
+             */
+            shownRows?: {
+                [key: string]: boolean;
+            };
         };
         /** @description Key `badges`. The badges on posters (see `TitleBadges`). */
         BadgesPreference: {
@@ -25276,6 +25301,11 @@ export interface operations {
         parameters: {
             query?: {
                 type?: components["schemas"]["DiscoverType"];
+                /**
+                 * @description The `id` of one of the answer's `genres`, or of a genre inside anime
+                 *     or cartoons, as in the `topic` of a row. Needs a `type`.
+                 */
+                genre?: string;
                 /** @description A `code` of the answer's `languages`. Needs a `type`. */
                 language?: string;
                 /** @description Needs a `type`. */
@@ -26920,7 +26950,7 @@ export interface operations {
                  *     | `browse` | yes | `pinnedLibraries`, `searchView` |
                  *     | `swipe-actions` | yes | `leftShort`, `leftLong`, `rightShort`, `rightLong` |
                  *     | `calendar` | yes | `enabled`, `view`, `weekStart`, `specials` |
-                 *     | `home` | yes | `heroBanner`, `continueWatching`, `rowOrder`, `customOrder` |
+                 *     | `home` | yes | `heroBanner`, `customOrder`, `shownRows` |
                  *     | `badges` | yes | `enabled`, `show`, `corner`, `look`, `ratingIn` |
                  *     | `discover` | yes | `pinned` |
                  *     | `recent-searches` | yes | `items` |
@@ -27001,7 +27031,7 @@ export interface operations {
                  *     | `browse` | yes | `pinnedLibraries`, `searchView` |
                  *     | `swipe-actions` | yes | `leftShort`, `leftLong`, `rightShort`, `rightLong` |
                  *     | `calendar` | yes | `enabled`, `view`, `weekStart`, `specials` |
-                 *     | `home` | yes | `heroBanner`, `continueWatching`, `rowOrder`, `customOrder` |
+                 *     | `home` | yes | `heroBanner`, `customOrder`, `shownRows` |
                  *     | `badges` | yes | `enabled`, `show`, `corner`, `look`, `ratingIn` |
                  *     | `discover` | yes | `pinned` |
                  *     | `recent-searches` | yes | `items` |
@@ -27095,7 +27125,7 @@ export interface operations {
                  *     | `browse` | yes | `pinnedLibraries`, `searchView` |
                  *     | `swipe-actions` | yes | `leftShort`, `leftLong`, `rightShort`, `rightLong` |
                  *     | `calendar` | yes | `enabled`, `view`, `weekStart`, `specials` |
-                 *     | `home` | yes | `heroBanner`, `continueWatching`, `rowOrder`, `customOrder` |
+                 *     | `home` | yes | `heroBanner`, `customOrder`, `shownRows` |
                  *     | `badges` | yes | `enabled`, `show`, `corner`, `look`, `ratingIn` |
                  *     | `discover` | yes | `pinned` |
                  *     | `recent-searches` | yes | `items` |

@@ -146,3 +146,42 @@ test('a change of the navigation hint opens and closes the menu and leaves focus
   expect(isOpen()).toBe(true)
   expect(told).toEqual([false, true, false, true, false, true])
 })
+
+test('a search leaves the entries with the typed words, and Enter takes the first', () => {
+  const onSelect = vi.fn()
+  const { trigger } = renderMenu(
+    [toggle('All Genres', true), 'separator', toggle('Crime', false), toggle('Sci-Fi & Fantasy', false, onSelect), toggle('Science', false)],
+    { selection: 'single', search: { label: 'Search genres', none: 'There is no such genre.' } },
+  )
+  fireEvent.click(trigger)
+  const field = screen.getByRole('searchbox', { name: 'Search genres' })
+  expect(field).toHaveFocus()
+  // Enter alone chooses nothing.
+  fireEvent.keyDown(field, { key: 'Enter' })
+  expect(screen.getAllByRole('menuitemradio')).toHaveLength(4)
+  fireEvent.change(field, { target: { value: 'scifi' } })
+  expect(screen.getAllByRole('menuitemradio').map((item) => item.textContent)).toEqual(['Sci-Fi & Fantasy'])
+  expect(screen.queryByRole('separator')).toBeNull()
+  fireEvent.change(field, { target: { value: 'zzz' } })
+  expect(screen.getByRole('status')).toHaveTextContent('There is no such genre.')
+  fireEvent.change(field, { target: { value: 'fan sci' } })
+  fireEvent.keyDown(field, { key: 'Enter' })
+  expect(onSelect).toHaveBeenCalledOnce()
+  expect(trigger).toHaveFocus()
+  // It opens with the whole list again.
+  fireEvent.click(trigger)
+  expect(screen.getAllByRole('menuitemradio')).toHaveLength(4)
+})
+
+test('the arrows go from the search to the entries and back, and a letter goes on with the search', () => {
+  const { trigger } = renderMenu([toggle('First', false), toggle('Second', false)], { selection: 'single', search: { label: 'Search', none: 'None.' } })
+  fireEvent.click(trigger)
+  const field = screen.getByRole('searchbox')
+  fireEvent.keyDown(field, { key: 'ArrowDown' })
+  expect(screen.getByRole('menuitemradio', { name: 'First' })).toHaveFocus()
+  fireEvent.keyDown(document.activeElement!, { key: 'ArrowUp' })
+  expect(field).toHaveFocus()
+  fireEvent.keyDown(field, { key: 'ArrowDown' })
+  fireEvent.keyDown(document.activeElement!, { key: 's' })
+  expect(field).toHaveFocus()
+})
