@@ -28,12 +28,17 @@ pub(super) async fn run() -> Report {
     g.send(get("/api/v1/discover").anon(), 401).await;
     let unknown = get("/api/v1/discover").q("type=shows&genre=books");
     g.send(unknown, 400).await;
+    let misfit = get("/api/v1/discover").q("type=shows&genre=noir&studio=mappa");
+    g.send(misfit, 400).await;
     // A type offers what to narrow it by, also while its page is made.
     let shows = g.send(get("/api/v1/discover").q("type=shows"), 200).await;
     for by in ["genres", "languages"] {
         let all = shows.json[by].as_array();
         assert!(all.is_some_and(|all| !all.is_empty()), "{by}");
     }
+    let mappa = get("/api/v1/discover").q("type=shows&genre=anime&studio=mappa");
+    let mappa = g.send(mappa, 200).await;
+    assert_eq!(mappa.json["studios"][0]["name"], "A-1 Pictures");
     // The page is made behind the first answer.
     for _ in 0..200 {
         let page = g.send(get("/api/v1/discover"), 200).await;

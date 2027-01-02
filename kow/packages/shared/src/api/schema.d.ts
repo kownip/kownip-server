@@ -5359,6 +5359,18 @@ export interface paths {
          *     `genre` rows of their own instead, such as `adventure-anime`, and each
          *     of these is a `genre` with `group` rows.
          *
+         *     Between those rows are up to six `studio` rows, each of what one studio,
+         *     or for live-action shows mostly one network, made of the genre. They are
+         *     other studios each day, and a title of theirs can be in another row too.
+         *     With a `studio` the page has only the titles of that studio, in `group`
+         *     rows. What the libraries hold does not say its studio, so such a page has
+         *     only titles that TMDB lists for it.
+         *
+         *     Each row that the server ranks itself, so each one but a `service` row,
+         *     is a mix: eight of its first ten titles and six of the next ten are from
+         *     the better rated part of the titles it could have, and the order within
+         *     each ten is random. It changes once a day (UTC).
+         *
          *     `language` and `era` narrow all of it, so
          *     `type=shows&genre=noir&language=fr` has French noir shows, and
          *     `type=movies&era=before-1980` old movies by genre. A page of a `type`
@@ -11634,6 +11646,13 @@ export interface components {
                 /** @example Sci-Fi & Fantasy */
                 name: string;
             }[];
+            /** @description The studios this page can be narrowed to, by name. Empty without a `genre`. */
+            studios: {
+                /** @example mappa */
+                id: string;
+                /** @example MAPPA */
+                name: string;
+            }[];
             /** @description The languages this page can be asked for in, by name. Empty for anime, and without a `type`. */
             languages: {
                 /** @example fr */
@@ -11656,15 +11675,17 @@ export interface components {
              */
             id: string;
             /** @enum {string} */
-            kind: "taste" | "service" | "genre" | "group";
+            kind: "taste" | "service" | "genre" | "group" | "studio";
             /**
              * @example Adventure Anime
              * @example Popular on Netflix
+             * @example MAPPA
              */
             title: string;
             /**
-             * @description The page that has more of the row: its `type` and `genre`. Of `taste`
-             *     and `genre` rows only. A client adds the `language` and the `era` of
+             * @description The page that has more of the row: its `type` and `genre`, and the
+             *     `studio` of a `studio` row. `service` and `group` rows have none. A
+             *     client adds the `language` and the `era` of
              *     the page that the row is on.
              */
             topic?: components["schemas"]["DiscoverTopic"];
@@ -11680,7 +11701,10 @@ export interface components {
              *     none has a rating.
              */
             best?: string;
-            /** @description Films and series, best first. */
+            /**
+             * @description Films and series: mostly well rated ones first, and in a `service` row
+             *     the most popular first.
+             */
             items: components["schemas"]["DiscoverItem"][];
         };
         DiscoverItem: components["schemas"]["SearchHit"] & {
@@ -13466,10 +13490,10 @@ export interface components {
             /** @description In the user's order, each one once. */
             pinned?: components["schemas"]["DiscoverTopic"][];
             /**
-             * @description `bands`: staggered tiles for each row. `wall`: all titles mixed. `shelves`: a line for each row that scrolls sideways. Absent: `bands`.
+             * @description `bands`: staggered tiles for each row. `shelves`: a line for each row that scrolls sideways. Absent: `bands`.
              * @enum {string}
              */
-            view?: "bands" | "wall" | "shelves";
+            view?: "bands" | "shelves";
         };
         /** @description A mix of `getDiscover`'s parameters. */
         DiscoverTopic: {
@@ -13479,6 +13503,11 @@ export interface components {
              * @example noir
              */
             genre?: string;
+            /**
+             * @description The `id` of a studio of the genre.
+             * @example mappa
+             */
+            studio?: string;
             /** @description A `code` of the page's `languages`. */
             language?: string;
             era?: components["schemas"]["DiscoverEra"];
@@ -25218,6 +25247,8 @@ export interface operations {
                  *     or cartoons, as in the `topic` of a row. Needs a `type`.
                  */
                 genre?: string;
+                /** @description The `id` of one of the answer's `studios`. Needs a `genre`. */
+                studio?: string;
                 /** @description A `code` of the answer's `languages`. Needs a `type`. */
                 language?: string;
                 /** @description Needs a `type`. */

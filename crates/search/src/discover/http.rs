@@ -12,6 +12,7 @@ use moss_platform::identity::{self, CurrentUser};
 use serde::Serialize;
 
 use super::build::{LEAST_VOTES, SHORTEST_ROW};
+use super::studio::Studio;
 use super::topic::{Era, Language, Topic, Type, ERAS};
 use super::{taste, Reader, Reason, RowKind, Work};
 use crate::http::HitJson;
@@ -143,6 +144,7 @@ struct DiscoverJson {
     status: Status,
     built_at: Option<String>,
     genres: Vec<GenreJson>,
+    studios: Vec<&'static Studio>,
     languages: Vec<&'static Language>,
     eras: &'static [Era],
     rows: Vec<RowJson>,
@@ -208,7 +210,7 @@ fn topic(request: &Request) -> Result<Option<Topic>, Failure> {
             .allowed(allowed)
             .error(api::codes::INVALID_KIND, message)
     };
-    let narrows = ["genre", "language", "era"];
+    let narrows = ["genre", "studio", "language", "era"];
     let of = match given("type") {
         Some(name) => Type::ALL.into_iter().find(|of| of.id() == name),
         None if narrows.iter().all(|name| given(name).is_none()) => return Ok(None),
@@ -222,6 +224,12 @@ fn topic(request: &Request) -> Result<Option<Topic>, Failure> {
     if let Some(id) = given("genre") {
         let in_it = topic.in_genre(id);
         topic = in_it.ok_or_else(|| refused("genre", of.genre_ids()))?;
+    }
+    if let Some(id) = given("studio") {
+        let studios = topic.studios();
+        let ids = studios.iter().map(|s| s.id.to_string()).collect();
+        let in_it = topic.in_studio(id);
+        topic = in_it.ok_or_else(|| refused("studio", ids))?;
     }
     if let Some(code) = given("language") {
         let languages = topic.languages();
@@ -245,6 +253,7 @@ pub(crate) async fn discover(
     request: Request,
 ) -> Result<Response, Failure> {
     let topic = topic(&request)?;
+    let studios = topic.as_ref().map_or_else(Vec::new, Topic::studios);
     let languages = topic.as_ref().map_or_else(Vec::new, Topic::languages);
     let genres = topic.as_ref().map_or_else(Vec::new, |t| genres(t.of));
     let Some(discover) = &h.discover else {
@@ -276,6 +285,7 @@ pub(crate) async fn discover(
             status,
             built_at: None,
             genres,
+            studios,
             languages,
             eras: ERAS,
             rows: Vec::new(),
@@ -354,6 +364,7 @@ pub(crate) async fn discover(
         status,
         built_at: Some(at.rfc3339()),
         genres,
+        studios,
         languages,
         eras: ERAS,
         rows,

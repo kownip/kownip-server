@@ -49,6 +49,10 @@ const KEYWORDS: &[(&str, i64)] = &[
     ("sports", 6075),
 ];
 
+/// The companies and the networks that the stub knows by id.
+const COMPANIES: &[(&str, i64)] = &[("MAPPA", 21444), ("Madhouse", 3464)];
+const NETWORKS: &[(&str, i64)] = &[("HBO", 49)];
+
 const NETFLIX: &str = "8";
 const APPLE_TV: &str = "350";
 
@@ -77,7 +81,8 @@ fn answer(state: &Arc<Mutex<State_>>, mut titles: Vec<Title>, page: usize) -> Re
     result_page(items)
 }
 
-/// `/discover/{movie|tv}`: genres, keywords, language, service and page.
+/// `/discover/{movie|tv}`: genres, keywords, companies, networks,
+/// language, service and page.
 pub(super) async fn discover(
     State(state): State<Arc<Mutex<State_>>>,
     Path(kind): Path<String>,
@@ -97,16 +102,21 @@ pub(super) async fn discover(
     };
     let (all, none) = (wanted("with_genres", ','), wanted("without_genres", ','));
     let any = wanted("with_keywords", '|');
+    let (companies, networks) = (wanted("with_companies", '|'), wanted("with_networks", '|'));
+    let one_of = |wanted: &[i64], has: Vec<i64>| {
+        wanted.is_empty() || wanted.iter().any(|id| has.contains(id))
+    };
     let titles = state.lock().expect("stub state").titles.clone();
     let hits = titles
         .into_iter()
         .filter(|title| {
             let genres = ids(&title.genres, GENRES);
-            let keywords = ids(&title.keywords, KEYWORDS);
             title.kind == kind
                 && all.iter().all(|id| genres.contains(id))
                 && !none.iter().any(|id| genres.contains(id))
-                && (any.is_empty() || any.iter().any(|id| keywords.contains(id)))
+                && one_of(&any, ids(&title.keywords, KEYWORDS))
+                && one_of(&companies, ids(&title.companies, COMPANIES))
+                && one_of(&networks, ids(&title.networks, NETWORKS))
                 && params
                     .get("with_original_language")
                     .is_none_or(|language| *language == title.language)

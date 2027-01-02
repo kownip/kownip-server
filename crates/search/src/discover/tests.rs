@@ -68,12 +68,22 @@ const ANIME: &[&str] = &["Animation", "Action & Adventure"];
 const SPACE: &[&str] = &["Sci-Fi & Fantasy", "Mystery"];
 
 /// TMDB has 30 adventure anime (1 to 30), 30 mysteries in space (101 to 130) and
-/// 10 comedy films (201 to 210).
+/// 10 comedy films (201 to 210). MAPPA made the first 12 anime and Madhouse the
+/// next 4, and HBO has the first 8 mysteries.
 fn catalogue() -> Vec<Title> {
     let mut titles = Vec::new();
     for i in 1..=30 {
-        titles.push(listed(i, "tv", &format!("Anime {i}"), ANIME, "ja"));
-        titles.push(listed(100 + i, "tv", &format!("Space {i}"), SPACE, "en"));
+        let mut anime = listed(i, "tv", &format!("Anime {i}"), ANIME, "ja");
+        anime.companies = match i {
+            ..=12 => vec!["MAPPA".to_string()],
+            13..=16 => vec!["Madhouse".to_string()],
+            _ => Vec::new(),
+        };
+        let mut space = listed(100 + i, "tv", &format!("Space {i}"), SPACE, "en");
+        if i <= 8 {
+            space.networks = vec!["HBO".to_string()];
+        }
+        titles.extend([anime, space]);
     }
     for i in 1..=10 {
         titles.push(listed(
@@ -432,6 +442,10 @@ async fn a_type_has_its_genres() {
         "?type=shows&genre=Noir",
         "?type=shows&genre=isekai",
         "?type=shows&genre=anime&language=ja",
+        "?type=shows&studio=mappa",
+        "?type=shows&genre=anime&studio=nobody",
+        "?type=shows&genre=mystery&studio=mappa",
+        "?type=movies&genre=anime&studio=trigger",
         "?type=movies&era=1800s",
     ] {
         let (status, answer) = ask(&router, "ann", bad).await;
@@ -455,7 +469,7 @@ async fn a_genre_shows_only_its_own_titles() {
     let router = s.router(Lets::Requests, &[&s.shows, &s.films]).await;
     let mystery = page_of(&router, "ann", "?type=shows&genre=mystery").await;
     let groups = row_titles(&mystery, "group");
-    assert_eq!(groups, ["Picked for You", "Highest Rated"]);
+    assert_eq!(groups, ["Picked for You", "More to Explore"]);
     assert_eq!(
         mystery["rows"][0]["because"].as_array().map(Vec::len),
         Some(2),
@@ -470,7 +484,10 @@ async fn a_genre_shows_only_its_own_titles() {
 
     // Nothing watched: no title is picked for him.
     let bob = page_of(&router, "bob", "?type=shows&genre=mystery").await;
-    assert_eq!(row_titles(&bob, "group"), ["Most Popular", "Highest Rated"]);
+    assert_eq!(
+        row_titles(&bob, "group"),
+        ["Most Popular", "More to Explore"]
+    );
 
     // Anime has genres of its own, and each has a page.
     let anime = page_of(&router, "ann", "?type=shows&genre=anime").await;
@@ -484,6 +501,57 @@ async fn a_genre_shows_only_its_own_titles() {
         .all(|title| title.starts_with("Anime ")));
     let films = page_of(&router, "ann", "?type=movies&genre=anime").await;
     assert_eq!(films["rows"], serde_json::json!([]), "the anime are shows");
+}
+
+/// A genre has a row of each studio with enough titles of it, which takes none
+/// from the other rows and opens a page of only that studio.
+#[tokio::test]
+async fn a_genre_has_rows_of_its_studios() {
+    let s = Setup::new().await;
+    for id in [1, 2, 101] {
+        let series = s.series(id).await;
+        s.played("ann", &series, 20, 1).await;
+    }
+    let router = s.router(Lets::Requests, &[&s.shows, &s.films]).await;
+    let anime = page_of(&router, "ann", "?type=shows&genre=anime").await;
+    assert_eq!(items(&anime, "Action & Adventure").len(), 20);
+    assert_eq!(row_titles(&anime, "studio"), ["MAPPA"], "Madhouse has 4");
+    let sorted = |mut titles: Vec<String>| {
+        titles.sort();
+        titles
+    };
+    let of_mappa = sorted((3..=12).map(|i| format!("Anime {i}")).collect());
+    assert_eq!(sorted(items(&anime, "MAPPA")), of_mappa);
+    let rows = anime["rows"].as_array().expect("rows");
+    let row = rows.iter().find(|row| row["kind"] == "studio");
+    assert_eq!(
+        row.expect("row")["topic"],
+        serde_json::json!({"type": "shows", "genre": "anime", "studio": "mappa"})
+    );
+    let choices = anime["studios"].as_array().expect("studios");
+    assert!(choices.contains(&serde_json::json!({"id": "mappa", "name": "MAPPA"})));
+
+    let mappa = page_of(&router, "ann", "?type=shows&genre=anime&studio=mappa").await;
+    assert_eq!(row_titles(&mappa, "group"), ["Picked for You"]);
+    assert_eq!(sorted(items(&mappa, "Picked for You")), of_mappa);
+    assert!(row_titles(&mappa, "studio").is_empty());
+    assert_eq!(mappa["studios"], anime["studios"], "to choose another one");
+
+    // A network is a studio too, and a genre of every world has them.
+    let mystery = page_of(&router, "ann", "?type=shows&genre=mystery").await;
+    assert_eq!(row_titles(&mystery, "studio"), ["HBO"]);
+    assert_eq!(items(&mystery, "HBO").len(), 7);
+
+    // Who sees only the libraries: TMDB says which of their titles are MAPPA's.
+    for id in 9..=20 {
+        s.series(id).await;
+    }
+    let router = s.router(Lets::LibrariesOnly, &[&s.shows]).await;
+    let mappa = page_of(&router, "ann", "?type=shows&genre=anime&studio=mappa").await;
+    let held = sorted((9..=12).map(|i| format!("Anime {i}")).collect());
+    assert_eq!(sorted(items(&mappa, "Picked for You")), held);
+    let anime = page_of(&router, "ann", "?type=shows&genre=anime").await;
+    assert!(row_titles(&anime, "studio").is_empty(), "4 are too few");
 }
 
 /// Each tile has its pictures and its rating, and each row names its best rated

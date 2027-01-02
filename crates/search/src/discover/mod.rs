@@ -14,6 +14,8 @@
 mod build;
 mod http;
 mod lists;
+mod order;
+mod studio;
 mod taste;
 mod topic;
 
@@ -79,6 +81,8 @@ enum RowKind {
     Genre,
     /// It is a part of the one genre the page is of.
     Group,
+    /// One studio made it, of the genre the page is of.
+    Studio,
 }
 
 /// One row of a stored page.
@@ -91,7 +95,8 @@ struct Row {
     topic: Option<Topic>,
     /// The watched titles behind a taste, those that count most first.
     because: Vec<Reason>,
-    /// `titles_metadata` ids, best first.
+    /// `titles_metadata` ids: mostly well rated ones first (`order.rs`), except
+    /// in a row of a service, where the most popular are.
     titles: Vec<String>,
 }
 
@@ -141,7 +146,7 @@ struct Page {
 
 /// Goes up when a stored page must be made again, such as when the rows get
 /// other titles.
-const PAGE_VERSION: u32 = 3;
+const PAGE_VERSION: u32 = 4;
 
 /// Who a page is for.
 #[derive(Debug, Clone, Serialize, Deserialize)]
