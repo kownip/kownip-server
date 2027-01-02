@@ -580,6 +580,26 @@ fn the_encoders_that_the_setting_uses_are_tested_first() {
     server.hw.close();
 }
 
+/// The first test of Automatic covers the encoders of the host. One that it
+/// does not know needs a test of its own, which is not for a later setting.
+#[test]
+fn a_type_chosen_while_automatic_is_tested_gets_its_own_test() {
+    let server = TwoEncoders::new(HW_ACCEL_SMART, "h264_qsv");
+    server.hw.probe_once();
+    server.wait_for_run("h264_qsv", 1);
+    server.set_mode("vaapi");
+    assert_eq!(server.runs("h264_qsv"), 1, "the running test covers it");
+    server.set_mode("nvenc");
+    server.hold("");
+    server.hw.join();
+    assert!(
+        server.rows().contains(&"nvenc encoder_missing".to_string()),
+        "{:?}",
+        server.rows()
+    );
+    server.hw.close();
+}
+
 /// The test of an encoder that no film needs does not run beside a film, and
 /// one that a film stops is no answer.
 #[test]
