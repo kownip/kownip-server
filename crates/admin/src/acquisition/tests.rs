@@ -1061,6 +1061,7 @@ async fn a_failed_import_can_be_retried_or_removed() {
         let now = Timestamp::now();
         grabs
             .insert(&moss_acquisition::grab::GrabRecord {
+                title_check: None,
                 custom_formats: Vec::new(),
                 languages: Vec::new(),
                 id: id.into(),
@@ -1130,6 +1131,38 @@ async fn a_failed_import_can_be_retried_or_removed() {
     let stored = grabs.get("g-failed").await.unwrap().unwrap();
     assert_eq!(stored.state, "completed");
 
+    // One whose files name another film is imported only when told so.
+    use moss_acquisition::grab::TitleCheck;
+    grabs
+        .put_state("g-failed", "import_failed", Some("x"), Timestamp::now())
+        .await
+        .unwrap();
+    grabs
+        .set_title_check("g-failed", Some(TitleCheck::OtherTitle))
+        .await
+        .unwrap();
+    let (_, body) = call(
+        &app,
+        Method::GET,
+        "/api/v1/admin/grabs/g-failed",
+        None,
+        ADMIN,
+    )
+    .await;
+    assert_eq!(body["other_title"], true, "{body}");
+    let (status, body) = call(
+        &app,
+        Method::POST,
+        "/api/v1/admin/grabs/g-failed/import?anyway=true",
+        None,
+        ADMIN,
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{body}");
+    assert_eq!(body["other_title"], false, "{body}");
+    let stored = grabs.get("g-failed").await.unwrap().unwrap();
+    assert_eq!(stored.title_check, Some(TitleCheck::Trusted));
+
     // A grab whose import failed can be removed.
     grabs
         .put_state("g-failed", "import_failed", Some("x"), Timestamp::now())
@@ -1179,6 +1212,7 @@ async fn deleting_a_grab_tells_the_listeners_whether_it_was_blocked() {
         let now = Timestamp::now();
         grabs
             .insert(&moss_acquisition::grab::GrabRecord {
+                title_check: None,
                 custom_formats: Vec::new(),
                 languages: Vec::new(),
                 id: id.into(),
@@ -1270,6 +1304,53 @@ async fn an_ignored_download_is_removed_from_moss_but_stays_in_its_client() {
     assert_eq!(grabs.get(id).await.unwrap().unwrap().state, "removed");
 }
 
+/// A remove that the client cannot do now stays owed to it, and the answer
+/// says so.
+#[tokio::test]
+async fn a_remove_that_the_client_cannot_do_stays_owed() {
+    let fake = FakeHttp::start(queue_sab()).await;
+    let (app, db) = app().await;
+    let (_, client) = call(
+        &app,
+        Method::POST,
+        "/api/v1/admin/download-clients",
+        Some(sab("SAB", fake.port)),
+        ADMIN,
+    )
+    .await;
+    let indexer_id = fake_indexer(&app, &fake).await;
+    let release = json!({"indexer_id": indexer_id, "title": "Release", "guid": "g1",
+                         "protocol": "usenet", "download_url": format!("{}/get/1", fake.url())});
+    let (status, grab) = call(
+        &app,
+        Method::POST,
+        "/api/v1/admin/grabs",
+        Some(release),
+        ADMIN,
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{grab}");
+    let store = Store::new(db.db().clone());
+    let client_id = client["id"].as_str().unwrap();
+    let stored = store.get_client(client_id).await.unwrap();
+    let mut settings = stored.settings;
+    settings.port = closed_port().await;
+    store
+        .update_client(client_id, &settings, Some(&stored.secret), Timestamp::now())
+        .await
+        .unwrap();
+    let id = grab["id"].as_str().unwrap();
+    let uri = format!("/api/v1/admin/grabs/{id}");
+    let (status, body) = call(&app, Method::DELETE, &uri, None, ADMIN).await;
+    assert_eq!(status, StatusCode::BAD_GATEWAY, "{body}");
+    assert_eq!(code(&body), "download_client_error");
+    let grabs = moss_acquisition::grab::GrabStore::new(db.db().clone());
+    assert_eq!(grabs.get(id).await.unwrap().unwrap().state, "removed");
+    let owed = grabs.removals_owed().await.unwrap();
+    assert_eq!(owed.len(), 1);
+    assert_eq!(owed[0].id, id);
+}
+
 #[tokio::test]
 async fn client_on_import_failure() {
     let (app, _db) = app().await;
@@ -1331,6 +1412,7 @@ async fn the_grab_history_pages_and_filters() {
         let at = Timestamp(1_700_000_000_000 + n as i64 * 1000);
         grabs
             .insert(&moss_acquisition::grab::GrabRecord {
+                title_check: None,
                 custom_formats: Vec::new(),
                 languages: Vec::new(),
                 id: format!("g{n}"),

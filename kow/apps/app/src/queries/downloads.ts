@@ -14,8 +14,12 @@ export const titleAcquisitionQuery = (id: string) =>
 export const pauseGrab = (id: string) => api.post('/api/v1/admin/grabs/{id}/pause', { path: { id } })
 /** Resume a paused download in its client. */
 export const resumeGrab = (id: string) => api.post('/api/v1/admin/grabs/{id}/resume', { path: { id } })
-/** Try again to import a download that finished but could not be imported. */
-export const retryGrabImport = (id: string) => api.post('/api/v1/admin/grabs/{id}/import', { path: { id } })
+/** Try again to import a download that finished but could not be imported. `anyway`: also when its file is named after
+    another film (`Grab.other_title`), which moss refuses otherwise. */
+export const retryGrabImport = ({ id, anyway }: { id: string; anyway: boolean }) =>
+  api.post('/api/v1/admin/grabs/{id}/import', { path: { id }, query: anyway ? { anyway } : undefined })
+/** What the button for that is called. */
+export const retryImportLabel = (anyway: boolean) => (anyway ? 'Import Anyway' : 'Retry Import')
 /** Stop a download. `blocklist` true also blocks its release, and moss searches for another one. */
 /** How a remove ends, as Sonarr asks: `blocklist` is `none` (the request is cancelled), `search` (block, then search for
     the next release now) or `only` (block; the request waits for the next scheduled search). `removal` is `remove` (the

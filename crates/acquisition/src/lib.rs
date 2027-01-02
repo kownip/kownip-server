@@ -42,6 +42,7 @@ pub mod health;
 pub mod holds;
 pub mod http;
 pub mod import;
+mod intact;
 pub mod layout_reconcile;
 pub mod live_rules;
 pub mod naming;

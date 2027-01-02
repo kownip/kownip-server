@@ -3,6 +3,7 @@ import { api, type components } from '@kow/shared'
 import { useQuery } from '@tanstack/react-query'
 import { markOld } from '../../../changed'
 import { titleAcquisitionKeys } from '../../../queries/downloads'
+import { indexerErrorText } from '../../../queries/releases'
 import { useSaving } from '../useSaving'
 import { acquisitionKeys } from './acquisitionKeys'
 import { clock, daysAgo, weekdayClock } from '../../dates'
@@ -43,6 +44,10 @@ export function indexerPause(status: IndexerStatus): string | undefined {
     default: return undefined
   }
 }
+
+/** Why the indexer last failed, in plain words. A failure from before moss kept its code has only moss's own text. */
+export const indexerLastError = ({ last_error: message, last_error_code: code }: IndexerStatus): string | undefined =>
+  message ? indexerErrorText({ code: code ?? '', message }) : undefined
 
 /** Whether Resume clears the state: pauses can be cleared, used-up limits set on the indexer cannot. */
 export const canResume = (status: IndexerStatus) => ['failing', 'limited', 'grabs_limited'].includes(status.state)

@@ -401,6 +401,17 @@ impl Rig {
     }
 }
 
+/// The engine tests the speed of the machine from when it opens; only a close
+/// stops that ffmpeg.
+impl Drop for Rig {
+    fn drop(&mut self) {
+        let engine: &dyn moss_vodengine::Engine = &self.engine;
+        tokio::task::block_in_place(|| {
+            let _ = tokio::runtime::Handle::current().block_on(engine.close());
+        });
+    }
+}
+
 const BASE: &str = "/hlsfmp4/f1/";
 
 /// A cold start as a player makes it of the film posted in `article`-sized

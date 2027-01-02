@@ -1,7 +1,9 @@
 //! One library row per title (CT1): a library holds at most one movie and
 //! one series per metadata title. A link or a move that would make a second
 //! row merges the rows into the oldest one (by `added_at`, then id), with
-//! everything that points at them; `title_merge.sql` holds the merge. The
+//! everything that points at them. Two metadata titles of different providers
+//! are one title when one of them names the other's id and no id that both have
+//! differs; `title_merge.sql` holds the merge. The
 //! unique indexes `movies_library_metadata` and `series_library_metadata`
 //! keep the rule in the schema.
 
@@ -31,17 +33,19 @@ impl Store {
             TitleTable::Series => OWNER_SERIES,
             TitleTable::Seasons | TitleTable::Episodes => return Ok(Joined::alone(id)),
         };
-        let rows = tx
-            .query(&format!(
-                "SELECT id, library_id FROM {} WHERE (library_id = ? AND metadata_id = ?) OR id = ? \
-                 ORDER BY added_at, id",
-                table.as_sql()
-            ))
-            .bind(library_id.to_string())
-            .bind(metadata_id.to_string())
-            .bind(id.to_string())
-            .fetch_all_tx(tx)
-            .await?;
+        let mut titles = same_title_tx(tx, table, kind, library_id, metadata_id).await?;
+        titles.push(metadata_id.to_string());
+        let sql = format!(
+            "SELECT id, library_id FROM {} WHERE (library_id = ? AND metadata_id IN ({})) OR id = ? \
+             ORDER BY added_at, id",
+            table.as_sql(),
+            vec!["?"; titles.len()].join(", ")
+        );
+        let mut query = tx.query(&sql).bind(library_id.to_string());
+        for title in titles {
+            query = query.bind(title);
+        }
+        let rows = query.bind(id.to_string()).fetch_all_tx(tx).await?;
         let mut ids = Vec::with_capacity(rows.len());
         let mut libraries: Vec<String> = Vec::new();
         for row in &rows {
@@ -104,6 +108,77 @@ impl Joined {
             merged: false,
         }
     }
+}
+
+/// The metadata titles of other providers that are the title `metadata_id` and
+/// that a row of `library_id` holds.
+async fn same_title_tx(
+    tx: &mut db::Tx,
+    table: TitleTable,
+    kind: &str,
+    library_id: &str,
+    metadata_id: &str,
+) -> Result<Vec<String>> {
+    let wanted = title_ids_tx(tx, kind, metadata_id).await?;
+    let sql = format!(
+        "SELECT DISTINCT o.metadata_id AS id FROM {} o \
+         JOIN titles_metadata m ON m.id = o.metadata_id \
+         JOIN titles_metadata w ON w.id = ? AND w.provider <> m.provider \
+         WHERE o.library_id = ? AND ( \
+           EXISTS (SELECT 1 FROM external_ids e WHERE e.owner_kind = ? AND e.owner_id = m.id \
+             AND e.provider = w.provider AND e.external_id = w.provider_id) \
+           OR EXISTS (SELECT 1 FROM external_ids e WHERE e.owner_kind = ? AND e.owner_id = w.id \
+             AND e.provider = m.provider AND e.external_id = m.provider_id)) \
+         ORDER BY 1",
+        table.as_sql()
+    );
+    let rows = tx
+        .query(&sql)
+        .bind(metadata_id.to_string())
+        .bind(library_id.to_string())
+        .bind(kind.to_string())
+        .bind(kind.to_string())
+        .fetch_all_tx(tx)
+        .await?;
+    let mut out = Vec::new();
+    for row in &rows {
+        let other: String = row.get("id")?;
+        let ids = title_ids_tx(tx, kind, &other).await?;
+        let differs = ids
+            .iter()
+            .find(|(provider, id)| wanted.get(*provider).is_some_and(|w| w != *id));
+        if let Some((provider, _)) = differs {
+            tracing::info!(kind, title = metadata_id, %other, %provider, "catalog: two titles name each other, but an id differs; they stay two");
+            continue;
+        }
+        out.push(other);
+    }
+    Ok(out)
+}
+
+/// Every id a metadata title is known by: its own, and those its provider
+/// gives for the others.
+async fn title_ids_tx(
+    tx: &mut db::Tx,
+    kind: &str,
+    metadata_id: &str,
+) -> Result<std::collections::BTreeMap<String, String>> {
+    let rows = tx
+        .query(
+            "SELECT provider, external_id FROM external_ids WHERE owner_kind = ? AND owner_id = ? \
+             UNION ALL SELECT provider, provider_id FROM titles_metadata WHERE id = ?",
+        )
+        .bind(kind.to_string())
+        .bind(metadata_id.to_string())
+        .bind(metadata_id.to_string())
+        .fetch_all_tx(tx)
+        .await?;
+    let mut ids = std::collections::BTreeMap::new();
+    // The title's own id comes last, and wins.
+    for row in &rows {
+        ids.insert(row.get("provider")?, row.get("external_id")?);
+    }
+    Ok(ids)
 }
 
 /// Merges each of `drops` (rows of owner kind `kind`, `movie` or `series`)

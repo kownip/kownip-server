@@ -1851,7 +1851,8 @@ export interface paths {
          *     `details.state`).
          *     The grab is marked `removed` before the client is asked; when the
          *     client then fails (502 `download_client_error`) the grab stays
-         *     removed and the download may still be in the client.
+         *     removed, and the download queue refresh asks the client again until it
+         *     deleted the download.
          */
         delete: operations["deleteGrab"];
         options?: never;
@@ -4212,7 +4213,7 @@ export interface paths {
          *     Otherwise `promoted` is false and the job is new.
          *
          *     The job waits in the scheduler's queue until a worker and the disk
-         *     lane are free; see `getQueue`.
+         *     lane are free and no title is being moved; see `getQueue`.
          */
         post: operations["startScan"];
         delete?: never;
@@ -15308,7 +15309,14 @@ export interface components {
             grabs_paused_until: string | null;
             /** @description Failed calls in a row. */
             failures: number;
+            /** @description The last failure in technical words. */
             last_error: string | null;
+            /**
+             * @description What kind of failure `last_error` is, with the codes of a release
+             *     search. Null without a failure, and for one from before kownip kept it.
+             * @enum {string|null}
+             */
+            last_error_code: "connect" | "address_refused" | "auth" | "http" | "limited" | "bad_answer" | "too_large" | "unsupported" | null;
             /** Format: date-time */
             last_failure_at: string | null;
             /** @description Requests in the current `limit_period` window. */
@@ -16341,6 +16349,11 @@ export interface components {
              */
             state: "grabbed" | "downloading" | "completed" | "importing" | "import_failed" | "imported" | "failed" | "lost" | "removed";
             message: string | null;
+            /**
+             * @description The import failed because the name of the file is clearly that of
+             *     another film. `retryGrabImport` with `anyway=true` imports it anyway.
+             */
+            other_title: boolean;
             /** Format: date-time */
             created_at: string;
             /** Format: date-time */
@@ -16559,6 +16572,8 @@ export interface components {
             live: components["schemas"]["DownloadLive"] | null;
             /** @description Why the client could not be asked. */
             client_error: string | null;
+            /** @description As `Grab.other_title`. */
+            other_title: boolean;
             /** @description As `QueueEntry.can_pause`. */
             can_pause: boolean;
             /**
@@ -20855,7 +20870,13 @@ export interface operations {
     };
     retryGrabImport: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Import the files also when their names are those of another film
+                 *     (`Grab.other_title`). Without it such a download fails again.
+                 */
+                anyway?: boolean;
+            };
             header?: never;
             path: {
                 id: components["parameters"]["Id"];
@@ -20871,6 +20892,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Grab"];
+                };
+            };
+            /** @description `invalid_grab`: `anyway` is not true or false. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             401: components["responses"]["Unauthenticated"];

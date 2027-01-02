@@ -246,6 +246,7 @@ impl Env {
             },
             profile_id: "hd".into(),
             runtime_minutes: Some(126.0),
+            season_episodes: Default::default(),
             original_language: Some("English".into()),
             anime: false,
             interactive,
@@ -404,6 +405,10 @@ async fn a_timeout_is_reported_and_backed_off() {
     assert_eq!(
         env.status().await.last_error.as_deref(),
         Some("indexer: cannot connect: timed out")
+    );
+    assert_eq!(
+        env.status().await.last_error_code.as_deref(),
+        Some("connect")
     );
 }
 

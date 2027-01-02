@@ -1869,3 +1869,36 @@ async fn scan_show_takes_a_run_of_numbered_files_as_episodes() {
     assert_eq!(series[0].title, "Frieren");
     f.stop().await;
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_scan_waits_until_a_title_is_moved() {
+    let f = Fixture::movies().await;
+    f.write("Dune (2021)/Dune (2021).mkv", "aaaa");
+    let (mover, _) = f
+        .scheduler
+        .start_job(
+            &tasks::NewJob {
+                kind: "title-move".to_string(),
+                key: "movie:m1".to_string(),
+                subject: None,
+                priority: Priority::Requested,
+                created_by: String::new(),
+                params: None,
+            },
+            vec![tasks::NewTask::new(KIND_TITLE_MOVE, "movie:m1")],
+        )
+        .await
+        .expect("start the move");
+    let (scan, _) = f.starter.start(&f.lib.id, "").await.expect("start scan");
+    tokio::time::sleep(StdDuration::from_millis(300)).await;
+    let walks = |state| {
+        let store = f.scheduler.store();
+        let id = scan.id.clone();
+        async move { store.job_tasks(&id, state, 0).await.expect("tasks").len() }
+    };
+    assert_eq!(walks(TaskState::Pending).await, 1, "the walk waits");
+    f.title_moves.add_permits(1);
+    assert_eq!(f.finish(&mover.id).await.state, JobState::Completed);
+    assert_eq!(f.finish(&scan.id).await.state, JobState::Completed);
+    assert_eq!(f.engine.probes(), 1);
+}

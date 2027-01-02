@@ -2998,7 +2998,8 @@ paths:
         `details.state`).
         The grab is marked `removed` before the client is asked; when the
         client then fails (502 `download_client_error`) the grab stays
-        removed and the download may still be in the client.
+        removed, and the download queue refresh asks the client again until it
+        deleted the download.
       tags: [admin]
       security:
         - bearerAuth: []
@@ -3079,7 +3080,19 @@ paths:
       security:
         - bearerAuth: []
         - cookieAuth: []
+      parameters:
+        - name: anyway
+          in: query
+          schema: { type: boolean, default: false }
+          description: |
+            Import the files also when their names are those of another film
+            (`Grab.other_title`). Without it such a download fails again.
       responses:
+        "400":
+          description: "`invalid_grab`: `anyway` is not true or false."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
         "202":
           description: The import will be tried again.
           content:
@@ -6749,7 +6762,7 @@ paths:
         Otherwise `promoted` is false and the job is new.
 
         The job waits in the scheduler's queue until a worker and the disk
-        lane are free; see `getQueue`.
+        lane are free and no title is being moved; see `getQueue`.
       tags: [admin]
       security:
         - bearerAuth: []
@@ -21480,7 +21493,7 @@ components:
         pauses it for the `Retry-After` it sent, else an hour. Automatic
         searches skip a paused indexer; an administrator's search still asks a
         failing one, not a limited one.
-      required: [state, paused_until, grabs_paused_until, failures, last_error, last_failure_at,
+      required: [state, paused_until, grabs_paused_until, failures, last_error, last_error_code, last_failure_at,
                  queries_used, queries_free_at, grabs_used, grabs_free_at]
       properties:
         state:
@@ -21493,7 +21506,14 @@ components:
         paused_until: { type: string, format: date-time, nullable: true, description: Searches skip it until then. }
         grabs_paused_until: { type: string, format: date-time, nullable: true, description: Grabs skip it until then. }
         failures: { type: integer, description: Failed calls in a row. }
-        last_error: { type: string, nullable: true }
+        last_error: { type: string, nullable: true, description: The last failure in technical words. }
+        last_error_code:
+          type: string
+          nullable: true
+          enum: [connect, address_refused, auth, http, limited, bad_answer, too_large, unsupported, null]
+          description: |
+            What kind of failure `last_error` is, with the codes of a release
+            search. Null without a failure, and for one from before kownip kept it.
         last_failure_at: { type: string, format: date-time, nullable: true }
         queries_used: { type: integer, description: Requests in the current `limit_period` window. }
         queries_free_at: { type: string, format: date-time, nullable: true, description: When the oldest counted request leaves the window. }
@@ -22485,7 +22505,7 @@ components:
     Grab:
       type: object
       required: [id, client_id, client_name, client_item_id, protocol, indexer_id, release_title,
-                 guid, info_hash, info_url, size, quality, quality_name, custom_formats, languages, target, state, message,
+                 guid, info_hash, info_url, size, quality, quality_name, custom_formats, languages, target, state, message, other_title,
                  created_at, updated_at, request_id]
       properties:
         id: { type: string }
@@ -22534,6 +22554,11 @@ components:
             and at once after a new grab or when a built-in Usenet job
             finishes or fails.
         message: { type: string, nullable: true }
+        other_title:
+          type: boolean
+          description: |
+            The import failed because the name of the file is clearly that of
+            another film. `retryGrabImport` with `anyway=true` imports it anyway.
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
         request_id:
@@ -22723,7 +22748,7 @@ components:
     TitleAcquisitionGrab:
       type: object
       required: [id, state, release_title, indexer_name, client_name, protocol, size, quality, quality_name,
-                 created_at, imported_at, message, live, client_error, can_pause, episodes, researching]
+                 created_at, imported_at, message, other_title, live, client_error, can_pause, episodes, researching]
       properties:
         id: { type: string }
         state:
@@ -22748,6 +22773,7 @@ components:
           allOf:
             - $ref: "#/components/schemas/DownloadLive"
         client_error: { type: string, nullable: true, description: Why the client could not be asked. }
+        other_title: { type: boolean, description: As `Grab.other_title`. }
         can_pause: { type: boolean, description: As `QueueEntry.can_pause`. }
         researching:
           type: boolean

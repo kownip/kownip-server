@@ -1,7 +1,7 @@
 import '../AcquisitionDownloads.css'
 import { useState } from 'react'
 import { AddIcon, Drawer, ErrorPanel, PlayIcon, SkeletonBar, useErrorToast, useToast, EmptyState } from '@kow/shared'
-import { canResume, indexerPause, useIndexers, useResumeIndexer, type Indexer } from '../../api/queries/indexers'
+import { canResume, indexerLastError, indexerPause, useIndexers, useResumeIndexer, type Indexer } from '../../api/queries/indexers'
 import { useClientItems, useClients, type DownloadClient } from '../../api/queries/downloadClients'
 import type { Downloader, DownloaderMode } from '../../api/queries/downloader'
 import { ClientModal } from '../../components/ClientModal'
@@ -45,6 +45,7 @@ export function IndexersPanel() {
           const on = indexer.enable_automatic_search || indexer.enable_interactive_search
           const unreadable = indexer.secret_problem === 'secret_unreadable'
           const pause = unreadable ? SECRET_UNREADABLE_TEXT : indexerPause(indexer.status)
+          const lastError = indexerLastError(indexer.status)
           const per = indexer.limit_period === 'hour' ? 'hour' : 'day'
           return (
             <SettingsCard
@@ -73,7 +74,7 @@ export function IndexersPanel() {
                   <span className="card-chip"><span className="card-chip-text">{indexer.status.grabs_used} of {indexer.grab_limit} grabs this {per}</span></span>
                 )}
               </span>
-              {indexer.status.state === 'failing' && indexer.status.last_error && <span className="acq-card-error">{indexer.status.last_error}</span>}
+              {indexer.status.state === 'failing' && lastError && <span className="acq-card-error">{lastError}</span>}
             </SettingsCard>
           )
         })}

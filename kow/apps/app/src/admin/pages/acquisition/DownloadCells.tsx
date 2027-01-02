@@ -3,6 +3,7 @@ import { DriveIcon, PauseIcon, PlayIcon, TrashIcon, useErrorToast, useToast } fr
 import { AppLink, Link } from '../../router'
 import { downloaderPath } from '../../components/navItems'
 import { useFitCount } from '../../hooks/useFitCount'
+import { retryImportLabel } from '../../../queries/downloads'
 import { usePauseGrab, useResumeGrab, useRetryGrabImport, type Grab, type QueueEntry } from '../../api/queries/downloads'
 import { DETAIL_SEP, type StatusTone, episodeHref, episodeLabel, progressPercent, statusDetail, statusTone, statusWord, targetTitle, titleHref } from './queueModel'
 
@@ -134,7 +135,7 @@ const queueButtons = (entry: Pick<QueueEntry, 'state' | 'can_pause' | 'client_id
   details: entry.client_id != null && builtin.has(entry.client_id),
 })
 
-/** The row's actions: Retry import on a failed import (always shown), then Pause or Resume where the client can pause,
+/** The row's actions: Retry Import (Import Anyway for a file named after another film) on a failed import (always shown), then Pause or Resume where the client can pause,
     Details for a download of a built-in client (on its downloader's page), then Remove. The icon buttons show on hover at desktop
     width. */
 export function QueueActions({ entry, onRemove, builtin }: { entry: QueueEntry; onRemove: (e: QueueEntry) => void; builtin: ReadonlySet<string> }) {
@@ -151,11 +152,11 @@ export function QueueActions({ entry, onRemove, builtin }: { entry: QueueEntry; 
         <button
           type="button"
           className="btn sm"
-          aria-label={`Retry Import of ${entry.release_title}`}
+          aria-label={`${retryImportLabel(entry.other_title)} of ${entry.release_title}`}
           disabled={retryImport.isPending}
-          onClick={() => retryImport.mutate(entry.id, { onSuccess: () => toast('Trying the import again…'), onError: (err) => showError(err, "Couldn't retry the import") })}
+          onClick={() => retryImport.mutate({ id: entry.id, anyway: entry.other_title }, { onSuccess: () => toast('Trying the import again…'), onError: (err) => showError(err, "Couldn't retry the import") })}
         >
-          Retry Import
+          {retryImportLabel(entry.other_title)}
         </button>
       )}
       {shows.pause && (paused ? (
@@ -194,21 +195,22 @@ export function QueueActions({ entry, onRemove, builtin }: { entry: QueueEntry; 
 }
 
 /* The Actions column's parts, as the CSS draws them: the cell's padding (--gap on each side), an icon button
-   (--control-height), the space between buttons (.dl-acts) and the Retry import button (.btn.sm, 112 px in Chrome with Inter;
+   (--control-height), the space between buttons (.dl-acts) and the Retry Import button (.btn.sm, 106 px in Chrome with Inter, Import Anyway 121;
    the rest is room for a font that sets it wider). */
 const ACT_PADDING = 2 * 14
 const ICON_BUTTON = 36
 const BUTTON_GAP = 2
 const RETRY_BUTTON = 116
+const ANYWAY_BUTTON = 126
 
 /** The Actions column's width for these queue entries: the buttons of the row that has the most, so the column keeps
     room for Retry import only while a row shows it. With no entry (a finished grab has none) only the padding is
     left. */
-export function actionsWidth(entries: readonly Pick<QueueEntry, 'state' | 'can_pause' | 'client_id'>[], builtin: ReadonlySet<string>): number {
+export function actionsWidth(entries: readonly Pick<QueueEntry, 'state' | 'can_pause' | 'client_id' | 'other_title'>[], builtin: ReadonlySet<string>): number {
   let widest = 0
   for (const entry of entries) {
     const shows = queueButtons(entry, builtin)
-    const buttons = [...(shows.retry ? [RETRY_BUTTON] : []), ...(shows.pause ? [ICON_BUTTON] : []), ...(shows.details ? [ICON_BUTTON] : []), ICON_BUTTON]
+    const buttons = [...(shows.retry ? [entry.other_title ? ANYWAY_BUTTON : RETRY_BUTTON] : []), ...(shows.pause ? [ICON_BUTTON] : []), ...(shows.details ? [ICON_BUTTON] : []), ICON_BUTTON]
     const width = buttons.reduce((sum, button) => sum + button, 0) + BUTTON_GAP * (buttons.length - 1)
     widest = Math.max(widest, width)
   }

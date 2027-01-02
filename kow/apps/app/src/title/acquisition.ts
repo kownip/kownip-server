@@ -422,8 +422,8 @@ export function useAcquisitionActions(titleId: string) {
       markCanceled(grabId)
       return run(() => removeGrab(grabId, { blocklist: 'search' }), "Couldn't remove the release", 'Searching for another release…')
     },
-    /** Try again to import a finished download that moss could not import. */
-    retryImport: (grabId: string) => run(() => retryGrabImport(grabId), "Couldn't retry the import", 'Trying the import again…'),
+    /** Try again to import a finished download that moss could not import (see `retryGrabImport`). */
+    retryImport: (grabId: string, anyway: boolean) => run(() => retryGrabImport({ id: grabId, anyway }), "Couldn't retry the import", 'Trying the import again…'),
     /** Cancel the download as Sonarr removes one (see `GrabRemoval`). moss cancels the request itself when the release
         is not blocked. */
     cancelDownload: (grabId: string, how: Required<GrabRemoval>) => {

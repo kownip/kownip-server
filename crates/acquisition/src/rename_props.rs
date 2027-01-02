@@ -570,6 +570,7 @@ fn client(
 fn grab(category: Option<String>) -> GrabRecord {
     let now = Timestamp(0);
     GrabRecord {
+        title_check: None,
         custom_formats: Vec::new(),
         languages: Vec::new(),
         id: "g1".into(),

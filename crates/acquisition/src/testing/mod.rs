@@ -10,6 +10,14 @@ use moss_platform::db::Db;
 use moss_platform::secrets::Secret;
 use moss_vodengine::storage::stream::OnDemand;
 
+/// `len` bytes that start as a Matroska file written as a live stream (it
+/// states no length), so the import takes them for a whole video.
+pub fn video_bytes(len: usize) -> Vec<u8> {
+    let mut out = vec![0x1a, 0x45, 0xdf, 0xa3, 0x80, 0x18, 0x53, 0x80, 0x67, 0xff];
+    out.resize(len.max(out.len()), 7);
+    out
+}
+
 /// Account `id` of a built-in Usenet client on `host:port` without TLS, user
 /// name or password, opening `connections`; enabled and primary.
 pub fn account(id: &str, host: &str, port: u16, connections: u32) -> Account {

@@ -188,6 +188,7 @@ fn jobs(folder: &std::path::Path) -> Vec<(String, String)> {
 fn grab(id: &str, client: &str, job: &str) -> GrabRecord {
     let now = Timestamp::now();
     GrabRecord {
+        title_check: None,
         custom_formats: Vec::new(),
         languages: Vec::new(),
         id: id.into(),

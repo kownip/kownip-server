@@ -654,13 +654,14 @@ async fn a_failed_grab_without_a_request_is_searched_again() {
     redownload(&env)
         .failed(&id, "CRC failed", true, false)
         .await;
+    // The row is written after the client took the release.
+    let grabs = super::grab::GrabStore::new(env.db.db().clone());
     let mut waited = 0;
-    while env.grabs_sent() < 2 && waited < 100 {
+    while grabs.active().await.unwrap().is_empty() && waited < 400 {
         tokio::time::sleep(std::time::Duration::from_millis(50)).await;
         waited += 1;
     }
     assert_eq!(env.grabs_sent(), 2, "the next release is grabbed");
-    let grabs = super::grab::GrabStore::new(env.db.db().clone());
     let next = grabs.active().await.unwrap();
     assert_eq!(next.len(), 1);
     assert_eq!(
@@ -899,6 +900,29 @@ async fn the_rss_job_grabs_a_season_pack_only_when_the_whole_season_is_wanted() 
     assert_eq!(result.grabs[0].kind, "season");
     assert_eq!(result.grabs[0].season, Some(1));
     assert_eq!(env.grabs_sent(), 1);
+}
+
+#[tokio::test]
+async fn a_season_pack_is_judged_by_all_its_aired_episodes() {
+    let mut env = env().await;
+    let shows = env.library(KIND_SHOWS, "hd").await;
+    // Every release of the feed has 1 GiB, and an episode 25 minutes: 41 MB
+    // per minute for one episode, 20 for two.
+    env.series(&shows, &[(1, 1), (1, 2), (2, 1)]).await;
+    env.exec(
+        "INSERT INTO quality_sizes (quality, min_mb, preferred_mb, max_mb) VALUES ('webdl-1080p', 15, 20, 30)",
+        &[],
+    )
+    .await;
+    let date = "Tue, 14 Nov 2023 22:13:20 +0000";
+    env.list_dated(&[
+        ("Show.S01.1080p.WEB-DL.H.264-TWO", date),
+        ("Show.S02.1080p.WEB-DL.H.264-ONE", date),
+    ]);
+    let result = env.rss().await;
+    assert_eq!(result.matched, 2, "{result:?}");
+    assert_eq!(result.grabbed, 1, "{result:?}");
+    assert_eq!(result.grabs[0].season, Some(1));
 }
 
 #[tokio::test]
@@ -1467,7 +1491,11 @@ async fn a_grab_follows_its_episode_when_the_order_switches_and_imports_onto_the
     let downloads = tempfile::tempdir().unwrap();
     let job = downloads.path().join(RELEASE);
     std::fs::create_dir_all(&job).unwrap();
-    std::fs::write(job.join(format!("{RELEASE}.mkv")), vec![7u8; 1000]).unwrap();
+    std::fs::write(
+        job.join(format!("{RELEASE}.mkv")),
+        crate::testing::video_bytes(1000),
+    )
+    .unwrap();
     let importer = super::import::Importer::new(
         Arc::clone(&env.catalog) as Arc<dyn super::import::Libraries>,
         crate::naming::Store::new(env.db.db().clone()),

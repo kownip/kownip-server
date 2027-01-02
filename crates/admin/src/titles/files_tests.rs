@@ -253,6 +253,7 @@ impl Env {
     async fn grab(&self, id: &str, target: Option<Value>) -> GrabRecord {
         let now = Timestamp::now();
         let grab = GrabRecord {
+            title_check: None,
             custom_formats: Vec::new(),
             languages: Vec::new(),
             id: id.to_string(),

@@ -666,8 +666,8 @@ pub(super) async fn mark_failed(
 /// the client is set to remove failed downloads. The writer that moves a
 /// grab to `failed` owns this cleanup (the poller does it for a download the
 /// client failed): once the grab is `failed` the poller no longer follows
-/// it, so nothing else would. A client that is gone or cannot be reached is
-/// logged; the mark stands.
+/// it, so nothing else would. A client that cannot be reached is asked again by
+/// the poller; the mark stands.
 async fn remove_failed_download(h: &Handler, grab: &moss_acquisition::grab::GrabRecord) {
     let Some(client_id) = grab.client_id.as_deref() else {
         return;
@@ -689,7 +689,5 @@ async fn remove_failed_download(h: &Handler, grab: &moss_acquisition::grab::Grab
         h.client_http.clone(),
         h.usenet.as_ref(),
     );
-    if let Err(e) = adapter.remove(&grab.client_item_id, true).await {
-        tracing::warn!(grab = %grab.id, error = %e, "titles: cannot remove the failed download");
-    }
+    let _ = h.grabs.remove_from_client(grab, adapter.as_ref()).await;
 }

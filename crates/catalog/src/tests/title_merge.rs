@@ -206,3 +206,53 @@ async fn a_double_file_stays_with_both_episodes_of_a_merged_show() {
         assert!(store.get_episode(id).await.expect("episode").has_file);
     }
 }
+
+/// One show matched at TMDB in one folder and at TVDB in the other is one
+/// row, when the providers name each other's id and agree on the rest.
+#[tokio::test]
+async fn a_show_of_two_providers_is_one_row() {
+    // (the TVDB title's IMDb id, whether the rows merge)
+    for (imdb, merges) in [(Some("tt1"), true), (None, true), (Some("tt2"), false)] {
+        let (store, _db) = clock_store().await;
+        let lib = show_library(&store).await;
+        let first = series(&store, &lib, "Mushishi", 2005).await;
+        let second = series(&store, &lib, "Mushi-Shi", 2005).await;
+        let tmdb = series_title(&store, "1520").await;
+        let mut tvdb = TitleMetadata {
+            kind: TITLE_SERIES.to_string(),
+            provider: "tvdb".to_string(),
+            provider_id: "79525".to_string(),
+            title: "Mushishi".to_string(),
+            ..TitleMetadata::default()
+        };
+        store.upsert_title_metadata(&mut tvdb).await.expect("title");
+        // Only TMDB names the other.
+        for (title, provider, id) in [
+            (&tmdb.id, "tvdb", Some("79525")),
+            (&tmdb.id, "imdb", Some("tt1")),
+            (&tvdb.id, "imdb", imdb),
+        ] {
+            if let Some(id) = id {
+                store
+                    .set_external_id(OWNER_SERIES, title, provider, id)
+                    .await
+                    .expect("id");
+            }
+        }
+        store
+            .link_metadata(OWNER_SERIES, &first.id, &tmdb.id, &[("tmdb", "1520")])
+            .await
+            .expect("link");
+        let holder = store
+            .link_metadata(OWNER_SERIES, &second.id, &tvdb.id, &[("tvdb", "79525")])
+            .await
+            .expect("link");
+        let expected = if merges { &first.id } else { &second.id };
+        assert_eq!(&holder, expected, "{imdb:?}");
+        let ids = store
+            .external_ids(OWNER_SERIES, &holder)
+            .await
+            .expect("ids");
+        assert_eq!(ids.len(), if merges { 2 } else { 1 }, "{ids:?}");
+    }
+}
