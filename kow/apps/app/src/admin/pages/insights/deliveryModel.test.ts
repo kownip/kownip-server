@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
-import { endReasonText, refusalText, transcodeReasonText } from './deliveryModel'
+import { endReasonText, errorCodeText, refusalText, transcodeReasonText } from './deliveryModel'
 
 const spec = readFileSync('../../../api/openapi.yaml', 'utf8') // from apps/app, where vitest runs
 
@@ -18,4 +18,11 @@ test.each([
 ])('every %s of the spec has words', (_, codes, words) => {
   expect(codes.length).toBeGreaterThan(3)
   for (const code of codes) expect(words(code), code).toMatch(/^[A-Z].* /)
+})
+
+test('an error code of a player or an issue reads as words, also one that is not listed', () => {
+  expect(errorCodeText('player_failed')).toBe('The player stopped with an error')
+  expect(errorCodeText('cannot_play')).toBe(refusalText('cannot_play'))
+  expect(errorCodeText('source_unavailable:provider_removed')).toBe(refusalText('source_unavailable'))
+  expect(errorCodeText('library_busy')).toBe('Library busy')
 })

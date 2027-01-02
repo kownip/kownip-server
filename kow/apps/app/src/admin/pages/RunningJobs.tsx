@@ -5,8 +5,17 @@ import './RunningJobs.css'
 
 const SHOWN = 4
 
-/** The jobs moss is running right now, each with its progress and a link to its page. Quiet when nothing runs. */
-export function RunningJobs({ rows, now }: { rows: JobRow[]; now: Date }) {
+/** The jobs moss is running right now, each with its progress and a link to its page. Quiet when nothing runs. `rows` is absent
+    while the jobs are not known: they are on the way, or the request `failed`. */
+export function RunningJobs({ rows, failed, now }: { rows?: JobRow[]; failed: boolean; now: Date }) {
+  if (!rows) {
+    return (
+      <section className="running-jobs" aria-label="Running Jobs" aria-busy={!failed}>
+        <h2>Running Now</h2>
+        <p className="rj-none">{failed ? 'kownip could not load the running jobs.' : 'Loading…'}</p>
+      </section>
+    )
+  }
   const shown = rows.slice(0, SHOWN)
   return (
     <section className="running-jobs" aria-label="Running Jobs">

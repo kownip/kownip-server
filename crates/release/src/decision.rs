@@ -95,17 +95,19 @@ pub struct Release {
     pub peers: Option<u32>,
     /// Age of a Usenet post, in minutes.
     pub age_minutes: Option<u64>,
-    /// How many episodes the release holds. 0 and 1 count as one; a season
-    /// pack says how many the season has.
-    pub episode_count: u32,
+    /// How many episodes the release holds; a film is one. `None` for a pack
+    /// whose season is not known: its size is then not judged.
+    pub episode_count: Option<u32>,
 }
 
 impl Release {
     /// A release named `name`, parsed. Every other field is empty or default.
     pub fn new(name: &str, protocol: Protocol) -> Release {
+        let parsed = parse(name);
         Release {
             name: name.to_string(),
-            parsed: parse(name),
+            episode_count: parsed.episodes.count(),
+            parsed,
             size_bytes: None,
             flags: Vec::new(),
             languages: Vec::new(),
@@ -116,7 +118,6 @@ impl Release {
             seeders: None,
             peers: None,
             age_minutes: None,
-            episode_count: 1,
         }
     }
 

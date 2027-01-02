@@ -12,7 +12,7 @@ import {
   activityLabel, barMode, etaLine, laneText, percent, statusTone, duration, until,
   type AcquisitionActions, type EpisodeActivity,
 } from './acquisition'
-import type { GrabRemoval } from '../queries/downloads'
+import { retryImportLabel, type GrabRemoval } from '../queries/downloads'
 import './AcquisitionStatus.css'
 
 /** The admin portal's download queue. */
@@ -178,7 +178,7 @@ export function useAcquisitionControls(a: EpisodeActivity | null, admin: boolean
     // none: moss refuses to remove it (grab_closed).
     const failed = a.kind === 'failed' || a.kind === 'import_failed'
     if (failed) controls.push({ key: 'retry', label: 'Try Another Release', short: 'Other Release', icon: <SwapIcon />, group: 'release', row: true, primary: true, run: () => void actions.retry(grab.id) })
-    if (a.kind === 'import_failed') controls.push({ key: 'retry-import', label: 'Retry Import', short: 'Retry Import', icon: <RefreshIcon />, group: 'release', row: true, run: () => void actions.retryImport(grab.id) })
+    if (a.kind === 'import_failed') controls.push({ key: 'retry-import', label: retryImportLabel(grab.other_title), short: retryImportLabel(grab.other_title), icon: <RefreshIcon />, group: 'release', row: true, run: () => void actions.retryImport(grab.id, grab.other_title) })
     if (grab.can_pause && (a.kind === 'downloading' || a.kind === 'queued' || a.kind === 'stalled')) controls.push({ key: 'pause', label: 'Pause Download', short: 'Pause', icon: <PauseIcon />, group: 'download', row: true, run: () => void actions.pause(grab.id) })
     if (grab.can_pause && a.kind === 'paused') controls.push({ key: 'resume', label: 'Resume Download', short: 'Resume', icon: <PlayIcon />, group: 'download', row: true, run: () => void actions.resume(grab.id) })
     controls.push({ key: 'downloads', label: 'Open in Downloads', short: 'Downloads', icon: <ExternalIcon />, group: 'download', run: () => void navigate(grabDownloadsPath(grab.id)) })

@@ -98,6 +98,7 @@ export function DiscoverPage() {
   const columns = width >= TWO_COLUMNS ? 2 : 1
   const bandWidth = (width - (columns - 1) * COLUMN_GAP) / columns
   const rows = page.data?.rows ?? []
+  const name = topic ? topicKey(topic) : FOR_YOU
   // The name of a row opens all of it, with the language and the years that are set here.
   const more = (row: Row) => row.topic && topicSearch(withGenre({ ...topic, ...row.topic }, row.topic.genre))
   const services = rows.some((row) => row.kind === 'service')
@@ -120,10 +121,10 @@ export function DiscoverPage() {
                 : acquisition ? 'Watch a few films or series, and titles like them show here.' : 'Watch a few films or series, and titles like them from your libraries show here.'}
             </EmptyState>
           )}
-          {rows.length > 0 && view === 'shelves' && <div className="dv-rows">{rows.map((row) => <Shelf key={row.id} row={row} more={more(row)} onOpen={open} />)}</div>}
+          {rows.length > 0 && view === 'shelves' && <div className="dv-rows" key={name}>{rows.map((row) => <Shelf key={row.id} row={row} page={name} more={more(row)} onOpen={open} />)}</div>}
           {rows.length > 0 && view === 'bands' && (
-            <div className="dv-rows" data-columns={columns}>
-              {rows.map((row) => <Band key={row.id} row={row} more={more(row)} width={bandWidth} seed={page.data?.built_at ?? ''} onOpen={open} />)}
+            <div className="dv-rows" key={name} data-columns={columns}>
+              {rows.map((row) => <Band key={row.id} row={row} page={name} more={more(row)} width={bandWidth} seed={page.data?.built_at ?? ''} onOpen={open} />)}
             </div>
           )}
           {services && <p className="sr-hint">Popularity from TMDB. What each service has comes from JustWatch.</p>}

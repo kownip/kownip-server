@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use super::{client_problem, Handler};
-use moss_acquisition::grab::{protocol_key, GrabError, GrabRecord, GrabRequest};
+use moss_acquisition::grab::{protocol_key, GrabError, GrabRecord, GrabRequest, TitleCheck};
 use moss_acquisition::import::Target;
 use moss_acquisition::search::MatchedFormat;
 use moss_download::indexer::page_url;
@@ -153,6 +153,7 @@ pub(crate) struct GrabView<'a> {
     target: Option<&'a serde_json::Value>,
     state: &'a str,
     message: Option<&'a str>,
+    other_title: bool,
     created_at: Timestamp,
     updated_at: Timestamp,
     request_id: Option<&'a str>,
@@ -182,6 +183,7 @@ pub(crate) fn grab_view<'a>(g: &'a GrabRecord, names: &'a ClientNames) -> GrabVi
         target: g.target.as_ref(),
         state: &g.state,
         message: g.message.as_deref(),
+        other_title: g.title_check == Some(TitleCheck::OtherTitle),
         created_at: g.created_at,
         updated_at: g.updated_at,
         request_id: g.request_id.as_deref(),

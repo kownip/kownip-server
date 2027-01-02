@@ -316,17 +316,14 @@ impl Service {
 
         // The series may have merged into an older row of its library: the
         // art, the credits and the guide go on that one.
-        let (series_meta, series_id) =
-            link_title(self, moss_catalog::OWNER_SERIES, series_id, title).await?;
-        // The guide row keeps the other providers' ids too, so a request for
-        // the show can search by its TVDB or IMDb id.
-        super::titles::keep_title_ids(
+        let (series_meta, series_id) = link_title(
             self,
             moss_catalog::OWNER_SERIES,
-            &series_meta,
+            series_id,
+            title,
             &merged.other_ids,
         )
-        .await;
+        .await?;
         // The art goes on the title's metadata row, shared by every library
         // that holds the show.
         let (art_kind, art_id) = moss_catalog::image_owner::art_owner(
@@ -1055,6 +1052,7 @@ impl Service {
                     poster_url: first_url(&season_info.posters),
                     ..TitleMetadata::default()
                 },
+                &std::collections::BTreeMap::new(),
             )
             .await?;
         }

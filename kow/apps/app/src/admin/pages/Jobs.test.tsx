@@ -209,3 +209,22 @@ test('a page of jobs after the end shows the last one', async () => {
   fireEvent.click(within(toolbar()).getByRole('button', { name: 'Previous Page' }))
   await waitFor(() => expect(toolbar().querySelector('.lead-where')?.textContent).toBe('2 / 3'))
 })
+
+test('the jobs that run are not called none while they are unknown', async () => {
+  let answer: (r: Response) => void = () => {}
+  const waiting = new Promise<Response>((resolve) => { answer = resolve })
+  const routes = { 'GET /api/v1/jobs': () => waiting as unknown as Response }
+  standard(routes)
+  renderJobs()
+  const running = await screen.findByRole('region', { name: 'Running Jobs' })
+  expect(running).not.toHaveTextContent('Nothing is running')
+  answer(json({ error: { code: 'internal', message: 'x' } }, 500))
+  await waitFor(() => expect(running).toHaveTextContent('kownip could not load the running jobs.'))
+  expect(running).not.toHaveTextContent('Nothing is running')
+})
+
+test('the page says that nothing runs when moss says so', async () => {
+  standard({ 'GET /api/v1/jobs': () => json({ items: [] }) })
+  renderJobs()
+  expect(await screen.findByText('Nothing is running.')).toBeInTheDocument()
+})

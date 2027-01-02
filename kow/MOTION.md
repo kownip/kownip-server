@@ -44,7 +44,7 @@ Spring, Overshoot families), stored as tokens in `packages/shared/src/tokens/kow
 | `--dur-loop` | 1100ms | One turn of a loading indicator that repeats while something is awaited, with `--ease-in-out` so it surges and settles instead of spinning at one speed |
 | `--dur-loop-slow` | 1800ms | One pass of a slow sweep across a progress bar (the highlight on a running job), with `--ease-in-out` |
 | `--dur-instant` | 70ms | The way in of a press, before anything else moves |
-| `--stagger-step` | 120ms | The step between rows of a loading list that pulse one after another (a delay, written `calc(var(--stagger-step) * n)`) |
+| `--stagger-step` | 120ms | The step between rows of a loading list that pulse one after another, and between the rows of a Discover page that fly in (a delay, written `calc(var(--stagger-step) * n)`) |
 | `--dur-wash` | 900ms | A colour change across the whole screen (the backdrop moving to a new scheme), with `--ease-soft` |
 
 | `--dur-shimmer` | 7s | One turn of the light around the best title of a Discover band, with `--ease-turn` (linear). It moves at rest, as only the sign-in posters and the pictures of a title's page do: the owner asked for it (decision 19). It moves only while it is on the screen (`data-live`), and is a still ring under reduced motion |

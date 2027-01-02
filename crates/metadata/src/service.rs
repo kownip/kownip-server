@@ -344,10 +344,14 @@ impl Service {
         }
 
         // The film may have merged into an older row of its library.
-        let (meta, movie_id) =
-            super::titles::link_title(self, moss_catalog::OWNER_MOVIE, movie_id, title).await?;
-        super::titles::keep_title_ids(self, moss_catalog::OWNER_MOVIE, &meta, &merged.other_ids)
-            .await;
+        let (meta, movie_id) = super::titles::link_title(
+            self,
+            moss_catalog::OWNER_MOVIE,
+            movie_id,
+            title,
+            &merged.other_ids,
+        )
+        .await?;
         // The art goes on the title's metadata row, shared by every library
         // that holds the film.
         let (owner_kind, owner_id) =

@@ -54,7 +54,7 @@ use moss_release::naming::folder::plain_folder;
 /// `movie:<id>`.
 pub const JOB_KIND: &str = "title-move";
 /// The one task of a title move job.
-pub const KIND_RUN: &str = "title-move.run";
+pub const KIND_RUN: &str = moss_scan::KIND_TITLE_MOVE;
 
 /// Which kind of title moves.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

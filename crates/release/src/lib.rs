@@ -139,6 +139,16 @@ impl Episodes {
             && self.part.is_none()
             && !self.complete
     }
+
+    /// How many episodes the name says the release holds; a film is one.
+    /// `None` for a whole season or series: the name does not say.
+    pub fn count(&self) -> Option<u32> {
+        let named = self.episodes.len().max(self.absolute.len());
+        if named == 0 && (self.full_season || self.complete) {
+            return None;
+        }
+        Some(u32::try_from(named.max(1)).unwrap_or(u32::MAX))
+    }
 }
 
 /// Everything read from one release name.

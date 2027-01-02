@@ -74,6 +74,9 @@ pub struct Status {
     pub grabs_paused_until: Option<Timestamp>,
     /// The last failure's text.
     pub last_error: Option<String>,
+    /// Its kind ([`FetchError::code`]); `None` for a failure from before the
+    /// code was kept.
+    pub last_error_code: Option<String>,
     /// When it last failed.
     pub last_failure_at: Option<Timestamp>,
 }
@@ -170,12 +173,13 @@ fn scan(row: &Row) -> Result<Status, db::Error> {
         pause_reason: reason.as_deref().and_then(PauseReason::from_key),
         grabs_paused_until: row.get::<Option<i64>>("grabs_paused_until")?.map(Timestamp),
         last_error: row.get("last_error")?,
+        last_error_code: row.get("last_error_code")?,
         last_failure_at: row.get::<Option<i64>>("last_failure_at")?.map(Timestamp),
     })
 }
 
 const COLUMNS: &str = "indexer_id, failures, paused_until, pause_reason, grabs_paused_until, \
-                       last_error, last_failure_at";
+                       last_error, last_error_code, last_failure_at";
 
 /// Keeps indexer state, hits and cached results.
 #[derive(Clone)]
@@ -215,10 +219,11 @@ impl Health {
 
     async fn save(&self, indexer_id: &str, s: &Status) -> Result<(), db::Error> {
         let sql = format!(
-            "INSERT INTO indexer_status ({COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?) \
+            "INSERT INTO indexer_status ({COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?) \
              ON CONFLICT (indexer_id) DO UPDATE SET failures = excluded.failures, \
              paused_until = excluded.paused_until, pause_reason = excluded.pause_reason, \
              grabs_paused_until = excluded.grabs_paused_until, last_error = excluded.last_error, \
+             last_error_code = excluded.last_error_code, \
              last_failure_at = excluded.last_failure_at"
         );
         self.db
@@ -229,6 +234,7 @@ impl Health {
             .bind(s.pause_reason.map(|r| r.key()))
             .bind(s.grabs_paused_until.map(|t| t.0))
             .bind(s.last_error.clone())
+            .bind(s.last_error_code.clone())
             .bind(s.last_failure_at.map(|t| t.0))
             .execute(&self.db)
             .await?;
@@ -273,6 +279,7 @@ impl Health {
             }
         }
         s.last_error = Some(error.to_string());
+        s.last_error_code = Some(error.code().into());
         s.last_failure_at = Some(now);
         self.save(indexer_id, &s).await?;
         Ok(s)
@@ -289,6 +296,7 @@ impl Health {
         let mut s = self.status(indexer_id).await?;
         s.grabs_paused_until = Some(now.add(limit_pause(retry_after)));
         s.last_error = Some("the download limit is reached".into());
+        s.last_error_code = Some(FetchError::Limited { retry_after }.code().into());
         s.last_failure_at = Some(now);
         self.save(indexer_id, &s).await
     }

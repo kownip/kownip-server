@@ -218,6 +218,7 @@ async fn torrent_client_dependents_rule_stays_unchanged() {
 
 fn grab(id: &str, client: &str, protocol: Protocol, state: &str) -> GrabRecord {
     GrabRecord {
+        title_check: None,
         custom_formats: Vec::new(),
         languages: Vec::new(),
         id: id.into(),

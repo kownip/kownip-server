@@ -88,13 +88,10 @@ fn key(ctx: &Context<'_>, item: &Decided<'_>) -> Key {
             None => None,
             Some(limits) if limits.preferred.is_some() => {
                 // Distance in MB per minute, back to MB for the whole release.
-                let per_minute = distance_from_preferred(
-                    limits,
-                    Some(bytes),
-                    ctx.runtime_minutes,
-                    r.episode_count,
-                )?;
-                let mb = per_minute * total_minutes(ctx.runtime_minutes, r.episode_count);
+                let episodes = r.episode_count.filter(|n| *n > 0)?;
+                let per_minute =
+                    distance_from_preferred(limits, Some(bytes), ctx.runtime_minutes, episodes)?;
+                let mb = per_minute * total_minutes(ctx.runtime_minutes, episodes);
                 Some(-((mb / SIZE_STEP_MB).round() as i64))
             }
             Some(_) => Some(((bytes as f64 / BYTES_PER_MB) / SIZE_STEP_MB).round() as i64),
@@ -113,9 +110,9 @@ fn key(ctx: &Context<'_>, item: &Decided<'_>) -> Key {
         protocol: r.protocol,
         full_season: r.parsed.episodes.full_season,
         episodes: if ctx.anime {
-            i64::from(r.episode_count.max(1))
+            i64::from(r.episode_count.unwrap_or(1))
         } else {
-            -i64::from(r.episode_count.max(1))
+            -i64::from(r.episode_count.unwrap_or(1))
         },
         first_episode: r.parsed.episodes.episodes.iter().copied().min(),
         flags: if ctx.prefer_indexer_flags {

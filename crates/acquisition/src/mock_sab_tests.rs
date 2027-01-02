@@ -26,7 +26,7 @@ use crate::activity::Activity;
 use crate::blocklist::Blocklist;
 use crate::clients::model::ClientSettings;
 use crate::clients::store::Store as ClientStore;
-use crate::grab::{state, GrabRecord, GrabStore};
+use crate::grab::{state, GrabRecord, GrabStore, TitleCheck};
 use crate::import::{Importer, Libraries, LibraryRoot, Target};
 use crate::naming::Store as NamingStore;
 use crate::poll::{GrabEvents, PollWaker, Poller};
@@ -221,6 +221,7 @@ impl T {
             .unwrap();
         let now = Timestamp::now();
         let record = GrabRecord {
+            title_check: None,
             custom_formats: Vec::new(),
             languages: Vec::new(),
             id: "g1".into(),
@@ -422,4 +423,68 @@ async fn a_download_with_a_wrong_extension_is_refused_at_import() {
         reason.starts_with("import: no video file for the title in "),
         "{reason}"
     );
+}
+
+/// A download SABnzbd completes but whose file is broken fails as one that
+/// SABnzbd failed: blocklisted, searched again, gone from the client.
+async fn broken(kind: CorruptKind, why: &str) {
+    let t = T::start().await;
+    let id = t.grab(Outcome::Corrupt(kind), 500).await;
+    t.advance(60);
+    t.poller.poll_once().await;
+    let stored = t.stored().await;
+    assert_eq!(stored.state, state::FAILED, "{kind:?}");
+    assert!(t.library().is_empty(), "{kind:?}: {:?}", t.library());
+    let reason = stored.message.unwrap();
+    assert!(
+        reason.starts_with(&format!("the download is broken: {RELEASE}.")),
+        "{reason}"
+    );
+    assert!(reason.ends_with(why), "{reason}");
+    assert_eq!(
+        t.told(),
+        [format!(
+            "failed {id}: {reason} (search again: true, transient: false)"
+        )]
+    );
+    assert_eq!(t.blocklist.list().await.unwrap().len(), 1);
+    assert!(t.mock.handle.jobs().await.is_empty());
+}
+
+#[tokio::test]
+async fn a_truncated_download_fails() {
+    broken(CorruptKind::Truncated, "is cut off").await;
+}
+
+#[tokio::test]
+async fn a_garbage_download_fails() {
+    broken(CorruptKind::Garbage, "holds no video").await;
+}
+
+#[tokio::test]
+async fn a_download_of_another_film_waits_until_an_administrator_trusts_it() {
+    let t = T::start().await;
+    let id = t
+        .grab(Outcome::Corrupt(CorruptKind::DifferentTitle), 500)
+        .await;
+    t.advance(60);
+    t.poller.poll_once().await;
+    let stored = t.stored().await;
+    assert_eq!(stored.state, state::IMPORT_FAILED);
+    assert_eq!(stored.title_check, Some(TitleCheck::OtherTitle));
+    assert!(t.library().is_empty(), "{:?}", t.library());
+    let reason = stored.message.unwrap();
+    assert!(reason.contains("is that of another film: "), "{reason}");
+    assert_eq!(t.told(), [format!("import failed {id}: {reason}")]);
+
+    t.grabs
+        .set_title_check(&id, Some(TitleCheck::Trusted))
+        .await
+        .unwrap();
+    t.grabs
+        .put_state(&id, state::COMPLETED, None, Timestamp::now())
+        .await
+        .unwrap();
+    assert_eq!(t.poller.poll_once().await.imported, 1);
+    assert_eq!(t.library().len(), 1);
 }

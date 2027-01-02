@@ -27,7 +27,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use super::activity::{Activity, Live, Look};
-use super::grab::{protocol_key, state as grab_state, GrabRecord};
+use super::grab::{protocol_key, state as grab_state, GrabRecord, TitleCheck};
 use super::import::Target;
 use super::redownload::researching;
 use super::requests::{
@@ -368,6 +368,7 @@ struct AcquisitionGrab<'a> {
     /// When the grab was imported; `None` unless its state is `imported`.
     imported_at: Option<Timestamp>,
     message: Option<&'a str>,
+    other_title: bool,
     live: Option<Live<'a>>,
     client_error: Option<String>,
     can_pause: bool,
@@ -1274,6 +1275,7 @@ async fn title_acquisition(
                     // Nothing updates an imported grab after its import.
                     imported_at: imported.then_some(g.updated_at),
                     message: g.message.as_deref(),
+                    other_title: g.title_check == Some(TitleCheck::OtherTitle),
                     live: look.live,
                     client_error: look.client_error,
                     can_pause: look.can_pause,

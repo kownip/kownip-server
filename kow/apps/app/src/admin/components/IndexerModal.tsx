@@ -1,6 +1,6 @@
 import { useId, useState, type FormEvent } from 'react'
 import { ApiError, ChevronIcon, ConfirmDialog, Drawer, Menu, DrawerCancel, useChanged } from '@kow/shared'
-import { indexerPause, useDeleteIndexer, useSaveIndexer, useTestIndexer, type Indexer, type IndexerInput, type IndexerTestResult } from '../api/queries/indexers'
+import { indexerLastError, indexerPause, useDeleteIndexer, useSaveIndexer, useTestIndexer, type Indexer, type IndexerInput, type IndexerTestResult } from '../api/queries/indexers'
 import { kindInfo, useClients } from '../api/queries/downloadClients'
 import { SECRET_UNREADABLE_TEXT, indexerErrorText } from '../../queries/releases'
 import { LANGUAGE_CHOICES, type MultiLanguage } from '../pages/releaseLanguages'
@@ -115,6 +115,7 @@ export function IndexerModal({ indexer, onClose, onSaved }: IndexerModalProps) {
   const protocol = kind === 'newznab' ? 'usenet' : 'torrent'
   const clients = (clientsQ.data?.items ?? []).filter((c) => kindInfo(c.kind).protocol === protocol)
   const pause = indexer && indexerPause(indexer.status)
+  const lastError = indexer && indexerLastError(indexer.status)
   // Identifiers: no capitals, corrections or spell check added by the keyboard.
   const plain = { autoCapitalize: 'none', autoCorrect: 'off', spellCheck: false } as const
 
@@ -122,7 +123,7 @@ export function IndexerModal({ indexer, onClose, onSaved }: IndexerModalProps) {
     ? <FormNotice tone={result.ok ? 'positive' : 'negative'}>
         {result.ok
           ? `The indexer answered.${result.caps?.server_title ? ` ${result.caps.server_title}.` : ''}`
-          : `The test failed${result.error?.code === 'address_refused' ? '. ' : ': '}${result.error ? indexerErrorText(result.error, 'test') : 'no answer'}`}
+          : `The test failed. ${result.error ? indexerErrorText(result.error, 'test') : 'The indexer did not answer.'}`}
       </FormNotice>
     : refusal && !refusal.field && <FormNotice tone="negative">{refusal.text}</FormNotice>
 
@@ -142,7 +143,7 @@ export function IndexerModal({ indexer, onClose, onSaved }: IndexerModalProps) {
         {indexer?.secret_problem === 'secret_unreadable' && <FormNotice tone="warning">{SECRET_UNREADABLE_TEXT}</FormNotice>}
         {pause && (
           <FormNotice tone="warning">
-            {pause}.{indexer?.status.last_error ? ` ${indexer.status.last_error}.` : ''} A passing test resumes it.
+            {pause}.{lastError ? ` ${lastError}` : ''} A passing test resumes it.
           </FormNotice>
         )}
         <FormGroup title="Connection">

@@ -241,7 +241,7 @@ html[data-reduced-motion] .td-disc { scale: none !important; }
 .td-details-panel { --modal-w: clamp(1040px, 86vw, 1600px); }
 @media (min-width: 521px) {
   .drawer-modal.td-details-panel { height: min(var(--modal-h-title), calc(100dvh - 2 * var(--drawer-inset))); }
-  /* An information modal (this one, the season's, the request card) keeps its share of the window: its width is not
+  /* An information modal (this one and the season's) keeps its share of the window: its width is not
      multiplied by --hero-scale as other panels' are (Drawer.css). What is in it still grows by the zoom. */
   .drawer-modal.td-details-panel { width: min(var(--modal-w), calc(100vw - 2 * var(--drawer-inset))); }
 }

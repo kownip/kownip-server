@@ -1,4 +1,4 @@
-// The request mutation of the request card and the Request dialog, the body the dialog sends, and the text for
+// The request mutation of the page of a title and the Request dialog, the body the dialog sends, and the text for
 // moss's refusals.
 import { useIsMutating, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router'

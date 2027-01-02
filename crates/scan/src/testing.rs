@@ -390,6 +390,8 @@ pub struct Fixture {
     /// The scanner's clock (removal and probe times).
     pub clock: Arc<Mutex<Timestamp>>,
     pub hook: Arc<WalkHook>,
+    /// A title move task ends when it gets a permit of this.
+    pub title_moves: Arc<tokio::sync::Semaphore>,
     pub lib: moss_catalog::Library,
     pub root: std::path::PathBuf,
     pub runs: Mutex<Vec<(CancellationToken, tokio::task::JoinHandle<()>)>>,
@@ -451,6 +453,7 @@ impl Fixture {
             tclock,
             clock,
             hook,
+            title_moves: Arc::new(tokio::sync::Semaphore::new(0)),
             lib,
             root,
             runs: Mutex::new(Vec::new()),
@@ -480,6 +483,16 @@ impl Fixture {
             },
         ));
         register(&scheduler, &self.scanner).expect("register");
+        let moves = Arc::clone(&self.title_moves);
+        scheduler
+            .register(tasks::Kind::new(crate::KIND_TITLE_MOVE, move |_, _| {
+                let moves = Arc::clone(&moves);
+                Box::pin(async move {
+                    let _ = moves.acquire().await;
+                    Ok(())
+                })
+            }))
+            .expect("register");
         self.starter = Starter::new(Arc::clone(&scheduler), Arc::clone(&self.store));
         let cancel = CancellationToken::new();
         let running = Arc::clone(&scheduler);

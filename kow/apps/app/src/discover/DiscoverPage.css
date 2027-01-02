@@ -4,6 +4,10 @@
 .dv-rows { display: grid; grid-template-columns: minmax(0, 1fr); gap: 56px 28px; align-items: start; }
 .dv-rows[data-columns='2'] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .dv-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-md); }
+/* The rows of a page that has loaded fly in, each a moment after the one above it, or when it is scrolled to (useArrival.ts). */
+.dv-row[data-arrive='later'] { opacity: 0; }
+.dv-row[data-arrive='now'] { animation: dv-fly-in var(--dur-slow) var(--ease-out) calc(var(--stagger-step) * var(--dv-wait, 0)) backwards; --reduced-animation: var(--reduced-fade); }
+@keyframes dv-fly-in { from { opacity: 0; translate: 0 72px; } }
 /* One line, so that two bands beside each other start at the same height; on a phone the reason has its own. */
 .dv-head { display: flex; align-items: baseline; gap: 2px 12px; }
 .dv-head h2 { flex: none; margin: 0; font-size: var(--fs-xl); font-weight: 700; letter-spacing: -0.01em; line-height: 1.25; }

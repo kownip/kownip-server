@@ -109,6 +109,15 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
 const importFailed: TitleAcquisition[] = [{ season: 1, episodes: [2], request: null, grab: grab({ state: 'import_failed', message: 'No episode matches', live: { ...live, status: 'completed' } }) as never }]
 
+test('a download named after another film offers Import Anyway', async () => {
+  const moss = server(true, [{ ...importFailed[0]!, grab: { ...importFailed[0]!.grab!, other_title: true } }])
+  mount()
+  const sel = await selectRow('1-2')
+  expect(within(sel).queryByRole('button', { name: 'Retry Import' })).toBeNull()
+  fireEvent.click(within(sel).getByRole('button', { name: 'Import Anyway' }))
+  await waitFor(() => expect(moss.actions()).toEqual([{ method: 'POST', url: '/api/v1/admin/grabs/g1/import?anyway=true' }]))
+})
+
 test('a failed import shows the reason, with Try another release and Retry import for an administrator', async () => {
   const moss = server(true, importFailed)
   mount()

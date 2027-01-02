@@ -110,6 +110,7 @@ struct StatusBody {
     grabs_paused_until: Option<Timestamp>,
     failures: u32,
     last_error: Option<String>,
+    last_error_code: Option<String>,
     last_failure_at: Option<Timestamp>,
     /// Requests in the current window, and when the oldest leaves it.
     queries_used: u32,
@@ -283,18 +284,8 @@ pub(super) fn client_problem(e: &moss_download::Error) -> Problem {
 }
 
 pub(super) fn indexer_problem(e: &FetchError) -> Problem {
-    let code = match e {
-        FetchError::Url(_) => "unsupported",
-        FetchError::Connect(_) => "connect",
-        FetchError::AddressRefused(_) => "address_refused",
-        FetchError::Auth => "auth",
-        FetchError::Http(_) => "http",
-        FetchError::Limited { .. } => "limited",
-        FetchError::TooLarge => "too_large",
-        FetchError::Parse(_) => "bad_answer",
-    };
     Problem {
-        code,
+        code: e.code(),
         message: e.to_string(),
     }
 }
@@ -717,6 +708,7 @@ impl Handler {
             grabs_paused_until,
             failures: status.failures,
             last_error: status.last_error,
+            last_error_code: status.last_error_code,
             last_failure_at: status.last_failure_at,
             queries_used: queries.used,
             queries_free_at: queries.frees_at,

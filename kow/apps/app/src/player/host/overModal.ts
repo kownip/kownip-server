@@ -7,10 +7,11 @@ import { HAS_POPOVER } from '@kow/shared'
 import type { Taken } from '../mini'
 
 /** Shows the player, then its controls, above the dialog `over`. A later dialog covers them, so they are shown again over
-    that one. */
+    that one. A new address can make the player the card in the same render that removes a dialog ("Close the player?"). `over`
+    is then that dialog, no longer in the page, until the next render: there is nothing to show above. */
 export function useOverModal(root: RefObject<HTMLElement | null>, controls: RefObject<HTMLElement | null>, over: HTMLElement | null) {
   useLayoutEffect(() => {
-    if (!over || !HAS_POPOVER) return
+    if (!over?.isConnected || !HAS_POPOVER) return
     const layers = [root.current, controls.current].filter((l) => l !== null)
     for (const l of layers) if (!l.matches(':popover-open')) l.showPopover()
     return () => { for (const l of layers) if (l.isConnected && l.matches(':popover-open')) l.hidePopover() }

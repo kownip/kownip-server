@@ -84,6 +84,31 @@ const REFUSAL_TEXT: Record<RefusalReason, string> = {
 /** A refusal code in words; a code that is not listed is shown as it is. */
 export const refusalText = (code: string) => REFUSAL_TEXT[code as RefusalReason] ?? code
 
+const ERROR_CODE_TEXT: Record<string, string> = {
+  client_error: 'A problem in the app',
+  player_failed: 'The player stopped with an error',
+  load_timeout: 'The video took too long to load',
+  connection_lost: 'The connection was lost during playback',
+  prepare_timeout: 'The server took too long to prepare the file',
+  network: 'The server could not be reached',
+  timeout: 'The server did not answer in time',
+  server_error: 'The server had a problem',
+  internal: 'The server had a problem',
+  conversion_failed: 'The conversion of the video failed',
+  conversion_error: 'The server did not convert the video',
+  conversion_refused: 'The server refused to convert the video',
+  cannot_convert: 'The server cannot convert the video',
+  invalid_track: 'The chosen track is not in the file',
+}
+
+/** The error code of a player report or an issue, in words. Apps and moss can send any code, so one that is not listed is
+    written as a sentence: `library_busy` is "Library busy". What is after a colon is a detail of the code. */
+export function errorCodeText(code: string): string {
+  const name = code.split(':')[0]!
+  const plain = name.replaceAll('_', ' ').trim()
+  return ERROR_CODE_TEXT[name] ?? REFUSAL_TEXT[name as RefusalReason] ?? (plain ? plain[0]!.toUpperCase() + plain.slice(1) : code)
+}
+
 export const ENCODER_KIND_LABEL: Record<string, string> = { hardware: 'Hardware Encoder', software: 'Software (CPU) Encoder' }
 export const SUBTITLE_LABEL: Record<string, string> = {
   none: 'No Subtitles',

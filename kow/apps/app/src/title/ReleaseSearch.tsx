@@ -220,7 +220,7 @@ export function ReleaseSearch({ what, queryKey, load, target, onClose }: Release
           </div>
           {(result.indexer_errors.length > 0 || result.indexers_skipped.length > 0) && (
             <ul className="rs-failures" aria-label="Indexer Problems">
-              {result.indexer_errors.map((e) => <li key={`e-${e.indexer_id}`}><b>{e.indexer_name}</b> failed: {indexerErrorText(e)}</li>)}
+              {result.indexer_errors.map((e) => <li key={`e-${e.indexer_id}`}><b>{e.indexer_name}</b> failed. {indexerErrorText(e)}</li>)}
               {result.indexers_skipped.map((s) => <li key={`s-${s.indexer_id}`}><b>{s.indexer_name}</b> was skipped: {skippedText(s)}</li>)}
             </ul>
           )}

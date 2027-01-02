@@ -183,6 +183,12 @@ pub trait Libraries: Send + Sync {
         let _ = target;
         Ok(None)
     }
+    /// The other names that the film `target` names is known by: its title in
+    /// the library and at its provider, and the provider's aliases.
+    async fn title_names(&self, target: &Target) -> Result<Vec<String>, String> {
+        let _ = target;
+        Ok(Vec::new())
+    }
     /// The specials (season 0 episodes: number and title) of the show
     /// `target` names. Empty when the show or its specials are not in the
     /// library.
@@ -257,6 +263,50 @@ impl Libraries for moss_catalog::Store {
                     .then(b.0.cmp(&a.0))
             })
             .map(|(folder, _)| folder))
+    }
+
+    async fn title_names(&self, target: &Target) -> Result<Vec<String>, String> {
+        let Target::Movie { tmdb_id, .. } = target else {
+            return Ok(Vec::new());
+        };
+        let tmdb_id = tmdb_id.map(|id| id.to_string()).unwrap_or_default();
+        let target = serde_json::to_value(target).map_err(|e| e.to_string())?;
+        let db = self.db();
+        let movie = moss_catalog::history::targets(db, &target)
+            .await
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            .next()
+            .map(|title| title.id)
+            .unwrap_or_default();
+        // The film's row, and its details, which are there before the film is.
+        const DETAILS: &str = "SELECT id FROM titles_metadata \
+             WHERE kind = ? AND provider = 'tmdb' AND provider_id = ? \
+             UNION SELECT metadata_id FROM movies WHERE id = ? AND metadata_id IS NOT NULL";
+        let rows = db
+            .query(&format!(
+                "SELECT title AS text FROM movies WHERE id = ? \
+                 UNION SELECT title FROM titles_metadata WHERE id IN ({DETAILS}) \
+                 UNION SELECT original_title FROM titles_metadata \
+                 WHERE original_title IS NOT NULL AND id IN ({DETAILS}) \
+                 UNION SELECT text FROM title_aliases WHERE title_id IN ({DETAILS})"
+            ))
+            .bind(movie.as_str())
+            .bind(moss_catalog::TITLE_MOVIE)
+            .bind(tmdb_id.as_str())
+            .bind(movie.as_str())
+            .bind(moss_catalog::TITLE_MOVIE)
+            .bind(tmdb_id.as_str())
+            .bind(movie.as_str())
+            .bind(moss_catalog::TITLE_MOVIE)
+            .bind(tmdb_id.as_str())
+            .bind(movie.as_str())
+            .fetch_all(db)
+            .await
+            .map_err(|e| e.to_string())?;
+        rows.iter()
+            .map(|row| row.get("text").map_err(|e| e.to_string()))
+            .collect()
     }
 
     async fn specials(&self, target: &Target) -> Result<Vec<(u32, String)>, String> {
@@ -422,6 +472,13 @@ pub enum ImportError {
     /// Video files were found, but none is a wanted episode.
     #[error("import: could not tell which episode {0} is")]
     NoEpisodeMatch(String),
+    /// The file is not a whole video: the download is broken.
+    #[error("the download is broken: {0}")]
+    Broken(String),
+    /// The file's name is clearly that of another film. An administrator
+    /// decides.
+    #[error("import: the name of the file is that of another film: {0}")]
+    OtherTitle(String),
     /// The naming engine gave no name.
     #[error("import: the naming settings give no file name")]
     NoName,
@@ -683,6 +740,45 @@ fn is_sample(v: &Video) -> bool {
         && name
             .split(|c: char| !c.is_alphanumeric())
             .any(|w| w == "sample")
+}
+
+/// Whether the name of a film's file is clearly that of another film than the
+/// one with `names` and `year`. Only a name that reads as a release is
+/// compared (it has a year, or says where the video came from): an obfuscated
+/// name says nothing, and is trusted.
+fn names_other_film(file_name: &str, names: &[String], year: Option<u16>) -> bool {
+    let file = parse(file_name);
+    if file.year.is_none() && file.source == moss_release::Source::Unknown {
+        return false;
+    }
+    let known: std::collections::HashSet<String> =
+        names.iter().map(|n| crate::wanted::normalize(n)).collect();
+    let found: Vec<String> = std::iter::once(&file.title)
+        .chain(&file.alt_titles)
+        .map(|n| crate::wanted::normalize(n))
+        .filter(|n| !n.is_empty())
+        .collect();
+    if found.is_empty() {
+        return false;
+    }
+    // Providers and releases can be a year apart on one film.
+    let other_year = matches!((file.year, year), (Some(a), Some(b)) if a.abs_diff(b) > 1);
+    other_year || !found.iter().any(|n| known.contains(n))
+}
+
+/// Fails with the first of `files` that is not a whole video.
+fn check_whole(files: &[PathBuf]) -> Result<(), ImportError> {
+    for path in files {
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        let why = match crate::intact::check(path) {
+            Ok(None) => continue,
+            Ok(Some(crate::intact::Broken::CutOff)) => "is cut off",
+            Ok(Some(crate::intact::Broken::NotVideo)) => "holds no video",
+            Err(e) => return Err(ImportError::Io(format!("{}: {e}", path.display()))),
+        };
+        return Err(ImportError::Broken(format!("{name} {why}")));
+    }
+    Ok(())
 }
 
 /// The video files under `path` (a file or a folder), samples left out.
@@ -1130,12 +1226,13 @@ impl Importer {
         release_title: &str,
         protocol: Protocol,
     ) -> Result<Imported, ImportError> {
-        self.import_grab(target, local_path, release_title, protocol, None)
+        self.import_grab(target, local_path, release_title, protocol, None, false)
             .await
     }
 
     /// As [`Self::import`], for the grab `grab_id` (kept in the import
-    /// marks, so the history rows link to the grab).
+    /// marks, so the history rows link to the grab). `trust_title`: the name
+    /// of a film's file is not compared with the film.
     pub async fn import_grab(
         &self,
         target: Option<&Target>,
@@ -1143,6 +1240,7 @@ impl Importer {
         release_title: &str,
         protocol: Protocol,
         grab_id: Option<&str>,
+        trust_title: bool,
     ) -> Result<Imported, ImportError> {
         let target = target.ok_or(ImportError::NoTarget)?;
         let library = self
@@ -1210,6 +1308,24 @@ impl Importer {
                     .iter()
                     .max_by_key(|v| v.size)
                     .ok_or_else(|| ImportError::NoVideo(local_path.to_string()))?;
+                if !trust_title {
+                    let file_name = video.path.file_name().unwrap_or_default();
+                    let file_name = file_name.to_string_lossy();
+                    // The release was picked for this film, so the names in
+                    // its own title are the film's too.
+                    let release = parse(release_title);
+                    let mut names = vec![title.clone(), release.title];
+                    names.extend(release.alt_titles);
+                    names.extend(
+                        self.libraries
+                            .title_names(target)
+                            .await
+                            .map_err(ImportError::Store)?,
+                    );
+                    if names_other_film(&file_name, &names, year.or(release.year)) {
+                        return Err(ImportError::OtherTitle(file_name.into_owned()));
+                    }
+                }
                 let info = MovieInfo {
                     title: title.clone(),
                     year: *year,
@@ -1420,6 +1536,9 @@ impl Importer {
             .map(|(v, to, _)| (v.clone(), to.clone()))
             .collect();
         tokio::task::spawn_blocking(move || {
+            // Every file is checked before the first one moves.
+            let files: Vec<PathBuf> = moves.iter().map(|(v, _, _)| v.path.clone()).collect();
+            check_whole(&files)?;
             for (video, to, replace) in &moves {
                 transfer(&video.path, to, protocol, *replace)?;
             }
@@ -1553,5 +1672,75 @@ impl Importer {
             kept,
             library_id: library_id.to_string(),
         })
+    }
+}
+
+#[cfg(test)]
+mod film_name_tests {
+    use super::{names_other_film, Libraries as _, Target};
+
+    /// The provider knows the film before the library has it, so a release
+    /// under one of its other names is not taken for another film.
+    #[tokio::test]
+    async fn a_film_has_its_names_before_it_is_in_the_library() {
+        let test = moss_platform::db::dbtest::open_test_db().await;
+        let db = test.db();
+        for (sql, values) in [
+            (
+                "INSERT INTO titles_metadata (id, kind, provider, provider_id, title, original_title, fetched_at) \
+                 VALUES (?, 'movie', 'tmdb', ?, ?, ?, 0)",
+                vec!["m1", "603", "The Movie", "Der Film"],
+            ),
+            (
+                "INSERT INTO title_aliases (title_id, text) VALUES (?, ?)",
+                vec!["m1", "Le Film"],
+            ),
+        ] {
+            let mut query = db.query(sql);
+            for value in values {
+                query = query.bind(value);
+            }
+            query.execute(db).await.unwrap();
+        }
+        let target = |tmdb_id| Target::Movie {
+            library_id: "lm".into(),
+            title: "The Movie".into(),
+            year: Some(2021),
+            imdb_id: None,
+            tmdb_id,
+            folder: None,
+            tags: Vec::new(),
+            client_id: None,
+            title_id: None,
+        };
+        let store = moss_catalog::Store::new(db.clone());
+        let mut names = store.title_names(&target(Some(603))).await.unwrap();
+        names.sort();
+        assert_eq!(names, ["Der Film", "Le Film", "The Movie"]);
+        assert!(store.title_names(&target(None)).await.unwrap().is_empty());
+    }
+
+    #[test]
+    fn only_a_clear_name_of_another_film_counts() {
+        let names = ["The Movie".to_string(), "Le Film".to_string()];
+        let other = |file: &str| names_other_film(file, &names, Some(2021));
+        for same in [
+            "The.Movie.2021.1080p.WEB-DL.H.264-GRP.mkv",
+            "movie.1080p.bluray.x264-grp.mkv",
+            "Le.Film.2021.FRENCH.1080p.BluRay-GRP.mkv",
+            "The Movie (2020).mkv",
+            "0a8f6c1be2d94c55a1f0.mkv",
+            "grp-tm1080p.mkv",
+            "00001.m2ts",
+        ] {
+            assert!(!other(same), "{same}");
+        }
+        for different in [
+            "Another.Story.2021.1080p.WEB-DL.H.264-GRP.mkv",
+            "Another.Story.1080p.BluRay.x264-GRP.mkv",
+            "The.Movie.1984.1080p.BluRay.x264-GRP.mkv",
+        ] {
+            assert!(other(different), "{different}");
+        }
     }
 }

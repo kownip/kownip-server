@@ -108,7 +108,7 @@ export function CalendarPage() {
   return (
     <CalendarFrame>
       {failed ? <ErrorPanel error={failed.error} title="Couldn't load your calendar" onRetry={() => void failed.refetch()} />
-        // No library at all: Home's words. Only movie libraries: what the request card says.
+        // No library at all: Home's words. Only movie libraries: what the page of a title says.
         : noShows ? (
           <div className="cal-empty">
             {libraries.data!.items.length === 0 ? <HomeEmpty /> : (

@@ -300,6 +300,8 @@ impl SearchBody {
             query,
             profile_id: self.profile_id.trim().to_string(),
             runtime_minutes: self.runtime_minutes,
+            // No title is named, so nothing says what its seasons hold.
+            season_episodes: Default::default(),
             original_language: None,
             anime: self.anime,
             interactive: true,

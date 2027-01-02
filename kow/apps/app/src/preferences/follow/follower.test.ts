@@ -428,7 +428,67 @@ test('what another tab wrote stays newer until its event is here, also for a sec
   expect(readStored(HOME_LAYOUT)).toEqual({ customOrder: ['library:b'] })
   window.dispatchEvent(new StorageEvent('storage', { key: HOME_LAYOUT.key }))
   await follower.idle()
-  expect(moss.docs.get(HOME)).toEqual({ version: 1, customOrder: ['library:b'] })
+  expect(readStored(HOME_LAYOUT)).toEqual({ customOrder: ['library:b'] })
+  expect(moss.puts(HOME)).toHaveLength(0) // the other tab saves it
+})
+
+/** A second tab of this browser: its own copy of the modules, on the same localStorage and moss. */
+async function otherTab() {
+  vi.resetModules()
+  const [{ PreferenceFollower: Follower }, { FOLLOWED: docs }] = await Promise.all([import('./follower'), import('./docs')])
+  const follower = new Follower(docs, 'u1', log)
+  followers.push(follower as unknown as PreferenceFollower)
+  follower.start()
+  follower.pullAll()
+  await follower.idle()
+  return follower
+}
+/** The browser tells the other tabs of a write. */
+const tellTabs = (key: string) => window.dispatchEvent(new StorageEvent('storage', { key }))
+
+test.each([
+  ['Home', HOME, HOME_LAYOUT.key, () => writeStored(HOME_LAYOUT, { heroBanner: false })],
+  ['the card size', 'appearance', CARD_SIZE.key, () => writeStored(CARD_SIZE, 'large')],
+])('with two tabs open, one change of %s is saved once', async (_, doc, key, change) => {
+  const mine = await signIn()
+  const other = await otherTab()
+  const before = moss.puts(doc).length
+  change()
+  tellTabs(key)
+  await Promise.all([mine.idle(), other.idle()])
+  expect(moss.puts(doc).length - before).toBe(1)
+})
+
+test('with two tabs open, a save that fails is taken back in both, and is not saved by the other one', async () => {
+  moss.docs.set(HOME, { version: 1, heroBanner: true })
+  const mine = await signIn()
+  const other = await otherTab()
+  const failed = failures()
+  const answer = moss.fetch.getMockImplementation()!
+  let refused = false
+  moss.fetch.mockImplementation(async (url, init) => {
+    if (init?.method !== 'PUT' || refused) return answer(url, init)
+    refused = true // only the first save fails
+    return new Response(JSON.stringify({ error: { code: 'internal', message: 'x' } }), { status: 500 })
+  })
+  writeStored(HOME_LAYOUT, { heroBanner: false })
+  tellTabs(HOME_LAYOUT.key)
+  await act(async () => { await Promise.all([mine.idle(), other.idle()]) })
+  tellTabs(HOME_LAYOUT.key)
+  await act(async () => { await Promise.all([mine.idle(), other.idle()]) })
+  expect(failed.current.banner).toBe(true)
+  expect(readStored(HOME_LAYOUT)).toEqual({ heroBanner: true })
+  expect(moss.docs.get(HOME)).toEqual({ version: 1, heroBanner: true })
+})
+
+test('a tab follows moss again after another tab saved its change', async () => {
+  const follower = await signIn()
+  localStorage.setItem(HOME_LAYOUT.key, JSON.stringify({ customOrder: ['library:b'] }))
+  tellTabs(HOME_LAYOUT.key)
+  moss.docs.set(HOME, { version: 1, customOrder: ['library:c'] })
+  follower.changed([HOME])
+  await follower.idle()
+  expect(readStored(HOME_LAYOUT)).toEqual({ customOrder: ['library:c'] })
 })
 
 test('another account on this browser does not get the first account\'s Home', async () => {

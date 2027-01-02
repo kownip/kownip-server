@@ -36,7 +36,7 @@ export function defineKeys<T>(make: (id: string) => StoredKey<T>): (id: string) 
 
 // What a write that storage refused holds, so the choice lasts for this visit. `null` is a removal.
 const unsaved = new Map<string, string | null>()
-const listeners = new Map<string, Set<() => void>>()
+const listeners = new Map<string, Set<(elsewhere: boolean) => void>>()
 const snapshots = new Map<string, { raw: string | null; value: unknown }>()
 
 /** The raw string under `key`, or null when it is absent or storage is blocked. */
@@ -45,9 +45,9 @@ export function readRaw(key: string): string | null {
   try { return localStorage.getItem(key) } catch { return null }
 }
 
-function notify(key: string | null) {
-  if (key === null) for (const set of listeners.values()) set.forEach((fn) => fn())
-  else listeners.get(key)?.forEach((fn) => fn())
+function notify(key: string | null, elsewhere: boolean) {
+  if (key === null) for (const set of listeners.values()) set.forEach((fn) => fn(elsewhere))
+  else listeners.get(key)?.forEach((fn) => fn(elsewhere))
 }
 
 /** Stores the raw string under `key` (null removes it). Never throws. */
@@ -59,7 +59,7 @@ export function writeRaw(key: string, raw: string | null): void {
   } catch {
     unsaved.set(key, raw)
   }
-  notify(key)
+  notify(key, false)
 }
 
 /** Every stored key that starts with `prefix`. Empty when storage is blocked. */
@@ -95,8 +95,8 @@ export function clearStored(k: { readonly key: string }): void {
   writeRaw(k.key, null)
 }
 
-/** Calls `fn` when `k` changes in this tab or another. */
-export function subscribeStored(k: { readonly key: string }, fn: () => void): () => void {
+/** Calls `fn` when `k` changes. `elsewhere`: another tab wrote it. */
+export function subscribeStored(k: { readonly key: string }, fn: (elsewhere: boolean) => void): () => void {
   let set = listeners.get(k.key)
   if (!set) listeners.set(k.key, (set = new Set()))
   set.add(fn)
@@ -110,7 +110,7 @@ export function subscribeStored(k: { readonly key: string }, fn: () => void): ()
 function onStorage(event: StorageEvent) {
   if (event.key === null) unsaved.clear()
   else unsaved.delete(event.key)
-  notify(event.key)
+  notify(event.key, true)
 }
 if (typeof window !== 'undefined') window.addEventListener('storage', onStorage)
 

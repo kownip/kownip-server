@@ -15,7 +15,7 @@ const live = (over: Partial<DownloadLive> = {}): DownloadLive => ({
 })
 const grab = (over: Partial<TitleAcquisitionGrab> = {}): TitleAcquisitionGrab => ({
   id: 'g1', state: 'downloading', imported_at: null, release_title: 'Show.S01E02.1080p', indexer_name: 'NZBgeek', client_name: 'SABnzbd', protocol: 'usenet',
-  size: 1_400_000_000, quality: 'webdl-1080p', quality_name: 'WEBDL-1080p', created_at: '2026-11-27T11:50:00Z', message: null, live: live(), client_error: null, can_pause: true, episodes: [], researching: false, ...over,
+  size: 1_400_000_000, quality: 'webdl-1080p', quality_name: 'WEBDL-1080p', created_at: '2026-11-27T11:50:00Z', message: null, other_title: false, live: live(), client_error: null, can_pause: true, episodes: [], researching: false, ...over,
 })
 const item = (over: Partial<TitleAcquisition> = {}): TitleAcquisition => ({ season: 1, episodes: [2], request: null, grab: null, ...over })
 

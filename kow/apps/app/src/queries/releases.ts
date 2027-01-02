@@ -18,9 +18,22 @@ const ADDRESS_REFUSED_SEARCH_TEXT = "This indexer's address now points to your o
 /** In a test, moss has just decided on the address, so testing again does not change the answer. */
 const ADDRESS_REFUSED_TEST_TEXT = 'kownip refused this address because it is on your own network or a reserved range.'
 
-/** An indexer failure in plain words. moss's message for `address_refused` is technical, so it is replaced. */
-export const indexerErrorText = (e: { code: string; message: string }, where: 'search' | 'test' = 'search') =>
-  e.code === 'address_refused' ? (where === 'test' ? ADDRESS_REFUSED_TEST_TEXT : ADDRESS_REFUSED_SEARCH_TEXT) : e.message
+/** An indexer failure in plain words: what is wrong and what to do. moss's own message is technical; where it says more
+    than the code (the HTTP status, what could not be read), it is added in brackets. */
+export function indexerErrorText(e: { code: string; message: string }, where: 'search' | 'test' = 'search'): string {
+  const detail = e.message.replace(/^indexer: /, '')
+  switch (e.code) {
+    case 'connect': return 'kownip could not reach the indexer. Check its URL and that it is online.'
+    case 'address_refused': return where === 'test' ? ADDRESS_REFUSED_TEST_TEXT : ADDRESS_REFUSED_SEARCH_TEXT
+    case 'auth': return 'The indexer refused the API key. Check the key and your account there.'
+    case 'http': return `The indexer answered with an error (${detail}). Try again later, or check its URL.`
+    case 'limited': return 'The request limit of the indexer is used up. Try again later.'
+    case 'bad_answer': return `kownip could not read the answer of the indexer (${detail}). Check its URL and kind.`
+    case 'too_large': return 'The answer of the indexer is too large to read.'
+    case 'unsupported': return `kownip cannot send this request to the indexer (${detail}). Check its URL.`
+    default: return e.message
+  }
+}
 
 /** Why a search did not ask an indexer. An unreadable key gets the same words as the indexer's own card. */
 export const skippedText = (s: { reason: string; message: string }) => (s.reason === 'secret_unreadable' ? SECRET_UNREADABLE_TEXT : s.message)
