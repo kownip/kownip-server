@@ -236,6 +236,7 @@ pub(super) fn request(
 
 pub(super) fn grab(id: &str, client: &str, item: &str, target: Value) -> GrabRecord {
     GrabRecord {
+        title_check: None,
         custom_formats: Vec::new(),
         languages: Vec::new(),
         id: id.into(),

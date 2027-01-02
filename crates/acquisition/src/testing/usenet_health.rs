@@ -180,6 +180,7 @@ pub async fn env(setup: Setup<'_>) -> Env {
     let now = Timestamp::now();
     GrabStore::new(db.db().clone())
         .insert(&GrabRecord {
+            title_check: None,
             custom_formats: Vec::new(),
             languages: Vec::new(),
             id: "g1".into(),

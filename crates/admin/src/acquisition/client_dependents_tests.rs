@@ -169,6 +169,7 @@ fn code(body: &Value) -> &str {
 
 fn grab(id: &str, client: &str, protocol: Protocol) -> GrabRecord {
     GrabRecord {
+        title_check: None,
         custom_formats: Vec::new(),
         languages: Vec::new(),
         id: id.into(),

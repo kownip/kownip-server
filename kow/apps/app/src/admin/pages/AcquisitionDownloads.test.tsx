@@ -925,9 +925,9 @@ describe('download row helpers', () => {
 
   test('actionsWidth: the buttons of the row that has the most, plus the padding', async () => {
     const { actionsWidth } = await import('./acquisition/DownloadCells')
-    const downloading = { state: 'downloading', can_pause: true, client_id: 'sab' } as const
-    const engine = { state: 'downloading', can_pause: false, client_id: 'sab' } as const
-    const failed = { state: 'import_failed', can_pause: false, client_id: 'sab' } as const
+    const downloading = { state: 'downloading', can_pause: true, client_id: 'sab', other_title: false } as const
+    const engine = { state: 'downloading', can_pause: false, client_id: 'sab', other_title: false } as const
+    const failed = { state: 'import_failed', can_pause: false, client_id: 'sab', other_title: false } as const
     const none = new Set<string>()
     // No entry (finished grabs): the padding only. Remove: one icon. Pause and Remove: two icons and the gap.
     expect(actionsWidth([], none)).toBe(28)
@@ -935,7 +935,9 @@ describe('download row helpers', () => {
     expect(actionsWidth([engine, downloading], none)).toBe(102)
     // Retry import and Remove.
     expect(actionsWidth([downloading, failed], none)).toBe(182)
-    expect(actionsWidth([{ state: 'import_failed', can_pause: true, client_id: 'sab' }], none)).toBe(220)
+    expect(actionsWidth([{ state: 'import_failed', can_pause: true, client_id: 'sab', other_title: false }], none)).toBe(220)
+    // Import Anyway is wider.
+    expect(actionsWidth([{ ...failed, other_title: true }], none)).toBe(192)
     // A download of a built-in client has the Downloader link too: one more icon and gap.
     expect(actionsWidth([engine], new Set(['sab']))).toBe(102)
     expect(actionsWidth([engine, { ...downloading, client_id: 'usenet' }], new Set(['usenet']))).toBe(140)

@@ -124,9 +124,36 @@ pub struct GrabRequest {
     pub target: Option<Json>,
 }
 
+/// What the import found about the title in the names of a download's files.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TitleCheck {
+    /// They name another title: an administrator decides.
+    OtherTitle,
+    /// An administrator said to import it anyway.
+    Trusted,
+}
+
+impl TitleCheck {
+    /// The stored key.
+    pub fn key(self) -> &'static str {
+        match self {
+            TitleCheck::OtherTitle => "other_title",
+            TitleCheck::Trusted => "trusted",
+        }
+    }
+
+    fn from_key(key: &str) -> Option<TitleCheck> {
+        [TitleCheck::OtherTitle, TitleCheck::Trusted]
+            .into_iter()
+            .find(|c| c.key() == key)
+    }
+}
+
 /// A stored grab.
 #[derive(Debug, Clone, PartialEq)]
 pub struct GrabRecord {
+    /// What the import found about the title in the file names.
+    pub title_check: Option<TitleCheck>,
     /// The id.
     pub id: String,
     /// The client, `None` once it was deleted.
@@ -402,7 +429,7 @@ pub struct GrabStore {
 
 const COLUMNS: &str = "id, client_id, client_name, client_item_id, protocol, indexer_id, \
      release_title, guid, info_hash, size, quality, target, state, message, created_at, updated_at, \
-     request_id, custom_formats, languages, category, info_url";
+     request_id, custom_formats, languages, category, info_url, title_check";
 
 /// The JSON `text` of `column` (`table.column`), read into `T`.
 pub(super) fn json_column<T: serde::de::DeserializeOwned>(
@@ -421,7 +448,9 @@ fn scan(row: &Row) -> Result<GrabRecord, db::Error> {
     let target: Option<String> = row.get("target")?;
     let custom_formats: String = row.get("custom_formats")?;
     let languages: String = row.get("languages")?;
+    let title_check: Option<String> = row.get("title_check")?;
     Ok(GrabRecord {
+        title_check: title_check.as_deref().and_then(TitleCheck::from_key),
         id: row.get("id")?,
         client_id: row.get("client_id")?,
         client_name: row.get("client_name")?,
@@ -463,7 +492,7 @@ impl GrabStore {
     pub async fn insert(&self, g: &GrabRecord) -> Result<(), db::Error> {
         let sql = format!(
             "INSERT INTO grabs ({COLUMNS}) \
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
         );
         self.db
             .query(&sql)
@@ -488,6 +517,7 @@ impl GrabStore {
             .bind(serde_json::to_string(&g.languages).expect("languages are JSON"))
             .bind(g.category.clone())
             .bind(g.info_url.as_deref().and_then(page_url))
+            .bind(g.title_check.map(TitleCheck::key))
             .execute(&self.db)
             .await?;
         // The client has this download again (a torrent keeps its id): an
@@ -537,6 +567,22 @@ impl GrabStore {
         let query = self.db.query(&sql).bind(true);
         let rows = bind_states(query, &state::OPEN).fetch_all(&self.db).await?;
         rows.iter().map(scan).collect()
+    }
+
+    /// Keeps what the import found about the title of grab `id`, or what an
+    /// administrator said of it.
+    pub async fn set_title_check(
+        &self,
+        id: &str,
+        check: Option<TitleCheck>,
+    ) -> Result<(), db::Error> {
+        self.db
+            .query("UPDATE grabs SET title_check = ? WHERE id = ?")
+            .bind(check.map(TitleCheck::key))
+            .bind(id)
+            .execute(&self.db)
+            .await?;
+        Ok(())
     }
 
     /// Says whether the client still has to remove grab `id`; a failure is
@@ -1273,6 +1319,7 @@ impl Grabber {
             Protocol::Usenet => None,
         };
         let record = GrabRecord {
+            title_check: None,
             id: moss_catalog::new_id(),
             client_id: Some(client.id.clone()),
             client_name: client.settings.name.clone(),

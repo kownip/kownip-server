@@ -1491,7 +1491,11 @@ async fn a_grab_follows_its_episode_when_the_order_switches_and_imports_onto_the
     let downloads = tempfile::tempdir().unwrap();
     let job = downloads.path().join(RELEASE);
     std::fs::create_dir_all(&job).unwrap();
-    std::fs::write(job.join(format!("{RELEASE}.mkv")), vec![7u8; 1000]).unwrap();
+    std::fs::write(
+        job.join(format!("{RELEASE}.mkv")),
+        crate::testing::video_bytes(1000),
+    )
+    .unwrap();
     let importer = super::import::Importer::new(
         Arc::clone(&env.catalog) as Arc<dyn super::import::Libraries>,
         crate::naming::Store::new(env.db.db().clone()),

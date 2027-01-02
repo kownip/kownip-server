@@ -30,8 +30,8 @@ use std::time::{Duration, Instant};
 use tokio::sync::Notify;
 
 use super::blocklist::Blocklist;
-use super::grab::{state, GrabRecord, GrabStore};
-use super::import::{Importer, Target};
+use super::grab::{state, GrabRecord, GrabStore, TitleCheck};
+use super::import::{ImportError, Importer, Target};
 use crate::clients::model::ClientSettings;
 use crate::clients::store::{Error as StoreError, Store as ClientStore};
 use moss_download::{map_path, DownloadItem, ItemStatus, OnImportFailure};
@@ -467,8 +467,18 @@ impl Poller {
                             .await;
                         }
                         ItemStatus::Failed => {
+                            let reason = item.message.as_deref().unwrap_or("the download failed");
+                            // A transient failure (the providers stayed down) is
+                            // not the release's fault: it stays grabbable.
                             let failed = self
-                                .fail(grab, item, adapter.as_ref(), &stored.settings)
+                                .fail(
+                                    grab,
+                                    &grab.state,
+                                    reason,
+                                    item.retryable,
+                                    adapter.as_ref(),
+                                    &stored.settings,
+                                )
                                 .await;
                             if failed {
                                 report.failed += 1;
@@ -546,36 +556,29 @@ impl Poller {
         }
     }
 
-    /// Marks a download the client failed `failed`; whether it did (the
-    /// grab had not changed since the pass read it).
+    /// Marks a download that failed, in the client or because its files are
+    /// broken, `failed`; whether it did (the grab was still `from`).
+    /// `transient`: another try of the same release can work.
     async fn fail(
         &self,
         grab: &GrabRecord,
-        item: &DownloadItem,
+        from: &str,
+        reason: &str,
+        transient: bool,
         adapter: &dyn moss_download::DownloadClient,
         settings: &ClientSettings,
     ) -> bool {
         let remove = settings.remove_failed;
-        let reason = item
-            .message
-            .clone()
-            .unwrap_or_else(|| "the download failed".to_string());
-        // A transient failure (the providers stayed down) is not the
-        // release's fault: it stays grabbable.
-        let transient = item.retryable;
         // A lost move (an administrator removed the grab or marked it failed
         // first) skips the client removal below too: the writer that won
         // owns it (see `delete_grab` and `mark_failed`).
-        if !self
-            .set(grab, &grab.state, state::FAILED, Some(&reason))
-            .await
-        {
+        if !self.set(grab, from, state::FAILED, Some(reason)).await {
             return false;
         }
         if !transient {
-            self.blocklist_release(grab, &reason).await;
+            self.blocklist_release(grab, reason).await;
         }
-        crate::grab_history::download_failed(self.grabs.db(), grab, &reason, false).await;
+        crate::grab_history::download_failed(self.grabs.db(), grab, reason, false).await;
         if remove {
             let _ = self.grabs.remove_from_client(grab, adapter).await;
         }
@@ -583,7 +586,7 @@ impl Poller {
             events
                 .failed(
                     &grab.id,
-                    &reason,
+                    reason,
                     settings.redownload_failed.unwrap_or(true),
                     transient,
                 )
@@ -672,6 +675,7 @@ impl Poller {
                 &grab.release_title,
                 grab.protocol,
                 Some(&grab.id),
+                grab.title_check == Some(TitleCheck::Trusted),
             )
             .await;
         let import_ms = started.elapsed().as_millis() as u64;
@@ -702,12 +706,24 @@ impl Poller {
                 }
                 true
             }
+            // The client did not see it, but the download failed.
+            Err(e @ ImportError::Broken(_)) => {
+                let reason = e.to_string();
+                self.fail(grab, state::IMPORTING, &reason, false, adapter, settings)
+                    .await;
+                false
+            }
             Err(e) => {
                 let reason = e.to_string();
                 tracing::warn!(grab = %grab.id, error = %reason, "downloads: the import failed");
                 // Written before the move below, which may lose: the attempt
                 // did fail, whoever moves the grab on.
                 crate::grab_history::import_failed(self.grabs.db(), grab, &reason).await;
+                let check =
+                    matches!(e, ImportError::OtherTitle(_)).then_some(TitleCheck::OtherTitle);
+                if let Err(e) = self.grabs.set_title_check(&grab.id, check).await {
+                    tracing::error!(grab = %grab.id, error = %e, "downloads: cannot save the title check");
+                }
                 match on_import_failure {
                     OnImportFailure::Wait => {
                         if !self

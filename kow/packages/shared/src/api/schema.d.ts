@@ -16349,6 +16349,11 @@ export interface components {
              */
             state: "grabbed" | "downloading" | "completed" | "importing" | "import_failed" | "imported" | "failed" | "lost" | "removed";
             message: string | null;
+            /**
+             * @description The import failed because the name of the file is clearly that of
+             *     another film. `retryGrabImport` with `anyway=true` imports it anyway.
+             */
+            other_title: boolean;
             /** Format: date-time */
             created_at: string;
             /** Format: date-time */
@@ -16567,6 +16572,8 @@ export interface components {
             live: components["schemas"]["DownloadLive"] | null;
             /** @description Why the client could not be asked. */
             client_error: string | null;
+            /** @description As `Grab.other_title`. */
+            other_title: boolean;
             /** @description As `QueueEntry.can_pause`. */
             can_pause: boolean;
             /**
@@ -20863,7 +20870,13 @@ export interface operations {
     };
     retryGrabImport: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Import the files also when their names are those of another film
+                 *     (`Grab.other_title`). Without it such a download fails again.
+                 */
+                anyway?: boolean;
+            };
             header?: never;
             path: {
                 id: components["parameters"]["Id"];
@@ -20879,6 +20892,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Grab"];
+                };
+            };
+            /** @description `invalid_grab`: `anyway` is not true or false. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             401: components["responses"]["Unauthenticated"];

@@ -643,7 +643,7 @@ mod imports {
 
     fn write(path: &Path, bytes: usize) {
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(path, vec![7u8; bytes]).unwrap();
+        std::fs::write(path, crate::testing::video_bytes(bytes)).unwrap();
     }
 
     fn files_under(root: &Path) -> Vec<String> {
@@ -720,6 +720,7 @@ mod imports {
                             release,
                             Protocol::Torrent,
                             grab,
+                            false,
                         )
                         .await
                         .unwrap()
@@ -1179,6 +1180,7 @@ mod imports {
     fn grab(id: &str, client: Option<&str>, item: &str, title: &str) -> GrabRecord {
         let now = Timestamp::now();
         GrabRecord {
+            title_check: None,
             custom_formats: Vec::new(),
             languages: Vec::new(),
             id: id.into(),
@@ -1696,6 +1698,7 @@ mod imports {
                 MOVIE_RELEASE,
                 Protocol::Usenet,
                 Some("g1"),
+                false,
             )
             .await
             .unwrap();

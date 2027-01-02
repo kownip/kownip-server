@@ -29,7 +29,7 @@ use super::grabs::{grab_view, GrabView};
 use super::{client_problem, no_content, Handler};
 use moss_acquisition::activity::{Activity, Live};
 use moss_acquisition::blocklist::Blocklist;
-use moss_acquisition::grab::{state, GrabRecord, GrabStore};
+use moss_acquisition::grab::{state, GrabRecord, GrabStore, TitleCheck};
 use moss_acquisition::poll::Removed;
 use moss_download::ClientKind;
 use moss_platform::api::{self, Expected, Failure, Got, Invalid, Query};
@@ -293,11 +293,24 @@ pub(super) async fn pause_grab(
 }
 
 /// Sets a grab whose import failed back to `completed`; the poller
-/// imports it on its next pass.
+/// imports it on its next pass. `?anyway=true`: also when its files name
+/// another title.
 pub(super) async fn retry_grab_import(
     State(h): State<Arc<Handler>>,
     Path(id): Path<String>,
+    request: Request,
 ) -> Result<Response, Failure> {
+    let query = Query::parse(request.uri().query().unwrap_or_default())?;
+    let anyway = match query.get("anyway") {
+        None | Some("false") => false,
+        Some("true") => true,
+        Some(_) => {
+            return Err(Invalid::new("anyway", Expected::OneOf, Got::Unknown)
+                .allowed(["true", "false"])
+                .error(crate::codes::INVALID_GRAB, "anyway must be true or false")
+                .into())
+        }
+    };
     let grab = h
         .grab_store
         .get(&id)
@@ -307,6 +320,11 @@ pub(super) async fn retry_grab_import(
     if grab.state != state::IMPORT_FAILED {
         return Err(closed(RETRY_CLOSED, &grab.state));
     }
+    // Before the move: the poller can import it at once after that.
+    h.grab_store
+        .set_title_check(&grab.id, anyway.then_some(TitleCheck::Trusted))
+        .await
+        .map_err(Failure::internal)?;
     // The poller does not touch an `import_failed` grab, but a second
     // retry or a remove may have moved it since it was read.
     let moved = h

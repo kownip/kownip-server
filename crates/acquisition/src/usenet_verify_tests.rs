@@ -108,6 +108,7 @@ async fn grab_and_poll_with(prefix: &str, verify: Option<Verify>, missing: &[usi
     let grabs = GrabStore::new(db.db().clone());
     grabs
         .insert(&GrabRecord {
+            title_check: None,
             custom_formats: Vec::new(),
             languages: Vec::new(),
             id: "g1".into(),
@@ -362,6 +363,7 @@ async fn end_to_end_on_demand_grab_keeps_the_post_list_and_reads_byte_exact() {
     let grabs = GrabStore::new(db.db().clone());
     grabs
         .insert(&GrabRecord {
+            title_check: None,
             custom_formats: Vec::new(),
             languages: Vec::new(),
             id: "g1".into(),

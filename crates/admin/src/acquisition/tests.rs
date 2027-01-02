@@ -1061,6 +1061,7 @@ async fn a_failed_import_can_be_retried_or_removed() {
         let now = Timestamp::now();
         grabs
             .insert(&moss_acquisition::grab::GrabRecord {
+                title_check: None,
                 custom_formats: Vec::new(),
                 languages: Vec::new(),
                 id: id.into(),
@@ -1130,6 +1131,38 @@ async fn a_failed_import_can_be_retried_or_removed() {
     let stored = grabs.get("g-failed").await.unwrap().unwrap();
     assert_eq!(stored.state, "completed");
 
+    // One whose files name another film is imported only when told so.
+    use moss_acquisition::grab::TitleCheck;
+    grabs
+        .put_state("g-failed", "import_failed", Some("x"), Timestamp::now())
+        .await
+        .unwrap();
+    grabs
+        .set_title_check("g-failed", Some(TitleCheck::OtherTitle))
+        .await
+        .unwrap();
+    let (_, body) = call(
+        &app,
+        Method::GET,
+        "/api/v1/admin/grabs/g-failed",
+        None,
+        ADMIN,
+    )
+    .await;
+    assert_eq!(body["other_title"], true, "{body}");
+    let (status, body) = call(
+        &app,
+        Method::POST,
+        "/api/v1/admin/grabs/g-failed/import?anyway=true",
+        None,
+        ADMIN,
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{body}");
+    assert_eq!(body["other_title"], false, "{body}");
+    let stored = grabs.get("g-failed").await.unwrap().unwrap();
+    assert_eq!(stored.title_check, Some(TitleCheck::Trusted));
+
     // A grab whose import failed can be removed.
     grabs
         .put_state("g-failed", "import_failed", Some("x"), Timestamp::now())
@@ -1179,6 +1212,7 @@ async fn deleting_a_grab_tells_the_listeners_whether_it_was_blocked() {
         let now = Timestamp::now();
         grabs
             .insert(&moss_acquisition::grab::GrabRecord {
+                title_check: None,
                 custom_formats: Vec::new(),
                 languages: Vec::new(),
                 id: id.into(),
@@ -1378,6 +1412,7 @@ async fn the_grab_history_pages_and_filters() {
         let at = Timestamp(1_700_000_000_000 + n as i64 * 1000);
         grabs
             .insert(&moss_acquisition::grab::GrabRecord {
+                title_check: None,
                 custom_formats: Vec::new(),
                 languages: Vec::new(),
                 id: format!("g{n}"),

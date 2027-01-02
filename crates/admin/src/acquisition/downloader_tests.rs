@@ -152,6 +152,7 @@ impl Env {
     async fn grab(&self, id: &str, client: &str, item: &str, protocol: Protocol) {
         self.grabs
             .insert(&GrabRecord {
+                title_check: None,
                 custom_formats: Vec::new(),
                 languages: Vec::new(),
                 id: id.into(),

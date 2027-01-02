@@ -127,6 +127,10 @@ const FROZEN: &[(&str, &str)] = &[
         "0027_indexer_error_code",
         "2fee923e465b7f1af375415bca23e84aad7f842ec862ec947ae443665b71d908",
     ),
+    (
+        "0028_grab_title_check",
+        "094f2bdc066228fee2dc2ee71c6ee33647554d054ad8dc4d197519f2bb488741",
+    ),
 ];
 
 type Migrations = Vec<(&'static str, &'static str)>;
