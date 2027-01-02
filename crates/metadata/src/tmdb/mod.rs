@@ -166,6 +166,13 @@ impl Client {
         *self.key.write().expect("tmdb: key lock") = key;
     }
 
+    /// Whether anything asked TMDB in the last `within`, besides
+    /// [`yielding_traffic`](crate::yielding_traffic).
+    pub fn is_busy(&self, within: Duration) -> bool {
+        let limiter = self.limiter.as_ref();
+        limiter.is_some_and(|limiter| limiter.is_busy(within))
+    }
+
     /// Whether a key is set.
     pub fn is_configured(&self) -> bool {
         self.key.read().expect("tmdb: key lock").is_set()

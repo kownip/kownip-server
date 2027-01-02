@@ -15,7 +15,7 @@ use serde::Serialize;
 use super::build::{days_before, LEAST_VOTES, SHORTEST_ROW};
 use super::studio::Studio;
 use super::topic::{Era, EraChoice, Language, Topic, Type, RATINGS};
-use super::{taste, Reader, Reason, RowKind, Work};
+use super::{taste, Discover, Reader, Reason, RowKind, Work, LOOKS};
 use crate::http::HitJson;
 use crate::{Handler, Scope};
 
@@ -167,9 +167,10 @@ impl Handler {
         })
     }
 
-    /// Has the page made of every user who has none or an old one, so that it
-    /// is there when they open it. A user whose page cannot be started does not
-    /// keep the others from theirs.
+    /// Has the page made that has waited longest of those that are missing or
+    /// old, so that it is there when its user opens it. With very many users it is
+    /// more than one, so that each page has its turn in a day. A user whose page
+    /// cannot be started does not keep the others from theirs.
     pub async fn make_old_pages(&self) {
         let Some(discover) = &self.discover else {
             return;
@@ -181,6 +182,7 @@ impl Handler {
                 return;
             }
         };
+        let (mut pages, mut old) = (0_usize, Vec::new());
         for user in users {
             let mut reader = match self.reader(&user).await {
                 Ok(reader) => reader,
@@ -193,9 +195,22 @@ impl Handler {
             let topics = Type::ALL.map(|of| Some(Topic::of(of)));
             for topic in std::iter::once(None).chain(topics) {
                 reader.topic = topic;
-                if let Err(error) = discover.refresh(&reader, user.shown_name()).await {
-                    tracing::warn!(user = %user.id, %error, "discover: cannot start a page");
+                pages += 1;
+                match discover.waits_since(&reader).await {
+                    Ok(Some(since)) => {
+                        old.push((since, reader.clone(), user.shown_name().to_string()));
+                    }
+                    Ok(None) => {}
+                    Err(error) => {
+                        tracing::warn!(user = %user.id, %error, "discover: cannot read a page");
+                    }
                 }
+            }
+        }
+        old.sort_by_key(|(since, ..)| *since);
+        for (_, reader, name) in old.into_iter().take(pages.div_ceil(LOOKS)) {
+            if let Err(error) = discover.start(&reader, &name, false).await {
+                tracing::warn!(user = %reader.user_id, %error, "discover: cannot start a page");
             }
         }
     }
@@ -276,10 +291,7 @@ pub(crate) async fn discover(
 
     let stored = discover.stored(&reader).await.map_err(Failure::internal)?;
     let old = match &stored {
-        Some((page, at)) => discover
-            .is_old(&reader, page, *at)
-            .await
-            .map_err(Failure::internal)?,
+        Some((page, at)) => Discover::is_old(&reader, page, *at),
         None => true,
     };
     let status = if old {

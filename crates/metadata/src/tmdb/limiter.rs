@@ -46,6 +46,8 @@ struct Inner {
     total: f64,
     task: f64,
     last: Timestamp,
+    /// When traffic that does not give way last asked.
+    asked: Option<Timestamp>,
 }
 
 /// A token bucket written for the TMDB client. Two buckets drain: a total one
@@ -87,6 +89,7 @@ impl Limiter {
                 total: 0.0,
                 task: 0.0,
                 last: Timestamp::ZERO,
+                asked: None,
             }),
         };
         limiter.set_rate(cfg.rate, cfg.burst, cfg.task_share);
@@ -135,6 +138,13 @@ impl Limiter {
         }
     }
 
+    /// Whether traffic that does not give way asked in the last `within`.
+    pub fn is_busy(&self, within: Duration) -> bool {
+        let since = (self.now)().sub(within);
+        let asked = self.inner.lock().ok().and_then(|inner| inner.asked);
+        asked.is_some_and(|at| at > since)
+    }
+
     /// Waits until a request may go. `task_traffic` selects the capped class.
     pub async fn wait(&self, task_traffic: bool) -> Result<()> {
         let never = tokio_util::sync::CancellationToken::new();
@@ -160,6 +170,9 @@ impl Limiter {
                 };
                 let now = (self.now)();
                 Self::refill(&mut inner, now);
+                if !crate::is_yielding_traffic() {
+                    inner.asked = Some(now);
+                }
                 if !task_traffic {
                     // User-facing: take now; a deficit delays this caller and
                     // every waiting task, never another user call more than
@@ -248,6 +261,23 @@ mod tests {
                 now: Some(clock),
                 sleep: Some(sleeper),
             })
+        }
+    }
+
+    #[tokio::test]
+    async fn only_traffic_that_gives_way_leaves_it_quiet() {
+        let harness = Harness::new(1_000_000);
+        let limiter = harness.limiter(10.0, 5, 1.0);
+        let within = Duration(10 * SECOND.0);
+        assert!(!limiter.is_busy(within));
+        let yielding = crate::yielding_traffic(limiter.wait(true));
+        yielding.await.expect("yielding");
+        assert!(!limiter.is_busy(within));
+        for task in [true, false] {
+            limiter.wait(task).await.expect("other");
+            assert!(limiter.is_busy(within));
+            harness.now.fetch_add(11_000, Ordering::SeqCst);
+            assert!(!limiter.is_busy(within));
         }
     }
 
