@@ -22,11 +22,18 @@ export function TrailerPlayer({ trailers, playing, onPlay, onClose }: {
           src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(playing.youtube_id)}?autoplay=1&rel=0&playsinline=1`}
         />
       </div>
+      {/* YouTube's own stills. It already knows of the visit here: its player is open. */}
       {trailers.length > 1 && (
         <ul className="rqt-list">
           {trailers.map((trailer) => (
             <li key={trailer.youtube_id}>
-              <button type="button" className="btn" aria-pressed={trailer === playing} onClick={() => onPlay(trailer)}><PlayIcon filled /><span>{trailer.name}</span></button>
+              <button type="button" className="rqt-card" aria-pressed={trailer === playing} onClick={() => onPlay(trailer)}>
+                <span className="rqt-pic" data-material="tile">
+                  <img src={`https://i.ytimg.com/vi/${encodeURIComponent(trailer.youtube_id)}/mqdefault.jpg`} alt="" decoding="async" />
+                  <span className="rqt-mark" aria-hidden="true">{trailer === playing ? 'Now Playing' : <PlayIcon filled />}</span>
+                </span>
+                <span className="rqt-name">{trailer.name}</span>
+              </button>
             </li>
           ))}
         </ul>

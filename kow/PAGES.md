@@ -1631,7 +1631,7 @@ At 760px and below, and on a touch tablet held either way, every client page has
   bottom sheet on a phone. Low on it stand the title (TMDB's logo when there is one), its rating, match, year, length and genres, the
   tagline, the overview and the actions; under them the cast, key crew, seasons, facts with the links, and the whole crew folded. Only a
   title without a backdrop shows its poster, beside the title. Watch Trailer shows when TMDB knows a trailer on YouTube
-  (`Trailer.tsx`): it plays in YouTube's player in place of the head, with the other trailers under it, and Back to Details closes it.
+  (`Trailer.tsx`): it plays in YouTube's player in place of the head, with a row of stills under it to pick another trailer, and Back to Details closes it.
   Nothing is loaded from YouTube before that press. The order is the same at every width; a wide panel puts the facts beside
   the first three. The cast and the guest stars are one row that scrolls sideways: the cast first, then the guest stars under their own label (the episode and season details have the same row). A season unfolds to its first air date and overview and, for a season that the library has files of, its poster, how much of it is here and its cast (moss is not asked about another season). A skeleton as tall as the cast's row holds its place. The stored row (`GET /metadata/{id}`) shows at once. The backdrop, cast and seasons come from
   `GET /metadata/{id}/details`, which asks the provider; when that fails the card says so and stays usable. The
