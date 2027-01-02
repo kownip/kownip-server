@@ -19,11 +19,11 @@ const isAncestor = (cwd, a, b) => {
 /** The day here, as 2027-01-08. */
 const today = () => new Date().toLocaleDateString('sv-SE')
 
-/** The folders that say what a change is about: a crate, a part of the web app, or the first folder. */
+/** The folders that say what a change is about: a crate or a Swift package, a part of the web app, or the first folder. */
 export function areas(files) {
   const names = files.map((file) => {
     const part = file.split('/')
-    if (part[0] === 'crates' && part.length > 2) return part[1]
+    if (['crates', 'Packages'].includes(part[0]) && part.length > 2) return part[1]
     if (part[0] === 'kow') return part[1] === 'apps' && part.length > 5 ? `kow/${part[4]}` : 'kow'
     return part.length > 1 ? part[0] : 'root'
   })
