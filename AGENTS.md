@@ -112,11 +112,16 @@ the task needs), not the whole tree. Project `CLAUDE.md` files are normally just
 - **Big decision? Write it down before you merge.** When the user picks between options, turns something down or sets a lasting
   rule, use the skill `record-decision`, and name the number in the pull request ("decision 41"). Small choices only need their
   reason in the pull request. Not sure? Ask in one line.
-- **Claim your work in a GitHub issue first.** Before you start, find the issue in the project's repo or file one (title
-  "Area: task", and how it is checked). Assign it, and name your branch in a comment. Other agents read the open issues to
-  see who works on what, so they do not change the same code. Do feature work in its own worktree, unless the user says
-  otherwise. The pull request closes the issue ("Closes #12"). Nothing new goes into `TODO.md`: it only holds old items.
-  Steps: `.agents/notes/git-and-flow.md`.
+- **What the owner asks for is a GitHub issue first, then work.** File each wish and each bug that the owner names before you
+  start on it, in the repo of the project, also when you begin at once. Search for an existing one first. `TODO.md` is not used any more.
+  - **Fill in what is known:** a title ("Area: task"), what is wanted, how it is checked, the type (Task, Bug or Feature), a
+    priority label, and the issues it depends on.
+  - **Take it before you work on it:** `node scripts/dev/claim-issue.mjs take 12`, in your worktree. It marks the issue as "in progress"
+    for your branch, and refuses when another branch has it. Then choose other work, or ask the owner.
+  - The pull request closes it ("Closes #12"). If you stop before that: `claim-issue.mjs release 12`.
+  - A question, or a small change to work that is already claimed, needs no new issue: add it to that issue.
+
+  Do feature work in its own worktree, unless the user says otherwise. Steps: `.agents/notes/git-and-flow.md`.
 - **Commits:** finished work is committed and merged without asking (the alpha flow below). To commit, merge or push, spawn a Sonnet subagent to do it (see `.agents/notes/git-and-flow.md`). Format and the rest are there too.
 - **Alpha flow (the user, 2027-01-01): a quick build check, a pull request, a merge. The full tests run about once a week,
   when the user asks for them.** Bugs may reach `main` in between; that is accepted. They are found in the weekly run and
@@ -168,12 +173,13 @@ so when it is broken again, build its check in the same change.
 
 | Rule | What enforces it |
 |---|---|
+| **Work is claimed in a GitHub issue before it starts,** and two sessions never have the same one. | `scripts/dev/claim-issue.mjs` refuses an issue that another branch has. Nothing checks that a session uses it. |
 | **Each title is in Title Case:** the name of a setting, a page, a section, a row or collection, a field, a column, a job, a button, a choice ("Sign in to Other Apps"). Notes, errors, messages and what a key does are sentences. Never change a name that a person gave, or the title of a film or series. Decision 41. | Web app: the lint rule `kow/title-case` (`npm run lint` in `kow/`, `npx eslint --fix` writes it). Server: `assert_title_case` in `crates/platform/src/title_case.rs`, in the tests of the settings, the preferences, the admin pages, the rows of Home and Discover, and in `Registry::register` for the scheduled jobs. A new list of titles gets the same one-line test. |
 | **Everything that can be clicked is pressed in on pointer down and springs back on pointer up:** buttons, titles, links, cards, rows. | Web app: `installPress()` does it for the whole page (`kow/MOTION.md`, "The press"). The lint rule `kow/press-on-click` finds an `onClick` that it cannot see, and `press.css.test.ts` refuses a press of a component's own. Apps: nothing yet. |
 
 ## Work queue
 
-The open GitHub issues of the repo (flow in the git notes). `TODO.md` and `docs/backlog.md` hold older items that have no issue yet. `docs/design-rules.md` keeps the API
+The open GitHub issues of the repo (flow in the git notes). `TODO.md` and `docs/backlog.md` hold old items that have no issue yet; add nothing there. `docs/design-rules.md` keeps the API
 and storage rules that outlive any task. Most `*.md` files are git-ignored (internal
 docs stay local). `.gitignore` lists the ones that are tracked, this file included.
 

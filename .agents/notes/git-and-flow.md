@@ -14,20 +14,31 @@ Applies to every kownip project (the owner, 2027-01-01; before, the work was in 
 - The server and site repos are public: no secret, private address or personal data in an issue.
 - No `PLAN.md`. Design decisions that must outlive a task go in the code, its tests or the decisions.
 
+### File it
+
+`gh issue create -R kownip/<repo> -t "Area: task" -F <file> -l enhancement -l "priority: medium"`, then the type:
+`gh api -X PATCH repos/kownip/<repo>/issues/12 -f type=Feature` (or `Bug`, `Task`).
+
+- The text says what is wanted, what happens today, how it is checked, and what is not part of it.
+- The priority is what the owner said. With no word from the owner, choose one and say so.
+- A wish for several repos is one issue in each, with links between them.
+
 ### Claim the work
 
-Two agents can work on one project at the same time. Each one claims its work, so that no agent changes code that
-another agent is changing.
+Many sessions work at the same time, all with the owner's GitHub account. So the assignee does not say which session has an
+issue: the branch does, and each piece of work has a branch of its own.
 
-1. **Before you start**, read the open issues that somebody has claimed: `gh issue list --assignee "*"`. If one claims
-   code that you must change, tell the user before you change it.
-2. **Find the issue for your work, or file one.** Title: "Area: task".
-3. **Claim it:** assign it, and name your branch in a comment.
-   `gh issue edit 12 --add-assignee @me && gh issue comment 12 -b "Claimed. Branch: feat/download-queue."`
-4. **Use a new worktree for feature work**, unless the user says otherwise. Work on `main` only when the user tells you to.
-5. **Keep the claim current.** Say it on the issue when the branch changes. If you stop before the merge, take the
-   assignee off and say what is left.
-6. **The pull request closes the issue:** write "Closes #12" in it.
+1. **Look for free work:** `gh issue list -R kownip/<repo> --search "-label:\"in progress\" -label:\"not planned\""`. The owner says
+   what comes first; with no word, the highest priority does.
+2. **Make your worktree** (feature work never runs on `main`, unless the user tells you to), and take the issue in it:
+   `node scripts/dev/claim-issue.mjs take 12`. For another repo add `--repo kownip/kownip-apple`, and run it from there by its full path.
+   The script writes the claim as a comment, adds the label "in progress" and the assignee. When two sessions take an issue in the
+   same moment, the first comment counts and the other session is told so.
+3. **"Taken" means stop.** Choose another issue. An "in progress" issue whose work seems to have ended can be a session that died: look at the
+   branch, and ask the owner before you release it for that branch (`release 12 --branch <its branch>`).
+4. **Read the other claimed issues** of the repo. If one changes the same code as yours, tell the user before you start.
+5. **The pull request closes the issue:** write "Closes #12" in it. If you stop before the merge, write on the issue what is left,
+   and `release` it.
 
 ## Git worktrees
 
