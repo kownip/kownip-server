@@ -2,6 +2,7 @@
 // until then YouTube does not learn that they looked at the title.
 import { useEffect, useRef } from 'react'
 import { ChevronIcon, PlayIcon, type components } from '@kow/shared'
+import { SideScroll } from '../SideScroll'
 import './Trailer.css'
 
 /** The cards of the trailers, in a row that scrolls sideways. `picture` gives a card its still. */
@@ -9,7 +10,7 @@ export function TrailerCards({ trailers, playing, picture, onPlay }: {
   trailers: readonly Trailer[]; playing?: Trailer; picture: (trailer: Trailer, index: number) => string | undefined; onPlay: (trailer: Trailer) => void
 }) {
   return (
-    <ul className="rqt-list">
+    <SideScroll name="Trailers" className="rqt-list">
       {trailers.map((trailer, i) => {
         const src = picture(trailer, i)
         return (
@@ -24,7 +25,7 @@ export function TrailerCards({ trailers, playing, picture, onPlay }: {
           </li>
         )
       })}
-    </ul>
+    </SideScroll>
   )
 }
 

@@ -1425,8 +1425,8 @@ Cartoons are genres of both.
 - **Two views** (`ViewSwitch`, saved with the account as `view` of the `discover` preference): Bands is the default, and Shelves has a
   line for each row that scrolls sideways. Both draw a title with `Tile.tsx`. An older kownip had a third view, Wall: who chose it
   gets Bands, and the next save removes the old value.
-- **A shelf has no scroll bar** (`SideScroll.tsx`). A mouse that cannot scroll sideways gets a button at each end that has more, while it
-  is over the shelf. The keyboard reaches the same buttons.
+- **A shelf has no scroll bar** (`SideScroll.tsx`, also for the rows of a title's details). A mouse that cannot scroll sideways gets a
+  button at each end that has more, while it is over the shelf. The keyboard reaches the same buttons.
 - **Width:** on an ultrawide window the page takes 90% of the room beside the rail (`wide="most"` of the Shell).
 - **Tiles:** the patterns are in `patterns.ts`, made by `scripts/dev/discover-tiles.py`, and `tiling.test.ts` checks them: no
   straight line cuts a band and no four corners meet. There is one set for phone, tablet and desktop, chosen by the width of the
@@ -1661,7 +1661,7 @@ At 760px and below, and on a touch tablet held either way, every client page has
   phone and a touch tablet. In this document and in the code it is also called the request card. It is there to make a person want to watch the title.
   - **Hero** (`TitleView.tsx`): as tall as the window, less a peek of the first shelf. Up to five scenes fill it (`scenes` of
     `GET /metadata/{id}/details`) and take turns (MOTION.md, "The scenes of a title's window"). Low at the left: the logo or the title,
-    one line of facts, the match line when Discover gave a match, two lines of the overview with More, the buttons and the
+    one line of facts, the match line when Discover gave a match (the number only from 70%), two lines of the overview with More, the buttons and the
     quiet line. Low at the right of a wide window: three names and a bar for each scene. A phone has no names, and its bars are centred
     under the buttons. A scene is asked of TMDB 1280 wide, and as the original only for a large window on a dense screen
     (`sceneWidth` in `title/titleImages.ts`; `images.ts` in shared knows TMDB's sizes). One picture has no bars. Without a picture the poster stands beside the words, over itself blurred.

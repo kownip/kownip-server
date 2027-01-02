@@ -227,7 +227,15 @@ test('the card says how close the title is to what the person watches, and the p
   expect(within(card).getByText('87% match')).toBeInTheDocument()
   expect(card).toHaveTextContent('Because you watched Silo and Severance')
   cleanup()
-  // A title that is close to nothing they watch has no number.
+  // A low number would speak against the title.
+  const row = PAGE.rows[0]!
+  mount({ ...PAGE, rows: [{ ...row, items: [{ ...row.items[0]!, match: { percent: 69, because: ['Silo'] } }] }] })
+  fireEvent.click(await screen.findByRole('button', { name: /Dark Matter/ }))
+  const low = await screen.findByRole('dialog')
+  expect(low).toHaveTextContent('Because you watched Silo')
+  expect(low).not.toHaveTextContent('% match')
+  cleanup()
+  // A title that is close to nothing they watch has neither.
   mount(PAGE)
   fireEvent.click(await screen.findByRole('button', { name: /Night Train/ }))
   expect(await screen.findByRole('dialog')).not.toHaveTextContent(/match|Because/)
