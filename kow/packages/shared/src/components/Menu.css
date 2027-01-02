@@ -66,6 +66,11 @@
 .menu .is-toggle .menu-check[data-on] { opacity: 1; }
 .menu [role="menuitemcheckbox"].is-toggle:not(.selected) { color: var(--text); }
 .menu .menu-shortcut { margin-left: auto; padding-left: 12px; color: var(--muted); font-size: var(--fs-xs); }
+/* An entry with a list of its own: what is chosen now, and an arrow. In the list the first row leads back. */
+.menu .menu-value { min-width: 0; max-width: 16ch; margin-left: auto; padding-left: 16px; overflow: hidden; color: var(--muted); font-size: var(--fs-xs); text-overflow: ellipsis; white-space: nowrap; }
+.menu svg.menu-next { flex: none; width: 14px; height: 14px; margin-left: auto; color: var(--muted); }
+.menu .menu-value + svg.menu-next { margin-left: 0; }
+.menu .menu-back { font-weight: 600; }
 .menu [role="menuitem"]:hover,
 .menu [role="menuitemradio"]:hover,
 .menu [role="menuitemcheckbox"]:hover {

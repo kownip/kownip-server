@@ -1,17 +1,18 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
+import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   ApiError, CloseIcon, Drawer, ErrorPanel, SlidersIcon, describeError, Panel, PosterGrid, SearchIcon, ViewSwitch, getConfig,
-  imageWidthFor, posterSrc, titleMetadataQuery, rememberSearch, searchHitPath, useAcquisition, useServerInfo, useStored,
-  SEARCH_MAX, searchText, goBack, type SearchHit, type SearchKind,
+  imageWidthFor, posterSrc, rememberSearch, searchHitPath, useAcquisition, useStored, useTabletLayout,
+  SEARCH_MAX, searchText, type SearchHit, type SearchKind,
 } from '@kow/shared'
 import { useLibraries } from '../home/useHomeRows'
 import { AppShell } from '../AppShell'
 import { BadgeNames, PosterBadges } from '../badges/PosterBadges'
 import { LibraryNamesake } from './LibraryNamesake'
-import { RequestCard } from './RequestCard'
-import { hasInfo, useMarkRequested } from './requests'
+import { foundState, openFound } from '../title/found'
+import { hasInfo, requestable, useMarkRequested } from './requests'
+import { RequestPlus } from './RequestPlus'
 import { onlineSearchQuery, searchKeys, searchPageQuery } from '../queries/search'
 import { SEARCH_VIEW } from '../storageKeys'
 import { PHONE_QUERY, usePhoneLayout } from '../phone/PhoneChrome'
@@ -48,11 +49,14 @@ function badgesOfHit(hit: SearchHit) {
   return { badges: <PosterBadges facts={facts} />, badgeNames: <BadgeNames facts={facts} /> }
 }
 
-function Result({ hit, onOpen }: { hit: SearchHit; onOpen: () => void }) {
+/** A hit, and whether somebody asked for it. */
+type Hit = SearchHit & { requested?: boolean }
+
+function Result({ hit, onOpen }: { hit: Hit; onOpen: () => void }) {
   const poster = posterSrc(hit.poster_url, getConfig().apiBase, imageWidthFor(80))
   return (
-    <li>
-      <button type="button" className="sr-hit" onClick={onOpen}>
+    <li className="sr-item">
+      <button type="button" className="sr-hit" data-place={hit.id} onClick={onOpen}>
         {poster ? <img className="sr-poster" src={poster} alt="" loading="lazy" /> : <span className="sr-poster sr-poster--empty" />}
         <span className="sr-text">
           <b>{hit.title}</b>
@@ -65,6 +69,7 @@ function Result({ hit, onOpen }: { hit: SearchHit; onOpen: () => void }) {
           {!hit.discovery && hit.kind !== 'library' && hit.kind !== 'setting' && <span className="sr-state is-owned">In {hit.library_name ?? 'your library'}</span>}
         </span>
       </button>
+      {requestable(hit) && !hit.requested && <RequestPlus hit={hit} />}
       <LibraryNamesake hit={hit} className="sr-namesake--row" />
     </li>
   )
@@ -120,9 +125,10 @@ export function SearchPage() {
   // Open at the start when a filter is set, but not on a phone, where Advanced is a sheet the gear opens.
   const [advanced, setAdvanced] = useState(() => (kinds.length > 0 || !!libraryId || !!year) && !window.matchMedia?.(PHONE_QUERY).matches)
   const [storedView, setView] = useStored(SEARCH_VIEW)
-  // A phone always shows the list; the saved choice stays for a wider screen.
+  // A phone always shows the list; the saved choice stays for a wider screen. A tablet has the phone's layout with the room for cards.
   const phone = usePhoneLayout()
-  const view: ResultView = !phone && storedView === 'cards' ? 'cards' : 'list'
+  const tablet = useTabletLayout()
+  const view: ResultView = phone && !tablet ? 'list' : storedView ?? (tablet ? 'cards' : 'list')
   const filtered = kinds.length > 0 || !!libraryId || !!year
   const patch = (changes: Record<string, string | undefined>) => {
     const next = new URLSearchParams(params)
@@ -158,19 +164,21 @@ export function SearchPage() {
   const notInLibrary = useMarkRequested(acquisition ? unique([...onlineItems, ...catalogHits]).filter((h) => h.discovery) : [])
   const places = catalogHits.filter((h) => !h.discovery && !TITLE_KINDS.includes(h.kind))
   const retried = online?.data?.retried_query
-  // A film or series opens its information modal (a library's too, with Open in it); any other hit opens its page.
-  const [card, setCard] = useState<SearchHit | null>(null)
   const open = (h: SearchHit) => {
-    if (hasInfo(h)) { setCard(h); return }
+    if (hasInfo(h)) { openFound(navigate, h); return }
     const path = searchHitPath(h)
     if (path) navigate(path)
   }
-  const list = (items: SearchHit[]) => <ul className="sr-list">{items.map((h) => <Result key={`${h.kind}:${h.id}`} hit={h} onOpen={() => open(h)} />)}</ul>
-  const titles = (items: SearchHit[], label: string) => view === 'cards'
-    ? <PosterGrid label={label} action={(item) => items.filter((h) => `${h.kind}:${h.id}` === item.id).map((h) => <LibraryNamesake key={item.id} hit={h} />)} items={items.map((h) => ({
-        id: `${h.kind}:${h.id}`, title: h.title, detail: h.subtitle, posterUrl: h.poster_url,
+  const list = (items: Hit[]) => <ul className="sr-list">{items.map((h) => <Result key={`${h.kind}:${h.id}`} hit={h} onOpen={() => open(h)} />)}</ul>
+  const titles = (items: Hit[], label: string) => view === 'cards'
+    ? <PosterGrid label={label} action={(item) => {
+        const h = items.find((x) => `${x.kind}:${x.id}` === item.id)
+        return h && <>{requestable(h) && !h.requested && <span className="sr-corner"><RequestPlus hit={h} /></span>}<LibraryNamesake hit={h} /></>
+      }} items={items.map((h) => ({
+        id: `${h.kind}:${h.id}`, title: h.title, posterUrl: h.poster_url,
+        ...(h.requested ? { flag: 'Requested', detail: h.year ? String(h.year) : undefined } : { detail: h.subtitle }),
         ...(h.badges ? badgesOfHit(h) : {}),
-        ...(hasInfo(h) ? { onOpen: () => setCard(h) } : { href: searchHitPath(h) }),
+        href: searchHitPath(h), ...(hasInfo(h) ? { state: foundState(h) } : {}),
       }))} />
     : list(items)
   const filters = (
@@ -219,7 +227,8 @@ export function SearchPage() {
           <button type="button" className="icon-btn sr-gear" data-material="control" aria-label="Advanced Search" aria-haspopup="dialog" onClick={() => setAdvanced(true)}>
             <SlidersIcon />{filtered && <i className="sr-gear-dot" aria-hidden="true" />}
           </button>
-        ) : (
+        ) : null}
+        {(!phone || tablet) && (
           <div className="sr-views">
             <ViewSwitch label="Show Results As" views={['list', 'cards']} value={view} onChange={setView} />
           </div>
@@ -228,7 +237,8 @@ export function SearchPage() {
       {advanced && !phone && <Panel title="Advanced Search">{filters}</Panel>}
       {advanced && phone && <Drawer variant="bottom" title="Advanced Search" onClose={() => setAdvanced(false)} className="sr-adv-sheet">{filters}</Drawer>}
       {!q && <p className="sr-hint">Type a title, library or setting. Open Advanced to narrow your search.</p>}
-      {q && owned.isFetching && !owned.isFetchingNextPage && <p className="sr-hint" aria-live="polite">Searching for “{q}”…</p>}
+      {/* Results that are read again (Back from a title) stand still: a line above them would move them. */}
+      {q && owned.isFetching && !owned.data && <p className="sr-hint" aria-live="polite">Searching for “{q}”…</p>}
       {q && owned.isError && <ErrorPanel error={owned.error} title="Couldn't search" onRetry={() => void owned.refetch()} />}
       {q && retried && <p className="sr-hint" role="status">No title matched “{q}” online. Showing results for “{retried}”.</p>}
       {q && owned.data && (
@@ -239,7 +249,7 @@ export function SearchPage() {
       {/* Where the catalog could not be asked either, its error above says it once. */}
       {q && (online || notInLibrary.length > 0) && !(owned.isLoadingError && online?.isError) && (
         <Panel className="sr-wide" title="Not in your library">
-          {online?.isFetching && <p className="sr-hint" aria-live="polite">Searching online…</p>}
+          {online?.isFetching && !online.data && <p className="sr-hint" aria-live="polite">Searching online…</p>}
           {online?.isError && <p className="sr-error" role="alert">{onlineProblem(online.error)}</p>}
           {failed.length > 0 && <p className="sr-hint">Not answered: {failed.map((p) => `${p.name} (${p.error ?? 'failed'})`).join(', ')}</p>}
           {notInLibrary.length > 0 && titles(notInLibrary, 'Not in your library')}
@@ -248,28 +258,6 @@ export function SearchPage() {
       )}
       {places.length > 0 && <Panel className="sr-wide" title="Libraries and Settings">{list(places)}</Panel>}
       {owned.hasNextPage && <button type="button" className="btn" disabled={owned.isFetchingNextPage} onClick={() => void owned.fetchNextPage()}>{owned.isFetchingNextPage ? 'Loading…' : 'Show More'}</button>}
-      {card && <RequestCard key={`${card.kind}:${card.id}`} hit={card} libraryItem={!card.discovery} onClose={() => setCard(null)} />}
     </Frame>
-  )
-}
-
-/** `#/discover/:id`: a link to a title that no library holds. Its request card, over the search page. Without
-    acquisition nothing links here, and an old link opens Home. */
-export function DiscoverTitlePage() {
-  const { id = '' } = useParams()
-  const navigate = useNavigate()
-  const server = useServerInfo()
-  const res = useQuery(titleMetadataQuery(id))
-  if (server.data?.acquisition === false) return <Navigate to="/" replace />
-  const t = res.data
-  // Back to the page that led here, when it is one of the app's.
-  const close = () => void goBack(navigate, '/search')
-  if (t ? t.kind !== 'movie' && t.kind !== 'series' : res.isError && res.error instanceof ApiError && res.error.status === 404) return <Frame title="Title"><p className="sr-error" role="alert">This title could not be found.</p></Frame>
-  if (!t && res.isError) return <Frame title="Title"><ErrorPanel error={res.error} title="Couldn't load this title" onRetry={() => void res.refetch()} /></Frame>
-  return (
-    <>
-      <SearchPage />
-      {t && <RequestCard key={id} hit={t} onClose={close} onOpen={() => {}} />}
-    </>
   )
 }

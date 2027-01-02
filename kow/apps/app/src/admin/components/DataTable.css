@@ -202,3 +202,7 @@ body.dt-resizing * { cursor: col-resize !important; }
 }
 
 @keyframes dt-turn { from { opacity: 0; transform: translateX(var(--turn-from)); } }
+
+/* Show More under the first rows: it says how many are left. */
+.dt-more { display: flex; justify-content: space-between; gap: 16px; width: 100%; margin-top: 8px; border-radius: var(--radius-item); }
+.dt-more-left { color: var(--muted); font-variant-numeric: tabular-nums; }

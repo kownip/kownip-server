@@ -273,7 +273,7 @@ open the matching page (`/requests/profiles|formats|quality`) with their query; 
   count as a badge (the same query as Waiting). Its other page is **Issues** (`/requests/issues`, see Issues).
   A request's cells that more than one place shows are in `pages/acquisition/RequestCells.tsx`: the stage pill
   (`RequestStatePill`, tone from `requestTone`), the title linked to its page when a library holds it
-  (else a button that opens its request card; `RequestTitleLink`, by `title_id`) and View job / View downloads (`RequestLinks`).
+  (else to the page of a title that no library holds; `RequestTitleLink`, by `title_id`) and View job / View downloads (`RequestLinks`).
 - **Requests settings** (`pages/RequestSettings.tsx`, `/requests/settings`): one settings page without tabs, as Jobs
   settings. `pages/acquisition/RequestSettingsPanel.tsx` is three `SettingsSection`s of `SettingsRow`s: Approval
   (the "Requests need approval" switch, the server setting `KOWNIP_ACQUISITION_REQUIRE_APPROVAL`, kept off the
@@ -318,13 +318,15 @@ open the matching page (`/requests/profiles|formats|quality`) with their query; 
 - **Downloads** (`pages/Download.tsx`, `/download`): the queue, with no tab strip, polled every 10 seconds. A summary
   line (`6 in the queue · 2 downloading · 1 needs you · 9.6 GB left`) is over a `dt-flat` table (`dl-table`, rows of
   `--row-h-dense`, one line each as in sonarr; a cell's hover text has what it cuts): Title (the title, with a film's
-  year; the release name is its hover text; a link to the title page with the hero expanded when the grab names its
-  title row), Episode (`3x12 (60) · the episode's title`, `2x01–10 · 10 episodes`, or `Film`; a link to the title page with the hero collapsed, focused on the first episode), Quality (a
+  year; the release name is its hover text; a link to the title page when the grab names its
+  title row), Episode (`3x12 (60) · the episode's title`, `2x01–10 · 10 episodes`, or `Film`; a link to the title page, on the first episode), Quality (a
   neutral pill), Formats (the custom formats the release matched, each with its score, then its languages), Status (the word in its tone,
   then the sizes and time left, the check's step, or the error, then the percent, over a thin bar while the percent
   is known),
   and the actions: Retry import on a failed import, Pause or Resume where the client can pause, Remove (asks first and
   can add the release to the blocklist). With a pointer at table width the icon buttons show on the hovered row.
+  Each list of this page (the queue and the waiting releases), and the Blocklist, starts with 10 rows (`firstRows` of `DataTable`), and
+  Show More says how many are left, so the settings under the list stay in reach.
   Below 1320px the rows are cards, the title two lines at most. `?request=` and `?grab=` show those downloads in the same columns plus Grabbed,
   under a chip back to the whole queue. While a release waits before its download, a second table **Waiting releases**
   (`pages/acquisition/HeldReleases.tsx`, `held` of the queue's answer) is under the queue, in the same columns under its
@@ -1099,8 +1101,7 @@ Completion are the session's own.
   under it:
   - Person (150px): the initials on a small disc, then the name, a link to the user's page.
   - Title (the width the others leave, at least 240px): the show or movie with its year (opens its sheet); an episode's
-    code and name under it, a link to the episode on its show's page in the app (`/title/<show>?episode=<episode>`,
-    hero folded).
+    code and name under it, a link to the episode on its show's page in the app (`/title/<show>?episode=<episode>`).
   - Started (120px): the day (Today, Yesterday, or the date) over the time, in the page's time zone; the hover text
     has the whole start and the last request.
   - Watched (170px): the watch time over "in a 1 h 28 min session" (start to end, or to the last request when the
@@ -1341,7 +1342,7 @@ If a page needs a value that is not a token, add the token and document it in `T
 - **Continue watching has the next episode too.** moss lists one card per title, and a card with `position_ms` 0 is an episode that
   was not started: the card says "Next episode" and has no bar, and the hero says Play, not Resume (`playVerb`).
 - **Remove from Continue watching** takes the whole title off (`useRemoveFromContinue`) and keeps every place and watched mark; the
-  toast has Undo, and playing the title brings it back. It is in the ⋯ menu of the card and, for touch screens, in the title's More.
+  toast has Undo, and playing the title brings it back. It is in the ⋯ menu of the card and of the title's page.
 - **A series opens on the season that Play goes on in** (`SeasonList`): the season in the address, else that of the episode in
   Continue watching, else of the next one to watch, else the first season with a file. Only a series with no file opens on
   its first season. When the season in the address has no file, Play still starts the episode to go on with.
@@ -1374,7 +1375,7 @@ arithmetic of their own.
 - **Add shows** (`AddShowsDialog`): a series goes in or out with one press, at once (`useSetInCalendar` puts it back if moss
   refuses). The title page has the same action (`useSeriesCalendar`).
 - **No series library** for the account: no Add shows. With no library at all the page is `HomeEmpty`; with movie
-  libraries only it says why, in the words of the request card (`noLibraryText`).
+  libraries only it says why, in the words of the title's page (`noLibraryText`).
 - **Accent**: today, and the chosen view. Nothing else on the page takes it.
 - **Off** (Preferences, Calendar): `useCalendarEnabled` hides the header button, the phone tab, the `g c` key with its help line,
   and the title page's action. `CalendarGate` then shows at `#/calendar` how to turn it on.
@@ -1388,11 +1389,11 @@ administrator too (never `all=true`): the portal's Requests page has everybody's
   the rail, below its libraries), in the same group. On a phone it is on More. It has no item in the top bar or the tab bar, and no
   key of its own. The rail's first frame goes by what the server said last (`ACQUISITION_SEEN`), so the item does not come in late.
 - **Two lists**: In progress (waiting, searched, downloading), then Finished (added, declined, cancelled), each with the newest change
-  first. `model.ts` makes the rows. The open requests of a title are joined as on its request card; finished seasons are joined only
+  first. `model.ts` makes the rows. The open requests of a title are joined as on its page; finished seasons are joined only
   when they were asked for together and ended for one reason.
-- **Words**: the state is the request card's own (`requestGroups` in `search/requests.ts`), so a state has one name. Under it: what
+- **Words**: the state is that of the title's page (`requestGroups` in `search/requests.ts`), so a state has one name. Under it: what
   the last search found and when the next one is, or the server's reason, unchanged.
-- **A row** opens the title's page, or its request card when no library has it. Cancel (waiting or searched) asks first and takes every
+- **A row** opens the title's page. Cancel (waiting or searched) asks first and takes every
   season of the row. Request again (declined or cancelled, with no later request in its place) opens the Request dialog.
 - **Live**: the event stream makes the list old when a request, what others asked for (`asked`) or a library changes. The page does not poll.
 - **Without acquisition** there is no way in, and the route opens Home.
@@ -1435,11 +1436,11 @@ Cartoons are genres of both.
 - **The best rated title** of a band (`best`, from moss) has a golden shimmer, on a tile that is neither the largest nor small. Its glow is a
   shadow around the tile. Do not put a gold box behind the picture: Safari sometimes painted one over it.
 - **A wide tile** has the wide picture with the logo, a tall one the poster. A tag says Requested or In Library.
-- A click opens the title's details (`RequestCard`) over the page, for a title of a library too, and closing them leads back to the
-  same place. Nothing happens on hover.
+- A click opens the title's page, and going back leads to the same place: the page keeps its scroll by history entry (`routeScroll.tsx`, which also
+  gives the focus back to the link or the `data-place` that was pressed), and so does each row that moves sideways (`SideScroll.tsx`). Nothing happens on hover.
 - While moss makes a page there is a line of text over empty tiles, and the query asks again; later the old rows stay while new
   ones are made. A page with service rows must credit TMDB and JustWatch.
-- On a phone it is on More, and a person can put it in the bottom bar. `#/discover/:id` is another page: a request card over search.
+- On a phone it is on More, and a person can put it in the bottom bar. `#/discover/:id` is another page: that of a title by its metadata id.
 - The star rating is on here until the person turns it off (Badges has a switch for Discover and one for Home).
 
 ## The Watch Party widget
@@ -1558,7 +1559,7 @@ At 760px and below, and on a touch tablet held either way, every client page has
 
 - **Which layout** (`packages/shared/src/layoutQueries.ts`, the one place with the widths). CSS writes the names, which the build
   expands (`layoutMedia.ts`): `@media (--phone)`, `(--wide)` (its opposite), `(--tablet)`, `(--rail-bar)` (the side rail is a
-  bottom bar: also 761 to 860px) and `(--rail)`, `(--cards)` (admin tables are cards: 1320px and below, and a tablet) and `(--columns)`. A name stands alone in its `@media`. Code uses `usePhoneLayout`, `usePhone` (rail
+  bottom bar: also 761 to 860px) and `(--rail)`, `(--cards)` (admin tables are cards: 1320px and below, and a tablet) and `(--columns)`, and `(--beside)` (wider than high: a picture beside its words, on a tablet too). A name stands alone in its `@media`. Code uses `usePhoneLayout`, `usePhone` (rail
   bar), `useTabletLayout` or the exported queries. Where this file says "760px and below" or "on a phone", it means the phone layout, and
   "860px and below" the rail bar. A tablet is a touch screen with no pointer that hovers, at least 761px wide and 600px high:
   an iPad with a trackpad has the wide layout.
@@ -1607,30 +1608,55 @@ At 760px and below, and on a touch tablet held either way, every client page has
   swiping (`home/heroSwipe.ts`: a quarter of the width or a fast flick turns the page; a rubber band at the ends) and
   turn by themselves every 8 seconds on the same track (paused while a finger is down, off under reduced motion, where
   a turn is instant). A bar per page shows where you are. No arrows. A tap on the overview opens all of it (up to 45% of the screen and never under the top bar, then it scrolls); while it is open, a blurred and darkened copy of the picture fades in over it, so the text reads at 4.5:1 or more on any picture. A tap on the picture or on empty space of the current page opens its title (the name link stretches over the page; the clear art is pressed in a little, also by a quick tap; the overview, Play, Details and the name keep their own action; off while the track is dragged or turns). A poster tap opens its title at once.
-- **Title page on a phone** (`title/TitleSheet.tsx`): `#/title/:id` is a near full-height bottom sheet (`Drawer
-  variant="bottom" head="float"`) over the page it was opened from. That page keeps rendering underneath
-  (App.tsx renders the routes at the background location: the last page that was not a title in this visit), so
+- **One page for every title** (`title/TitleDetail.tsx`, its parts in `title/page/`): a title that a library holds (`#/title/:id`) and one that
+  none holds (`#/discover/:id`) have the same page, from Home, the Library, Discover, search, My Requests and the admin's Requests. There is no
+  details window. `page/useTitle.ts` is the one model of what is known about it. After a request the page stays, and becomes the page of the
+  library's title when that is there.
+  - **Top** (`TitleTop.tsx`): as tall as the window less the head of the next part, so that the seasons and the switch of the list end above the floating bug button. It has up to five pictures from edge to edge (`scenes` of `GET /metadata/{id}/details`), which take turns (MOTION.md, "The
+    pictures of a title's page"); a swipe to the left or right turns them. Low at the left: the logo or the title, one line of facts, the match
+    line when Discover gave a match (the number only from 70%), two lines of the story with More, and the buttons. The bars of the pictures are at
+    the right, level with the logo. A wide window has three names of the cast under them. The pictures are asked of TMDB for the width of the
+    window (`backdropImageWidth`). One picture has no bars. Without a picture the poster stands beside the words.
+  - **The large button** (`LargeButton.tsx`) says the one thing to do now, or how far it is: Play or Resume, Request (sends only `metadata_id`, or opens
+    the Request dialog when there are several libraries and none is the default), Requested, Searching, Downloading 62 % with the time left, or the
+    problem. It is glass in a colour: white for something to start, the accent for what is on its way. A download fills it from the leading
+    side, and the words are dark on the full part. Several downloads of a series in the same stage count as their average (`titleArrival`).
+    A press on it while something is on its way opens its status, or goes to the episodes when it is more than one. Nothing under the buttons
+    says it again: only the reason of a problem, and for a title that no library holds the quiet line (`quiet.ts`): what happens next, and only what is known.
+  - **Beside it**: Trailer, and "…" at the far right. The bar at the top has a second "…" with the same entries: `TitleMenu` with one list of
+    entries, drawn twice (`InPageBar` puts it in the bar of the sheet or page; `TopBar` takes it as `actions`). All that is not Play, Request or
+    Trailer is in there: Set Watched, Play From Beginning, the version, audio and subtitles (entries that open a second level), Choose Quality or Request More…, Cancel
+    Request, what the status offers, the administrator's dialogs, File Info, Report a Problem. Do not add a row of round buttons.
+  - **Under it**: the episodes (a series of a library: `SeasonList`; else a row of a season), Trailers when there is more than one, the cast
+    and crew, the facts with the links, More From the library (a film), and **More Like This**. Each asks for its own data and holds its place; one that fails says so or stays away.
+  - **More Like This** is one folded row that ends in the dark. A press unfolds it sideways, and its last box opens the Discover page of that kind (`more` of the
+    answer). It stays unfolded for who comes back to the title.
+  - **Trailer** (`Trailer.tsx`) plays in YouTube's player in place of the top. Nothing is loaded from YouTube before that press, so the
+    Trailers row has the title's own pictures.
+  - Without acquisition an old `#/discover/:id` link opens Home.
+- **A title page on a phone** (`title/TitleSheet.tsx`) is a near full-height bottom sheet (`Drawer variant="bottom" head="float"`) over the page it
+  was opened from. That page keeps rendering underneath (App.tsx renders the routes at the background location: the last page that was not a title in this visit), so
   closing finds it at its scroll position. A direct load or a reload has Home underneath. The sheet covers the top bar
-  and the tab strip; its only chrome is a round X at the top left over the picture. It closes by the X, a swipe down
+  and the tab strip; its chrome is a round X at the top left over the picture and the "…" at the top right. It closes by the X, a swipe down
   from the top of the content, the backdrop, Escape and Back. A poster grows into the sheet's picture (a view
   transition; the sheet does not slide in as well) and shrinks back on close (the card takes the name in the same
   update). The dimming of the backdrop follows the sheet's body (`scroll(nearest)`; the script fallback listens to
   the body). Behind the content a colour wash: the backdrop drawn small, blurred, scaled up and dimmed, fixed to the
-  sheet; the sharp picture fades into it with a mask over its lower part. Inside, no hero: a header (the picture, the
-  clear art, facts, the Play row and the labelled actions, the overview cut to three lines), then the season chips and
-  the episodes. The clear art has a box of 260 x 110px. A host's Play still goes through `useRoomPlay`.
+  sheet; the sharp picture fades into it with a mask over its lower part. A host's Play still goes through `useRoomPlay`.
 - **Title page on a tablet**: the same component with `page`: a page of the whole screen (`Drawer variant="page"`) that slides in from the
   right over the page it was opened from, with a round Back at the top left. Nothing grows into it: Home, the title and the episode move as
-  one row. Upright it is one column: the picture is 55% of the window's height, the words start at 60% of it, centred, and the clear art has
-  a box of 420 x 140px. On its side the picture is 82% of the height, and the words stand at its left. The page keeps 96px free at its foot,
+  one row. The page keeps 96px free at its foot,
   so the bug button covers no episode. A title that opens from a title's page lies over it (`titles` in `App.tsx`), and Back leads to the
   first. A title stays what it was opened as (sheet, page or wide page) until it closes, also when the window is made narrow.
-- **Episode page** (`EpisodeSheet` in `title/detail/PhoneEpisode.tsx`): on a phone and on a tablet an episode is a page of the whole screen
-  over its title, in one column of at most 760px: the still over the full width, which melts into the page, with the place, the title and the
-  date on its foot; Play; the round actions (From start when part watched, Set Watched, Subtitles, More with every action of
-  `episodeMenu`); the whole overview; the cast; the file, folded; the links. There is no previous or next. An episode that is not on the
-  server has the page too, in grey, with the series' backdrop when it has no still, and with its search as round actions. Its address is
-  `#/title/<id>?episode=<episode>`, and a link to that opens it over its title. Coming back from the player shows the title alone.
+- **Episode page** (`title/detail/EpisodePage.tsx`): at every width an episode is a page of the whole screen over its title. In a window wider than
+  high (`@media (--beside)`) the words and the buttons stand at the left of the picture; else the name is on the foot of the picture and the rest is under
+  it. It has Play (or the state of its download, as on the title) and "…" twice with the same entries, the story, the other episodes of the season in one row, and who made it.
+  Another episode of the row takes its place with a cross-fade and a `replace` of the address, so Back always leads to the series. The story always has
+  the height of three lines, with More when it is longer, so the row under it does not move. An episode that is not on the
+  server has the page too, with its picture in grey. Its address is `#/title/<id>?episode=<episode>`, and a link to that opens it over its
+  title. After it closes the list shows the episode that it had last. Coming back from the player shows the title alone.
+- **The end of an episode list** has a button to the season before and one to the next. They lead back to the chips, and the rows go out at one side while the
+  new ones come in from the other (the next season from the trailing side), also from a chip. Under reduced motion they fade.
 - **Pages** (`Drawer variant="page"`, `packages/shared/src/gesture/pagePull.ts`): the page below stays drawn and is seen while the page
   moves. Back, Escape, browser Back and a swipe to the right close it, one page at a time. The page follows the finger and closes past a
   third of the width or after a flick. A swipe to the left opens the page that was just left, as browser Forward does. From 32px at the
@@ -1640,11 +1666,7 @@ At 760px and below, and on a touch tablet held either way, every client page has
 - **Title not found:** the full page keeps the app frame. In the sheet it is the text alone, under the sheet's own X: a frame there would
   be a second top bar and tab bar. The text also names the other reason, a library that the account cannot open.
 - **"N seasons"** (`seasonsText` in `title/detail/model.ts`) never counts Specials. The title page and the search card both use it.
-- **Labelled actions** (`title/LabelledActions.tsx`, the title header and the episode's page): the Play row (Play or
-  Resume across the width; for Resume a round Play from beginning beside it, as tall), then round 44px actions in equal
-  columns, each with a short muted label under it (Watchlist, Watched, Subtitles, Audio, More). 16px above the Play
-  row and above the icon row, 6px between an icon and its label, 24px under the icon row.
-- **Title editing dialogs** (administrators; More… on a title): Manage files (`ManageFilesDialog`), History
+- **Title editing dialogs** (administrators; in the "…" of a title): Manage files (`ManageFilesDialog`), History
   (`HistoryDialog`), Monitoring (`MonitoringDialog`), Edit (`EditTitleDialog`) and Delete (`DeleteTitleDialog`), each
   in `TitleDialog`: a centred modal on a wide screen, a bottom sheet at phone width. The title page has no monitor
   toggles; series monitoring is edited only in Monitoring (preset plus the season and episode tree, saved together).
@@ -1656,37 +1678,10 @@ At 760px and below, and on a touch tablet held either way, every client page has
   Mark failed, file delete and the path move ask first (`ConfirmDialog`). In Manage files a Usenet stream file has a
   health line: a `Pill` with its state in words (`HEALTH_LABEL`), the last check time and Check now. Check now stays
   busy until moss answers (it can take minutes).
-- **Details window** (`search/RequestCard.tsx`, its parts in `search/card/`): a film or series opens it over the page, from Discover,
-  the Search page, the header's search, My Requests and the admin's Requests, and Get Info opens it for a library title. It is a modal, or a bottom sheet on a
-  phone and a touch tablet. In this document and in the code it is also called the request card. It is there to make a person want to watch the title.
-  - **Hero** (`TitleView.tsx`): as tall as the window, less a peek of the first shelf. Up to five scenes fill it (`scenes` of
-    `GET /metadata/{id}/details`) and take turns (MOTION.md, "The scenes of a title's window"). Low at the left: the logo or the title,
-    one line of facts, the match line when Discover gave a match (the number only from 70%), two lines of the overview with More, the buttons and the
-    quiet line. Low at the right of a wide window: three names and a bar for each scene. A phone has no names, and its bars are centred
-    under the buttons. A scene is asked of TMDB 1280 wide, and as the original only for a large window on a dense screen
-    (`sceneWidth` in `title/titleImages.ts`; `images.ts` in shared knows TMDB's sizes). One picture has no bars. Without a picture the poster stands beside the words, over itself blurred.
-  - **Buttons** (`Actions.tsx`): one large pill. It says Request (sends only `metadata_id`, or opens the Request dialog when there are several
-    libraries and none is the default), Requested, Request More…, or Open when
-    a library has something to play. Beside it: Trailer, then Choose Seasons and Quality (a film: Choose Quality), which opens the
-    Request dialog, or Request More… where the pill is something else (on a phone both are the same round button, so nothing moves at the press).
-  - **Quiet line** (`quiet.ts`): what happens next, and only what is known. "It joins your library as soon as it is found." is for a
-    person whose request starts at once; who has to wait for an administrator (`needs_approval` of `GET /requests/options`)
-    reads that first. With no library for the title it says why, with no buttons. Open requests are told by season, with Cancel beside
-    them, and Open for a title that a library holds without a file. Another user's request is told without who made it.
-  - **Shelves** (`Shelves.tsx`), each a row that scrolls sideways: the episodes of a season with a season picker (specials last,
-    and how many of it the library has), Trailers when there is more than one, More Like This, Cast & Crew with the whole crew folded
-    under it, and the facts with the links. Each shelf asks for its own data and holds its place while it waits; one that fails says so or
-    stays away, and the hero does not wait for it.
-  - **More Like This** opens a title in the same window, with Back at the top left. Back and Escape go one step back, to the same place
-    and focus. X closes the window.
-  - **Trailer** (`Trailer.tsx`): it plays in YouTube's player in place of the hero, with a row of stills under it, and Back to Details closes it.
-    Nothing is loaded from YouTube before that press, so the Trailers shelf has the title's scenes as its pictures.
-  - The stored row (`GET /metadata/{id}`) shows at once. When the provider does not answer, the window says so and stays usable.
-    The state of the title is one model (`card/useTitle.ts` on `search/requests.ts`, which the Request dialog and the search rows use too).
-  - Open closes the window, so Back from the title goes to the results, and Back again to the page before Search.
-    `#/discover/:id` is a link to it: it opens over the Search page, and closing it goes back, or to Search when there is no page to go
-    back to. Without acquisition, an old `#/discover/:id` link opens Home.
-- **Request dialog** (`search/RequestDialog.tsx`, in `TitleDialog`): Choose Seasons and Quality or Request More… puts it in the place of the window. The dialog has
+- **Manual Search** (`title/ReleaseSearch.tsx`): a row is a release, and a press on it asks, then grabs; it has no download icon. Under the whole name are chips: the group, the
+  indexer, the languages, the score and the custom formats. The quality is a chip of its own in a column after the name, in the accent when moss
+  accepts the release. Why one is refused stands in the row in words. A wide window keeps the columns that sort; a phone and a narrow window sort from a menu.
+- **Request dialog** (`search/RequestDialog.tsx`, in `TitleDialog`): Choose Seasons and Quality… or Request More… in the "…" opens it. The dialog has
   two views. The first is "Request series" or "Request movie", over the dimmed poster of the title: for a series a
   table of seasons (with their episode counts and years), then Quality profile (only with `request_advanced`) and
   Library in one row, then (only with `request_advanced`) Tags (`TagField` with the tags from `GET /requests/options`).
@@ -1709,10 +1704,8 @@ At 760px and below, and on a touch tablet held either way, every client page has
   the episodes again, and the new row says "Added just now" for this session. In the table view (administrators), the season chips
   show "held of aired" with a small bar, and a check when the season is complete, and the count reads "18 of 24 in the
   library · 2 on the way" (unaired episodes are not counted). Phone: the row has a status line and a bar, and a ring on the still while it
-  downloads or imports; the episode's page (and a film's header) has the status pill across the width (Search now or Approve
-  when an administrator must act), then the labelled actions (Pause, Other release, Cancel, Downloads, More) and a two-line
-  summary. The pill and the summary open the status in a bottom sheet on top (`title/EpisodeStatus.tsx`, the content of the
-  wide screen's status dialog): the stages, the release, then the actions.
+  downloads or imports. The pages of a title and of an episode say it on their large button, and have the actions in their "…". The
+  button opens the status (`title/EpisodeStatus.tsx`; a dialog, on a phone a bottom sheet): the stages, the release, then the actions.
 - **Library tab**: the libraries as a grouped list (the servers first when there are several). A library page has a
   three-column poster grid and one Sort and filter chip that opens a bottom sheet.
   Above 760px its posters fill the row with even gaps, at 7/8 to 7/6 of the chosen poster size, three a row at least.
@@ -1741,8 +1734,9 @@ At 760px and below, and on a touch tablet held either way, every client page has
 - **Continue watching on a phone or a tablet**: a card of an episode opens its title first, and then the episode's page comes in over it by itself, as soon
   as the title stands (`title/askedEpisode.ts`). It does not wait for data: until the episodes are there, it shows what the card knows, and
   its Play works. A swipe to the right closes the episode, and then the title is where it was. A card of a movie opens the title.
-- **Search page**: no List/Cards switch (always the list, the saved choice stays for wide screens), compact rows, and
-  Advanced as a gear at the end of the search field that opens a bottom sheet (a dot while a filter is set).
+- **Search page**: a phone has no List/Cards switch (always the list) and a tablet starts with Cards; the saved choice counts on a tablet and a wide screen. Compact rows, and
+  Advanced as a gear at the end of the search field that opens a bottom sheet (a dot while a filter is set). At every width a title that no library holds has a
+  round plus on its poster, or at the end of its row (`search/RequestPlus.tsx`): it does what Request on the title's page does.
 - **Admin portal at phone width**: the app's own chrome: the floating Back (`packages/shared/src/shell/PhoneTopBar.tsx`) and the app's tab bar with More current. On the rail bar without the phone layout (a narrow window with a mouse): the tab bar is Dashboard, Library, Requests, Downloads and More
   (without acquisition: Dashboard, Library, Users, Settings and More); a page opened from More adds no tab and marks More. More is the shared More list built from `NAV_GROUPS`.
 - **Admin page headers at phone width**: header controls sit on the title row at the right; the section's settings

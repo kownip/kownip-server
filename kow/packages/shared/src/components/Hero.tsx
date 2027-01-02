@@ -1,8 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type ReactNode, type Ref, type RefObject } from 'react'
-import { Menu, type MenuEntry } from './Menu'
-import { Select } from './Fields'
 import { ChevronIcon } from '../icons'
-import { afterTransition } from '../motion/afterTransition'
 import { useStateChange } from '../motion/stateChange'
 import './Hero.css'
 
@@ -13,13 +10,7 @@ export interface HeroProps {
   art: string
   /** 0-360. The scrim fades into this hue, so the text reads on any picture. */
   hue?: number
-  /** Lives over the picture's top-left corner (a back button, a breadcrumb). */
-  top?: ReactNode
   sectionRef?: Ref<HTMLElement>
-  /** A `view-transition-name`, so a card the user clicked can morph into this hero. */
-  transitionName?: string
-  /** Skip the fade-in: the hero arrives already on screen (a card has just grown into it). */
-  still?: boolean
   /** Show the next item: a chevron that fades in on the right of the picture when the pointer is there (always visible
       where there is no hover), and is a button for the keyboard. Leave unset for a hero with nothing to step through. */
   onNext?: () => void
@@ -33,9 +24,6 @@ export interface HeroProps {
   /** Optional adjacent carousel cards, rendered outside the visible area. */
   carouselPrevious?: ReactNode
   carouselNext?: ReactNode
-  /** A keyboard stop for the hero as a whole, between `top` and the text block's buttons in the tab order. It rings the
-      hero while focused, and Space or Enter calls `onToggle` (it is a button, `expanded` says what it has opened). */
-  stop?: { label: string; expanded: boolean; onToggle: () => void }
   /** The text block: an eyebrow, `h1`, meta lines, then a `HeroActions`. */
   children: ReactNode
 }
@@ -43,9 +31,9 @@ export interface HeroProps {
 /** Text that picks its ink from the art right behind it. The picture is drawn at the hero's height, flush right, and its
     left edge is stretched to fill the rest (see Hero.css), so a point in the hero maps to a point in the picture.
     Each text element gets `data-ink="dark"` where that patch is bright enough that light text would not read. The blur
-    layers darken what they show (see TitleDetail.css), so the sample is scaled by the same amount. Nothing is set for a
+    layers darken what they show, so the sample is scaled by the same amount. Nothing is set for a
     gradient or a picture that cannot be read (no CORS): the default light text stays. */
-const INK_TARGETS = '.hero-copy h1, .hero-meta, .hero-lede, .td-facts, .td-specs, .td-lede-toggle, [data-hero-ink]'
+const INK_TARGETS = '.hero-copy h1, .hero-meta, .hero-lede'
 const SAMPLE_W = 64, SAMPLE_H = 36
 
 type ArtPixels = { art: string; data: Uint8ClampedArray; ratio: number }
@@ -180,9 +168,9 @@ function useArtInk(art: string, copy: RefObject<HTMLElement | null>) {
   }, [art, copy])
 }
 
-/** The billboard at the top of Home and of a title's page. The picture sits on the right, over a blurred
+/** The billboard at the top of Home. The picture sits on the right, over a blurred
     extension that gives the copy a quieter background. */
-export function Hero({ label, art, hue = 0, top, sectionRef, transitionName, still, onNext, onPrevious, nextLabel, previousLabel, slide, carouselPrevious, carouselNext, stop, children }: HeroProps) {
+export function Hero({ label, art, hue = 0, sectionRef, onNext, onPrevious, nextLabel, previousLabel, slide, carouselPrevious, carouselNext, children }: HeroProps) {
   const copy = useRef<HTMLDivElement>(null)
   const [artTransition, setArtTransition] = useState<{ art: string; hue: number; outgoing?: { art: string; hue: number } }>({ art, hue })
   if (artTransition.art !== art || artTransition.hue !== hue) {
@@ -218,19 +206,11 @@ export function Hero({ label, art, hue = 0, top, sectionRef, transitionName, sti
     return () => watch?.disconnect()
   }, [])
   return (
-    <section ref={sectionRef} className="hero" tabIndex={-1} data-material="tile" style={{ '--foot': `${foot}px`, viewTransitionName: transitionName } as CSSProperties} aria-label={label}>
-      <div ref={fill} className={`hero-fill${still ? ' is-still' : ''}`} style={{ '--hh': hue } as CSSProperties}>
+    <section ref={sectionRef} className="hero" tabIndex={-1} data-material="tile" style={{ '--foot': `${foot}px` } as CSSProperties} aria-label={label}>
+      <div ref={fill} className="hero-fill" style={{ '--hh': hue } as CSSProperties}>
         <WideBlur art={art} />
         <div className="hero-art hero-blur"><div className="hero-edge-frame"><div className="hero-edge" style={once(art, 'left center')} /></div></div>
         <div key={`picture:${art}`} className="hero-art hero-picture" style={once(art, 'right center')} />
-        <div className="hero-deep hero-deep-1" aria-hidden="true">
-          <div className="hero-art hero-blur"><div className="hero-edge-frame"><div className="hero-edge" style={once(art, 'left center')} /></div></div>
-          <div className="hero-art hero-picture" style={once(art, 'right center')} />
-        </div>
-        <div className="hero-deep hero-deep-2" aria-hidden="true">
-          <div className="hero-art hero-blur"><div className="hero-edge-frame"><div className="hero-edge" style={once(art, 'left center')} /></div></div>
-          <div className="hero-art hero-picture" style={once(art, 'right center')} />
-        </div>
         {artTransition.outgoing && <div key={art} className="hero-outgoing" aria-hidden="true" style={{ '--hh': artTransition.outgoing.hue } as CSSProperties}>
           <WideBlur art={artTransition.outgoing.art} />
           <div className="hero-art hero-picture" style={once(artTransition.outgoing.art, 'right center')} />
@@ -243,8 +223,6 @@ export function Hero({ label, art, hue = 0, top, sectionRef, transitionName, sti
         ))}
         <div className="hero-scrim" />
       </div>
-      {top && <div className="hero-top">{top}</div>}
-      {stop && <button type="button" className="hero-stop" aria-label={stop.label} aria-expanded={stop.expanded} onClick={stop.onToggle} />}
       <div ref={copy} className="hero-copy">{children}</div>
       {carouselPrevious && <div className="hero-carousel-neighbor hero-carousel-previous" aria-hidden="true">{carouselPrevious}</div>}
       {carouselNext && <div className="hero-carousel-neighbor hero-carousel-next" aria-hidden="true">{carouselNext}</div>}
@@ -262,31 +240,15 @@ export function Hero({ label, art, hue = 0, top, sectionRef, transitionName, sti
   )
 }
 
-/** The row under the text: buttons first, then (for a movie) the selectors after a divider. */
+/** The row of buttons under the text. */
 export function HeroActions({ children, className }: { children: ReactNode; className?: string }) {
   return <div className={['hero-actions', className].filter(Boolean).join(' ')}>{children}</div>
 }
 
-/** The artwork replaces the heading's text while preserving its accessible name. With `onOpen` the title is a button
-    (it opens the title's information), named by the title. */
-export function HeroTitle({ title, src, onOpen }: { title: string; src?: string; onOpen?: () => void }) {
+/** The artwork replaces the heading's text while preserving its accessible name. */
+export function HeroTitle({ title, src }: { title: string; src?: string }) {
   const [failed, setFailed] = useState(false)
-  const content = src && !failed ? <img className="hero-logo" src={src} alt={title} onError={() => setFailed(true)} /> : <span className="hero-title-text">{title}</span>
-  // The release of a press pops the clear art past its size and back (Hero.css). The information opens when that ends,
-  // so the pop is seen. A click with no press in it (a key, reduced motion) leaves the art at its size and opens at once.
-  const cancelOpen = useRef<() => void>(undefined)
-  useEffect(() => () => cancelOpen.current?.(), [])
-  const open = (button: HTMLButtonElement) => {
-    cancelOpen.current?.()
-    const scale = getComputedStyle(button).scale
-    if (scale === 'none' || scale === '' || scale === '1') { onOpen?.(); return }
-    cancelOpen.current = afterTransition(button, 'scale', () => onOpen?.())
-  }
-  return <h1>{onOpen ? <button type="button" className="hero-title-btn" aria-haspopup="dialog" title="Title information" onClick={(event) => open(event.currentTarget)}>{content}</button> : content}</h1>
-}
-
-export function HeroDivider() {
-  return <i className="hero-vr" aria-hidden="true" />
+  return <h1>{src && !failed ? <img className="hero-logo" src={src} alt={title} onError={() => setFailed(true)} /> : <span className="hero-title-text">{title}</span>}</h1>
 }
 
 interface HeroButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'className'> {
@@ -307,15 +269,4 @@ export function HeroButton({ primary, children, ...rest }: HeroButtonProps) {
 export function HeroIconButton({ label, tip, children, ...rest }: Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'className' | 'aria-label'> & { label: string; tip?: boolean }) {
   const button = useStateChange<HTMLButtonElement>(stateOf(rest['aria-pressed']))
   return <button ref={button} type="button" className="btn hero-btn hero-icon" data-material="control" aria-label={label} data-tip={tip ? label : undefined} {...rest}>{children}</button>
-}
-
-/** The hero's "more" menu: an icon button that opens a menu. */
-export function HeroMenu({ label, items, children }: { label: string; items: MenuEntry[]; children: ReactNode }) {
-  return <Menu label={label} items={items} alignStart triggerClassName="btn hero-btn hero-icon" triggerMaterial="control" triggerLabel={label}>{children}</Menu>
-}
-
-/** One playback choice: a pill that shows the current value and opens a short list. With one choice or none it shows
-    the value and does not open, so the pill still says what will play. */
-export function HeroSelector({ name, value, items }: { name: string; value: string; items: MenuEntry[] }) {
-  return <Select name={name} value={value} items={items} className="hero-sel" glass />
 }

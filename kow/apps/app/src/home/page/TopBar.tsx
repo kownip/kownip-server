@@ -1,13 +1,11 @@
 import { useEffect, useState, type ButtonHTMLAttributes, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { AccountMenu, BrowseIcon, CalendarIcon, DiscoverIcon, HomeIcon, Keycap, KownipMark, KownipWordmark, SearchIcon, useAuth } from '@kow/shared'
-import type { CardHit } from '../../search/card/useTitle'
 import { useChrome } from '../chrome'
 import { Popover } from '../Popover'
 import { FINDER_SCALE, LARGE_LIST, useLarge, useSpot } from '../finderSpot'
 import { WatchPartyWidget } from '../../watch-party/WatchPartyWidget'
 import { WindowPhoneChrome, usePhoneLayout } from '../../phone/PhoneChrome'
-import { RequestCard } from '../../search/RequestCard'
 import { useCalendarEnabled } from '../../calendar/settings'
 import { useArrival } from '../../useArrival'
 import { Finder, isTyping } from './Finder'
@@ -54,14 +52,7 @@ export function TopNav({ current = 'home' }: { current?: NavPage | null }) {
   const large = useLarge()
   const [calendar] = useCalendarEnabled()
   const [searching, setSearching] = useState(false)
-  // The request card of a title picked in the search. It belongs to the page it opened on, so going elsewhere closes it.
   const { pathname } = useLocation()
-  const [card, setCard] = useState<{ hit: CardHit; on: string } | null>(null)
-  const openCard = (hit: CardHit) => {
-    // The search panel goes as the card opens: the button it came from is what the card gives focus back to.
-    document.querySelector<HTMLElement>('.hm-nav-btn[aria-label="Search"]')?.focus()
-    setCard({ hit, on: pathname })
-  }
   // `/` opens the search, or puts the cursor back in its field when it is already open (unless typing somewhere).
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
@@ -80,11 +71,10 @@ export function TopNav({ current = 'home' }: { current?: NavPage | null }) {
         <NavBtn label="Browse Libraries" icon={<BrowseIcon />} goKey="L" aria-current={current === 'browse' ? 'page' : undefined} onClick={pathname === '/library' ? undefined : () => navigate('/library')} />
         <NavBtn label="Discover" icon={<DiscoverIcon />} goKey="D" aria-current={current === 'discover' ? 'page' : undefined} onClick={current === 'discover' ? undefined : () => navigate('/discover')} />
         <Popover anchor="screen" label="Search" open={searching} onOpenChange={setSearching} panelStyle={{ '--dx': `${spot.x}px`, '--dy': `${spot.y}px`, '--finder-w': large ? '880px' : '620px', '--finder-h': large ? `${LARGE_LIST}px` : '52vh', '--finder-s': large ? FINDER_SCALE : 1 } as CSSProperties} trigger={({ toggle, open }) => <NavBtn label="Search" icon={<SearchIcon />} aria-haspopup="dialog" aria-expanded={open} aria-current={current === 'search' ? 'page' : undefined} onClick={toggle} />}>
-          {(close) => <Finder close={close} onRequest={openCard} />}
+          {(close) => <Finder close={close} />}
         </Popover>
         {calendar && <NavBtn label="Calendar" icon={<CalendarIcon />} goKey="C" aria-current={current === 'calendar' ? 'page' : undefined} onClick={current === 'calendar' ? undefined : () => navigate('/calendar')} />}
       </NavStrip>
-      {card?.on === pathname && <RequestCard hit={card.hit} onClose={() => setCard(null)} />}
     </>
   )
 }
@@ -92,18 +82,19 @@ export function TopNav({ current = 'home' }: { current?: NavPage | null }) {
 /** The page's top bar. At phone width it is the phone chrome instead (a flush top bar and the bottom tab strip); the
     page's own padding leaves room for it (HomePage.css). `onBack` puts a Back button in the phone bar's left slot
     instead of the mark. `current` is the nav item of the page (TopNav); null for a page that none of
-    them stands for (Watch Party). */
-export function TopBar({ onBack, current }: { onBack?: () => void; current?: NavPage | null } = {}) {
+    them stands for (Watch Party). `actions` are the page's own buttons, before the account (a title's "…"). */
+export function TopBar({ onBack, current, actions }: { onBack?: () => void; current?: NavPage | null; actions?: ReactNode } = {}) {
   const { Bar } = useChrome()
   const { state } = useAuth()
   const navigate = useNavigate()
   const phone = usePhoneLayout()
-  if (phone) return <WindowPhoneChrome onBack={onBack} />
+  if (phone) return <WindowPhoneChrome onBack={onBack} actions={actions} />
   return (
     <Bar>
       <a className="hm-brand" href="#/" aria-label="kownip home"><KownipWordmark className="brand-name" aria-hidden="true" /><KownipMark className="brand-mark" aria-hidden="true" /></a>
       <TopNav current={current} />
       <div className="hm-tools">
+        {actions}
         <WatchPartyWidget />
         <AccountMenu keyboardNavigation
           navigate={navigate}

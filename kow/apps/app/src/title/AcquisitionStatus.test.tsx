@@ -8,7 +8,7 @@ import { AuthProvider, ToastProvider } from '@kow/shared'
 import { PlayContext } from '../player/context'
 import { SessionContext, type WatchPartySession } from '../watch-party/session'
 import { WatchPartyContext } from '../watch-party/useWatchParty'
-import { TitleDetail } from './TitleDetail'
+import { LibraryTitle } from './testTitle'
 import { type LoadedTitle, loadSeriesEpisodes } from '../queries/titleCalls'
 import { acquisitionTiming, resetImports, type TitleAcquisition } from './acquisition'
 import { acquisitionClient } from '../testAcquisition'
@@ -76,7 +76,7 @@ function mount(title: LoadedTitle = series) {
           <ToastProvider>
             <SessionContext.Provider value={session}>
               <PlayContext.Provider value={vi.fn()}>
-                <WatchPartyContext.Provider value={null}><TitleDetail title={title} startCollapsed={false} /></WatchPartyContext.Provider>
+                <WatchPartyContext.Provider value={null}><LibraryTitle title={title} /></WatchPartyContext.Provider>
               </PlayContext.Provider>
             </SessionContext.Provider>
           </ToastProvider>
@@ -223,7 +223,7 @@ test('when a grab goes away the episodes are read again, and the imported row sa
   expect(row('e2').querySelector('.td-m')).toHaveTextContent('Added just now')
 })
 
-test('phone: the row says how far the download is, and the sheet shows the status pill and the labelled actions, Pause among them', async () => {
+test('phone: the row says how far the download is, and the episode page has it in its large button and the actions in its "…"', async () => {
   phoneWidth()
   const moss = server(true, downloading)
   mount()
@@ -239,9 +239,12 @@ test('phone: the row says how far the download is, and the sheet shows the statu
   expect(item.querySelector('.acq-still')).toBeInTheDocument()
   fireEvent.click(within(item).getByRole('button', { name: /Second/ }))
   const sheet = await screen.findByRole('dialog')
-  const actions = within(sheet).getByRole('group', { name: 'Download Actions' })
-  expect(within(actions).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Pause Download', 'Cancel Download…', 'Open in Downloads'])
-  fireEvent.click(within(sheet).getByRole('button', { name: 'Pause Download' }))
+  expect(within(sheet).getByRole('button', { name: /^Downloading 42%/ })).toHaveAttribute('aria-haspopup', 'dialog')
+  fireEvent.click(within(sheet).getAllByRole('button', { name: 'More for This Episode' }).at(-1)!)
+  const menu = await screen.findByRole('menu', { name: 'More for This Episode' })
+  const names = within(menu).getAllByRole('menuitem').map((i) => i.textContent)
+  for (const name of ['Pause Download', 'Cancel Download…', 'Open in Downloads']) expect(names).toContain(name)
+  fireEvent.click(within(menu).getByRole('menuitem', { name: 'Pause Download' }))
   await waitFor(() => expect(moss.actions()).toEqual([{ method: 'POST', url: '/api/v1/admin/grabs/g1/pause' }]))
 })
 
@@ -328,40 +331,38 @@ test('when the search after a failed grab ends, the row does not say Added just 
 const film = { kind: 'movie', movie: { id: 'm1', library_id: 'l1', title: 'Dune', year: 2021, genres: [], runtime_s: 7000, files: [], spoken_languages: [], production_companies: [], production_countries: [], keywords: [], ratings: [] } } as unknown as LoadedTitle
 const filmItem = (over: Partial<TitleAcquisition>): TitleAcquisition[] => [{ season: null, episodes: [], request: null, grab: null, ...over } as TitleAcquisition]
 
-test('film: the download shows in the place of Play, with its card under the hero', async () => {
+/** Opens the title's "…" beside the large button. */
+const openMore = async () => {
+  fireEvent.click((await screen.findAllByRole('button', { name: 'More Actions' })).at(-1)!)
+  return screen.findByRole('menu', { name: 'More Actions' })
+}
+
+test.each([['wide', false], ['phone', true]])('%s film: the large button shows the download in the place of Play, fills with it, and opens the status', async (_, phone) => {
+  if (phone) phoneWidth()
   server(false, filmItem({ request: request() as never, grab: grab({ release_title: 'Dune.2021.1080p' }) as never }))
   mount(film)
-  const bar = await screen.findByRole('progressbar', { name: 'Downloading 42%' })
-  expect(bar).toBeInTheDocument()
+  const large = await screen.findByRole('button', { name: /^Downloading 42%/ })
+  expect(parseFloat(large.style.getPropertyValue('--big-fill'))).toBeCloseTo(42, 0)
   expect(screen.queryByRole('button', { name: /^Play/ })).not.toBeInTheDocument()
-  const card = screen.getByRole('region', { name: 'Download Status' })
-  expect(card).toHaveTextContent('Dune.2021.1080p')
-  expect(card).toHaveTextContent('Downloading 42%')
+  fireEvent.click(large)
+  const dialog = await screen.findByRole('dialog', { name: /Dune|Status/ })
+  expect(dialog).toHaveTextContent('Dune.2021.1080p')
+  expect(!!dialog.querySelector('.drawer-bottom')).toBe(phone)
 })
 
-test('film: a request waiting for approval says so, and its requester can cancel it', async () => {
+test('film: a request waiting for approval says so, and its requester can cancel it in the "…"', async () => {
   const moss = server(false, filmItem({ request: request({ state: 'pending' }) as never }))
   mount(film)
-  await screen.findByRole('region', { name: 'Download Status' })
-  expect(screen.getAllByText('Waiting for Approval').length).toBeGreaterThan(0)
-  fireEvent.click(screen.getByRole('button', { name: 'Cancel Request' }))
+  await screen.findByRole('button', { name: 'Waiting for Approval' })
+  fireEvent.click(within(await openMore()).getByRole('menuitem', { name: 'Cancel Request' }))
   await waitFor(() => expect(moss.actions()).toEqual([{ method: 'DELETE', url: '/api/v1/requests/r1' }]))
 })
 
-test('phone film: the status replaces the Play row', async () => {
-  phoneWidth()
-  server(false, filmItem({ grab: grab({ state: 'importing', live: null }) as never }))
+test('film: what went wrong stands under the large button', async () => {
+  server(true, filmItem({ grab: grab({ state: 'import_failed', message: 'No film matches', live: { ...live, status: 'completed' } }) as never }))
   mount(film)
-  const main = await waitFor(() => {
-    const el = document.querySelector<HTMLElement>('.acq-sheet-main')
-    expect(el).toBeInTheDocument()
-    return el!
-  })
-  fireEvent.click(within(main).getByRole('button', { name: 'Status: Importing' }))
-  const drawer = await screen.findByRole('dialog', { name: 'Status' })
-  expect(drawer.querySelector('.drawer-bottom')).toBeInTheDocument()
-  expect(drawer).toHaveTextContent('Dune')
-  expect(drawer).toHaveTextContent('Adding the file to your library')
+  expect(await screen.findByRole('button', { name: 'Import Failed' })).toBeInTheDocument()
+  expect(screen.getByText('No film matches')).toBeInTheDocument()
 })
 
 /** The phone's episode sheet of episode 2, open. */
@@ -374,14 +375,14 @@ async function openSheet() {
   return screen.findByRole('dialog', { name: 'S1 · E2' })
 }
 
-test('phone: the status pill opens the status in a bottom sheet at every stage of a download, and closing it returns to the episode', async () => {
-  for (const [status, name] of [['queued', 'Sent to SABnzbd'], ['downloading', 'Downloading 42%, 4 min left'], ['paused', 'Paused · 42%'], ['checking', 'Verifying, 4 min left'], ['failed', 'Download Failed']] as const) {
+test('phone: the large button opens the status in a bottom sheet at every stage of a download, and closing it returns to the episode', async () => {
+  for (const [status, name] of [['queued', 'Sent to SABnzbd'], ['downloading', 'Downloading 42% 4 min left'], ['paused', 'Paused · 42%'], ['checking', 'Verifying 4 min left'], ['failed', 'Download Failed']] as const) {
     cleanup()
     phoneWidth()
     const moss = server(true, at({ grab: grab({ live: { ...live, status } }) as never }))
     mount()
     const sheet = await openSheet()
-    const pill = within(sheet).getByRole('button', { name: `Status: ${name}` })
+    const pill = within(sheet).getByRole('button', { name })
     expect(pill).toHaveAttribute('aria-haspopup', 'dialog')
     fireEvent.click(pill)
     const drawer = await screen.findByRole('dialog', { name: 'Status' })
@@ -399,7 +400,7 @@ test('phone: Cancel download asks over the status sheet, and Escape closes only 
   server(true, downloading)
   mount()
   const sheet = await openSheet()
-  fireEvent.click(within(sheet).getByRole('button', { name: /^Status:/ }))
+  fireEvent.click(within(sheet).getByRole('button', { name: /^Downloading/ }))
   const drawer = await screen.findByRole('dialog', { name: 'Status' })
   fireEvent.click(within(drawer).getByRole('button', { name: 'Cancel Download…' }))
   const ask = await screen.findByText('Cancel this download?')
@@ -408,20 +409,16 @@ test('phone: Cancel download asks over the status sheet, and Escape closes only 
   expect(screen.getByRole('dialog', { name: 'Status' })).toBeInTheDocument()
 })
 
-test('phone: Approve and Search now keep the main button, and the summary opens the status', async () => {
-  for (const [over, name, url] of [[{ state: 'pending' }, 'Approve', 'approve'], [{ state: 'wanted', reason: 'no releases were found' }, 'Search Now', 'search']] as const) {
+test('phone: Approve and Search Now are in the "…" of the episode page', async () => {
+  for (const [over, label, name, url] of [[{ state: 'pending' }, 'Waiting for Approval', 'Approve', 'approve'], [{ state: 'wanted', reason: 'no releases were found' }, 'Not Found Yet', 'Search Now', 'search']] as const) {
     cleanup()
     phoneWidth()
     const moss = server(true, at({ request: request(over) as never }))
     mount()
     const sheet = await openSheet()
-    expect(within(sheet).queryByRole('button', { name: /^Status:/ })).toBeNull()
-    fireEvent.click(within(sheet).getByRole('button', { name: /^(Waiting for Approval|Not Found Yet)/ }))
-    expect(await screen.findByRole('dialog', { name: 'Status' })).toBeInTheDocument()
-    expect(moss.actions()).toEqual([])
-    fireEvent.click(sheet.querySelector('.acq-sheet-main button')!)
-    // Search now says at once that it searches.
-    expect(sheet.querySelector('.acq-sheet-main')).toHaveTextContent(name === 'Search Now' ? 'Searching' : name)
+    expect(within(sheet).getByRole('button', { name: label })).toBeInTheDocument()
+    fireEvent.click(within(sheet).getAllByRole('button', { name: 'More for This Episode' }).at(-1)!)
+    fireEvent.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name }))
     await waitFor(() => expect(moss.actions()[0]!.url).toMatch(new RegExp(`/r1/${url}$`)))
   }
 })
@@ -431,28 +428,10 @@ test('phone: the status sheet closes when the episode arrives in the library', a
   acquisitionTiming.pollMs = 20
   const moss = server(true, downloading)
   mount()
-  fireEvent.click(within(await openSheet()).getByRole('button', { name: /^Status:/ }))
+  fireEvent.click(within(await openSheet()).getByRole('button', { name: /^Downloading/ }))
   await screen.findByRole('dialog', { name: 'Status' })
   vi.mocked(loadSeriesEpisodes).mockResolvedValue(guideImported as never)
   moss.set([])
   await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Status' })).toBeNull())
   expect(screen.getByRole('dialog', { name: 'S1 · E2' })).toBeInTheDocument()
-})
-
-test.each([['wide', false], ['phone', true]])('%s film: Search now turns into Searching until moss answers', async (_, phone) => {
-  if (phone) phoneWidth()
-  server(true, filmItem({ request: request({ state: 'wanted', searching: false, reason: 'no releases were found' }) as never }))
-  const answer = fetch
-  let done = () => {}
-  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
-    if (init?.method === 'POST') await new Promise<void>((resolve) => { done = resolve })
-    return answer(url, init)
-  }))
-  mount(film)
-  fireEvent.click(await screen.findByRole('button', { name: 'Search Now' }))
-  expect(await screen.findByRole('button', { name: 'Searching' })).toBeDisabled()
-  expect(screen.queryByRole('button', { name: 'Search Now' })).toBeNull()
-  await waitFor(() => expect(vi.mocked(fetch).mock.calls.some(([, init]) => init?.method === 'POST')).toBe(true))
-  done()
-  expect(await screen.findByRole('button', { name: 'Search Now' })).toBeEnabled()
 })

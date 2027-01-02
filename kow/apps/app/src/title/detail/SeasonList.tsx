@@ -1,6 +1,6 @@
-import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { BookmarkIcon, BookmarkOffIcon, WatchedIcon, Checkbox, ChevronIcon, ScanIcon, SearchIcon, isKeyboardInput, useAuth, onForward, scrollBehavior, reducedMotion, usePageForward, type MenuEntry, SkeletonBar } from '@kow/shared'
+import { BookmarkIcon, BookmarkOffIcon, WatchedIcon, Checkbox, ChevronIcon, ScanIcon, SearchIcon, afterTransition, isKeyboardInput, useAuth, onForward, usePageForward, type MenuEntry, SkeletonBar } from '@kow/shared'
 import { seriesProgressQuery, seriesResumeQuery } from '../../queries/titles'
 import { titleFilesQuery } from '../../queries/titleAdmin'
 import { DeleteEpisodeDialog } from './DeleteEpisodeDialog'
@@ -19,10 +19,12 @@ import { type SwipeChoices } from '../SwipeRow'
 import { useSwipes, type SwipeSlot } from '../swipeActions'
 import { type Episode, type EpisodeListItem, type OwnedEpisode, type Play, type RowMonitor, type Season, type Series, episodeEyebrow, episodeKey, episodePlace, isHeldSeason, isOwned, seasonLabel } from './model'
 import { useEpisodeSearches } from './episodeSearches'
-import { cutMidRow, useEpisodesWatched, useListAfterPage, useListedSeasons, useSeriesGuide, useWatchedToggle } from './hooks'
-import { EpisodeDetails, SeasonDetails, episodeLinks, seasonCurrent } from './EpisodeDetails'
-import { EpisodeSheet, PhoneEpisodeRow, SWIPE_KEYS, episodeSwipe } from './PhoneEpisode'
-import { EpisodeRow, MissingRow, revealRow, type ClickMods } from './EpisodeRow'
+import { useEpisodesWatched, useListedSeasons, useSeriesGuide, useWatchedToggle } from './hooks'
+import { SeasonDetails, episodeLinks, seasonCurrent } from './SeasonDetails'
+import { EpisodePage } from './EpisodePage'
+import { PhoneEpisodeRow, SWIPE_KEYS, episodeSwipe } from './PhoneEpisode'
+import { EpisodeRow, MissingRow, type ClickMods } from './EpisodeRow'
+import { revealRow, scrollToStart } from './scroll'
 import { EpisodeTable } from './EpisodeTable'
 import { useSegmentSeries, type AdminSegment, type SegmentKind } from '../../queries/segments'
 import { type EpisodeSegments } from './segmentSummary'
@@ -31,25 +33,17 @@ import { clickKind, extendMarks, noMarks, type Marks } from './selection'
 
 let returningEpisode: { seriesId: string; season: number; episodeId: string } | undefined
 
-/** The list position where a row rests: a little below the top, with the two episodes before it showing above (one,
-    or none, near the start of the list). */
-const restTop = (row: HTMLElement) => {
-  const one = row.previousElementSibling
-  const above = one?.previousElementSibling ?? one
-  return above instanceof HTMLElement ? Math.max(0, above.offsetTop - 12) : 0
-}
+/** What a list shows above the episode that the page opened for: two rows, so that its place in the season is seen. */
+const leadRow = (row: Element) => row.previousElementSibling?.previousElementSibling ?? row.previousElementSibling ?? row
 
-/** Season chips directly above a scrolling episode list. The list opens with the episode to watch near the top
-    and fades before its top and bottom edges. */
-export function SeasonList({ series, progress, progressPending, play, onCurrent, focus, reveal, fillViewport, view = 'list', viewSwitch }: {
+/** Season chips above the episodes, which are part of the page. */
+export function SeasonList({ series, progress, progressPending, play, onCurrent, focus, reveal, view = 'list', viewSwitch }: {
   series: Series; progress: Map<string, Progress>; progressPending: boolean; play: Play
   /** The episode for the hero to play. It can still change until it is `final`. */
   onCurrent: (ep: OwnedEpisode, season: Season, final: boolean) => void; focus?: Episode
   /** Scroll the page down to the episode once the list is ready (arriving from Continue watching or an episode link). */
   reveal?: boolean
-  fillViewport: boolean
-  /** How the episodes are listed, and the switch between the views (shown beside the count while the hero is open; the
-      collapsed hero holds it in its header). */
+  /** How the episodes are listed, and the switch between the views, beside the count. */
   view?: 'list' | 'table'; viewSwitch?: ReactNode
 }) {
   const guide = useSeriesGuide(series.id)
@@ -122,8 +116,6 @@ export function SeasonList({ series, progress, progressPending, play, onCurrent,
   // The episode that the address names. Its row goes by its key: an episode that the server does not hold has no id of its own there.
   const focused = numberOf(focus?.season_id) === season?.number ? items.find((e) => e.number === focus?.number) : undefined
   const selectedId = picked && picked.season === season?.number ? picked.id : focused ? episodeKey(focused) : current?.id
-  /** The key of the episode whose details are open: its id, or "season-number" for one the server does not hold. */
-  const [details, setDetails] = useState<string>()
   /** The number of the season whose details are open (from the info button on its chip). */
   const [seasonInfo, setSeasonInfo] = useState<number>()
   const phone = useTitlePhone()
@@ -154,14 +146,17 @@ export function SeasonList({ series, progress, progressPending, play, onCurrent,
   // The request is used once: coming back from the player opens the title alone.
   useEffect(() => dropPeekEpisode(series.id), [series.id])
   const scroller = useRef<HTMLElement>(null)
-  const stopFollowing = useRef<() => void>(() => {})
-  const placed = useRef<number | undefined>(undefined)
   const revealed = useRef(false)
-  // Switching season empties the list until the new episodes arrive; holding its last height keeps the page from
-  // getting shorter, which would pull the scroll position up.
+  /** The season that was asked for while the rows of the one before go out, and the side they go to. */
+  const [turn, setTurn] = useState<{ to: number; direction: 1 | -1 }>()
+  /** The height that the rows of the season before had: the page keeps it until the new ones are there, so that it does not jump. */
   const [held, setHeld] = useState(0)
+  useEffect(() => {
+    const list = scroller.current
+    if (!turn || !list) return
+    return afterTransition(list, 'opacity', () => { setHeld(list.offsetHeight); setSeasonDirection(turn.direction); setChosen(turn.to); setTurn(undefined) })
+  }, [turn])
 
-  useEffect(() => () => stopFollowing.current(), [])
   // Escape clears the marks and keeps the key: the page (Escape is Back) and the title sheet (a dialog) do not also
   // close. The listener captures, so it runs before the page's listener and before the dialog closes. A menu, a text
   // field or a dialog over the list keeps the key.
@@ -180,13 +175,12 @@ export function SeasonList({ series, progress, progressPending, play, onCurrent,
     document.addEventListener('keydown', clear, true)
     return () => document.removeEventListener('keydown', clear, true)
   }, [anyMarked])
-  /** The React key of the scrolling element: another season or view is a new element. The wheel listener follows it. */
+  /** The React key of the rows: another season or view is a new element, which comes in. */
   const listKey = `${table ? 'table' : 'list'}-${season?.number}`
   /** The view that came in after a press on the switch: the table from the right, the list from the left, as they lie on it. */
   const [shownView, setShownView] = useState({ table, moved: false })
   if (shownView.table !== table) setShownView({ table, moved: true })
   const enter = settled && seasonDirection ? (seasonDirection > 0 ? 'forward' : 'backward') : shownView.moved ? (table ? 'forward' : 'backward') : undefined
-  useListAfterPage(scroller, !fillViewport && !phone, listKey)
 
   /** A phone row's swipes, from the settings: Play and Play from beginning play as the episode's sheet does. */
   const swipesOf = (e: EpisodeListItem): SwipeChoices => {
@@ -205,77 +199,20 @@ export function SeasonList({ series, progress, progressPending, play, onCurrent,
     return out
   }
 
-  // Reveal a restored episode after returning from playback.
-  const keepFocusedVisible = () => {
-    const list = scroller.current
-    const active = document.activeElement
-    const row = active instanceof Element ? active.closest<HTMLElement>('.td-ep') : null
-    if (!list || !row || !list.contains(row)) return
-    revealRow(row)
-  }
-
-  // One scroll loop follows the changing geometry instead of starting a second smooth scroll at transition end.
-  // distance() says how far the list still has to scroll.
-  const follow = (el: HTMLElement, row: HTMLElement, distance: () => number, instant = false) => {
-    stopFollowing.current()
-    let frame = 0
-    let started = 0
-    let previous = 0
-    const stop = () => {
-      cancelAnimationFrame(frame)
-      window.removeEventListener('wheel', stop)
-      window.removeEventListener('touchstart', stop)
-      window.removeEventListener('pointerdown', stop)
-      stopFollowing.current = () => {}
-    }
-    stopFollowing.current = stop
-    window.addEventListener('wheel', stop, { passive: true })
-    window.addEventListener('touchstart', stop, { passive: true })
-    window.addEventListener('pointerdown', stop, { passive: true })
-    const step = (time: number) => {
-      if (!row.isConnected || !el.contains(document.activeElement)) return stop()
-      if (!started) { started = time; previous = time }
-      const delta = distance()
-      const fraction = instant ? 1 : 1 - Math.exp(-Math.max(1, time - previous) / 85)
-      previous = time
-      if (Math.abs(delta) > 0.5) el.scrollTop += delta * fraction
-      if (time - started < 500 || (Math.abs(delta) > 1 && time - started < 1500)) frame = requestAnimationFrame(step)
-      else stop()
-    }
-    frame = requestAnimationFrame(step)
-  }
-
-  // Follow the expanding keyboard selection only while it crosses the list's visible edges (inside its fades).
-  const followFocused = () => {
-    const el = scroller.current
-    const active = document.activeElement
-    const row = active instanceof Element ? active.closest<HTMLElement>('.td-ep') : null
-    if (!row || !el) return
-    const listBox = el.getBoundingClientRect()
-    const rowBox = row.getBoundingClientRect()
-    const pageDelta = rowBox.top < 0 ? Math.min(0, Math.max(rowBox.top, listBox.top)) : rowBox.bottom > window.innerHeight ? Math.max(0, Math.min(rowBox.bottom, listBox.bottom) - window.innerHeight) : 0
-    if (pageDelta) window.scrollBy({ top: pageDelta, behavior: scrollBehavior() })
-    follow(el, row, () => {
-      // The list's scroll padding holds its edge fades plus a margin, so the row stops clear of the fades.
-      const bounds = el.getBoundingClientRect()
-      const item = row.getBoundingClientRect()
-      const pad = getComputedStyle(el)
-      const top = bounds.top + (parseFloat(pad.scrollPaddingTop) || 0)
-      const bottom = bounds.bottom - (parseFloat(pad.scrollPaddingBottom) || 0)
-      return item.top < top ? item.top - top : item.bottom > bottom ? Math.min(item.bottom - bottom, item.top - top) : 0
-    }, reducedMotion())
+  /** The open row grows, and the one above it shrinks: once both stand, it is brought into view. */
+  const revealSelected = (row: HTMLElement | null | undefined) => {
+    const more = row?.querySelector<HTMLElement>('.td-more')
+    if (row && more) afterTransition(more, 'grid-template-rows', () => { if (row.isConnected && row.contains(document.activeElement)) revealRow(row) })
   }
 
   const select = (id: string) => {
     if (!season) return
-    stopFollowing.current()
     setPicked({ season: season.number, id })
     const row = [...(scroller.current?.querySelectorAll<HTMLElement>('[data-ep]') ?? [])].find((item) => item.dataset.ep === id)
     row?.querySelector<HTMLElement>('.td-pick')?.focus({ preventScroll: true })
-    return row
+    revealSelected(row)
   }
 
-  /** A click on a row selects it and brings it to its resting place, with the season chips under the bar. */
   const closeOpen = () => { if (season) setPicked({ season: season.number, id: undefined }) }
 
   /** `open` is the episode that was open before the click (a mouse press focuses its row, which opens it). */
@@ -295,28 +232,8 @@ export function SeasonList({ series, progress, progressPending, play, onCurrent,
     const wasOpen = openId === key
     if (marked.size) setMarks(noMarks)
     if (wasOpen) closeOpen()
-    else pick(key)
+    else select(key)
   }
-
-  const pick = (id: string) => {
-    const row = select(id)
-    const el = scroller.current
-    if (!row || !el) return
-    const instant = reducedMotion()
-    // With the hero folded the chips already rest there, and only the list scrolls.
-    el.closest('.td:not([data-hero-collapsed])')?.querySelector('.td-lhead')?.scrollIntoView?.({ block: 'start', behavior: scrollBehavior() })
-    follow(el, row, () => Math.min(restTop(row), el.scrollHeight - el.clientHeight) - el.scrollTop, instant)
-  }
-
-  // The header unfolds: the page is at its top again, so the list goes back to where it starts when the page opens.
-  const wasFolded = useRef(fillViewport)
-  useLayoutEffect(() => {
-    if (wasFolded.current && !fillViewport && !phone && scroller.current) {
-      const row = scroller.current.querySelector<HTMLElement>('.td-ep.is-sel')
-      scroller.current.scrollTop = row ? restTop(row) : 0
-    }
-    wasFolded.current = fillViewport
-  }, [fillViewport, phone])
 
   // The page a card asked for came in before the list had its episode (askedEpisode.ts). The list takes it over once that one
   // stands in its place with no finger on it; both change in one paint. An episode that the list does not have is not shown, nor one whose
@@ -339,10 +256,21 @@ export function SeasonList({ series, progress, progressPending, play, onCurrent,
     if (sheetEp) leaveEpisode({ title: series.id, season: sheetEp.season_number, number: sheetEp.number })
     setSheet(undefined)
   }
+  // The list goes to the episode that the page showed last, once the page under it scrolls again and the focus is back where it was.
+  const shown = sheetEp && season && sheetEp.season_number === season.number ? episodeKey(sheetEp) : undefined
+  const last = useRef(shown)
+  const comeBack = useEffectEvent((key: string) => select(key))
+  useEffect(() => {
+    const key = last.current
+    last.current = shown
+    if (shown || !key) return
+    const frame = requestAnimationFrame(() => comeBack(key))
+    return () => cancelAnimationFrame(frame)
+  }, [shown])
   // Forward, by a swipe to the left or in the browser: the episode that was just left comes back.
-  const left = phone && !sheetEp ? leftEpisode(series.id) : undefined
+  const left = sheetEp ? undefined : leftEpisode(series.id)
   const again = left && listedAs({ season_number: left.season, number: left.number })
-  usePageForward(() => scroller.current?.closest<HTMLElement>('.drawer') ?? null, again ? () => setSheet(again) : undefined)
+  usePageForward(() => scroller.current?.closest<HTMLElement>('.drawer') ?? null, again && phone ? () => setSheet(again) : undefined)
   const forwardTo = again?.id ? episodeAddress(series.id, again.id) : undefined
   const reopen = useEffectEvent(() => setSheet(again))
   useEffect(() => { if (forwardTo) return onForward(forwardTo, reopen) }, [forwardTo])
@@ -353,65 +281,44 @@ export function SeasonList({ series, progress, progressPending, play, onCurrent,
     const el = scroller.current
     if (!el || !settled) return
     if (returningEpisode?.seriesId === series.id && returningEpisode.season === season?.number) {
-      const row = [...el.querySelectorAll<HTMLElement>('[data-ep]')].find((item) => item.dataset.ep === returningEpisode?.episodeId)
+      const { episodeId } = returningEpisode
+      const row = [...el.querySelectorAll<HTMLElement>('[data-ep]')].find((item) => item.dataset.ep === episodeId)
       const pick = row?.querySelector<HTMLElement>('.td-pick')
-      if (pick) {
-        const episodeId = returningEpisode.episodeId
+      if (row && pick) {
         requestAnimationFrame(() => {
-          const currentRow = [...(scroller.current?.querySelectorAll<HTMLElement>('[data-ep]') ?? [])].find((item) => item.dataset.ep === episodeId)
-          const currentPick = currentRow?.querySelector<HTMLElement>('.td-pick')
-          if (!currentPick?.isConnected || returningEpisode?.episodeId !== episodeId) return
-          currentPick.focus({ preventScroll: true })
+          if (!pick.isConnected || returningEpisode?.episodeId !== episodeId) return
+          pick.focus({ preventScroll: true })
           returningEpisode = undefined
-          keepFocusedVisible()
+          revealRow(row)
         })
       }
     }
     const row = selectedId ? el.querySelector<HTMLElement>(`[data-ep="${selectedId}"]`) : null
-    if (placed.current !== season?.number) { // once per season: the row to watch starts at its resting place
-      placed.current = season?.number
-      el.scrollTop = row ? restTop(row) : 0
-    }
     if (reveal && !underSheet && focus && row && !revealed.current) {
       revealed.current = true
-      requestAnimationFrame(() => {
-        el.closest('.td:not([data-hero-collapsed])')?.querySelector('.td-lhead')?.scrollIntoView?.({ block: 'start', behavior: scrollBehavior() })
-        el.scrollTop = restTop(row)
-      })
+      requestAnimationFrame(() => scrollToStart(leadRow(row)))
     }
-    const set = () => {
-      // In the table the rows pass under the pinned header row at once; in the list, once the first row has gone by.
-      const first = table ? undefined : el.querySelector<HTMLElement>('[data-ep]')
-      el.toggleAttribute('data-top', el.scrollTop > (first?.offsetTop ?? 0) + 4)
-      el.toggleAttribute('data-end', el.scrollTop + el.clientHeight < el.scrollHeight - 4)
-    }
-    set()
-    el.addEventListener('scroll', set, { passive: true })
-    const watch = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(set)
-    watch?.observe(el)
-    return () => { watch?.disconnect(); el.removeEventListener('scroll', set) }
   }, [settled, season?.number, selectedId, reveal, underSheet, focus, series.id, table])
 
-  // The list ends in the middle of a row. Not measured again when another row opens: its foot would move at each choice.
-  useLayoutEffect(() => {
-    const el = scroller.current
-    if (!el || !settled || phone || fillViewport) return
-    cutMidRow(el)
-    if (typeof ResizeObserver === 'undefined') return
-    // The room for the list changes as the page above it settles, and with the window.
-    const watch = new ResizeObserver(() => cutMidRow(el))
-    watch.observe(el)
-    return () => { watch.disconnect(); el.style.removeProperty('--td-cut') }
-  }, [settled, season?.number, series.id, table, phone, fillViewport])
-
   if (!season) return null
-  const onRowFocus = (key: string) => { stopFollowing.current(); setPicked({ season: season.number, id: key }); if (isKeyboardInput()) followFocused() }
+  const onRowFocus = (key: string) => {
+    setPicked({ season: season.number, id: key })
+    if (isKeyboardInput()) revealSelected(document.activeElement?.closest<HTMLElement>('.td-ep'))
+  }
   const chooseSeason = (n: number) => {
-    if (n === season.number) return
+    if (n === (turn?.to ?? season.number)) return
     setMarks(noMarks)
     setSheet(undefined)
     leaveEpisode(undefined)
-    setHeld(scroller.current?.offsetHeight ?? 0); setSeasonDirection(n < season.number ? -1 : 1); setChosen(n)
+    const at = (number: number) => seasons.findIndex((s) => s.number === number)
+    setTurn({ to: n, direction: at(n) < at(season.number) ? -1 : 1 })
+  }
+  /** Opens an episode's page, and the row it belongs to. */
+  const openEpisode = (key: string) => {
+    const e = items.find((i) => episodeKey(i) === key)
+    if (!e) return
+    if (!phone) setPicked({ season: season.number, id: key })
+    setSheet(e)
   }
   const markedItems = items.filter((e) => marked.has(episodeKey(e)))
   const seasonCount = countOf(season.number)
@@ -439,7 +346,7 @@ export function SeasonList({ series, progress, progressPending, play, onCurrent,
           {seasons.map((s) => {
             // The counts, bars and checks belong to the table, which only an administrator has.
             const count = table ? countOf(s.number) : undefined
-            const on = s.number === season.number
+            const on = s.number === (turn?.to ?? season.number)
             return (
               <span key={s.number} className="td-chip-slot" data-on={on || undefined}>
                 {/* The chosen chip opens the season's details. */}
@@ -457,19 +364,19 @@ export function SeasonList({ series, progress, progressPending, play, onCurrent,
           {/* A phone's table has no header row: the box that marks all sits before the count. */}
           {admin && narrow && <span className="td-all" data-open={table || undefined} inert={!table}><span><Checkbox aria-label="Select All Episodes" checked={allMarked} indeterminate={!allMarked && marked.size > 0} onChange={() => markAll(!allMarked)} /></span></span>}
           <span className="td-count">{admin && seasonCount ? <SeasonSummary count={seasonCount} /> : guide.data ? <>{items.length} {items.length === 1 ? 'episode' : 'episodes'}</> : !guide.isError && <SkeletonBar width={80} />}</span>
-          {(phone || !fillViewport) && viewSwitch}
+          {viewSwitch}
         </span>
       </div>
       {guide.isError && <p className="tp-error" role="alert">The episodes could not be loaded.</p>}
       {table ? (
-        <div key={listKey} ref={scroller as RefObject<HTMLDivElement>} className="td-scroll td-scroll--table" data-season-transition={enter} style={settled || fillViewport ? undefined : { minHeight: held }}>
+        <div key={listKey} ref={scroller as RefObject<HTMLDivElement>} className="td-scroll td-scroll--table" data-season-transition={enter} data-season-leaving={turn?.direction} style={settled ? undefined : { minHeight: held }}>
           <EpisodeTable items={items} marks={marked} onMark={(key, how) => mark(key, how)} onMarkAll={markAll}
             progress={progress} eyebrow={(e) => episodeEyebrow(series.title, season, e)} play={play} monitorOf={monitorOf} adminEntries={adminEntries} searching={searches.searching} activityOf={activityOf}
             quality={quality} segments={season.number > 0 ? foundSegments(segmentData.data) : undefined}
-            onSegments={setSegmentsOf} onMonitor={monitoring.series ? (e, on) => void toggleMonitor(e.season_number, [e.number], on) : undefined} onSearch={searches.run} onDelete={deleteOf} onDetails={(key) => { if (!phone) return setDetails(key); const e = items.find((i) => episodeKey(i) === key); if (e) setSheet(e) }} />
+            onSegments={setSegmentsOf} onMonitor={monitoring.series ? (e, on) => void toggleMonitor(e.season_number, [e.number], on) : undefined} onSearch={searches.run} onDelete={deleteOf} onDetails={openEpisode} />
         </div>
       ) : (
-      <ul key={listKey} ref={scroller as RefObject<HTMLUListElement>} className="td-scroll" data-season-transition={enter} style={settled || fillViewport ? undefined : { minHeight: held }}
+      <ul key={listKey} ref={scroller as RefObject<HTMLUListElement>} className="td-scroll" data-season-transition={enter} data-season-leaving={turn?.direction} style={settled ? undefined : { minHeight: held }}
         onMouseDownCapture={(event) => {
           const key = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-ep]')?.dataset.ep : undefined
           if (event.shiftKey) event.preventDefault() // no text range between the rows
@@ -477,18 +384,18 @@ export function SeasonList({ series, progress, progressPending, play, onCurrent,
         }}>
         {phone ? items.map((e) => <PhoneEpisodeRow key={isOwned(e) ? e.id : `${e.season_number}-${e.number}`} ep={e} progress={isOwned(e) ? progress.get(e.id) : undefined} onOpen={() => setSheet(e)} monitor={monitorOf(e)} swipes={swipesOf(e)}
           acq={activityOf(e)} searching={searches.searching(e)} justAdded={justAdded(e.season_number, e.number)} />)
-        : items.map((e) => !isOwned(e) ? <MissingRow key={episodeKey(e)} ep={e} eyebrow={episodeEyebrow(series.title, season, e)} monitor={monitorOf(e)} searches={searches.entries(e)} searching={searches.searching(e)} acq={activityOf(e)} admin={admin} actions={acqActions} onChoose={searches.choose(e)} selected={episodeKey(e) === selectedId} marked={marked.has(episodeKey(e))} onSelect={(ev) => choose(episodeKey(e), ev)} onFocus={() => onRowFocus(episodeKey(e))} onDetails={() => setDetails(episodeKey(e))} /> : (
+        : items.map((e) => !isOwned(e) ? <MissingRow key={episodeKey(e)} ep={e} eyebrow={episodeEyebrow(series.title, season, e)} monitor={monitorOf(e)} searches={searches.entries(e)} searching={searches.searching(e)} acq={activityOf(e)} admin={admin} actions={acqActions} onChoose={searches.choose(e)} selected={episodeKey(e) === selectedId} marked={marked.has(episodeKey(e))} onSelect={(ev) => choose(episodeKey(e), ev)} onFocus={() => onRowFocus(episodeKey(e))} onDetails={() => openEpisode(episodeKey(e))} /> : (
           <EpisodeRow key={e.id} ep={e} monitor={monitorOf(e)} adminEntries={adminEntries(e)} onDelete={deleteOf(e)} searching={searches.searching(e)} acq={activityOf(e)} admin={admin} actions={acqActions} justAdded={justAdded(e.season_number, e.number)} progress={progress.get(e.id)} eyebrow={episodeEyebrow(series.title, season, e)} selected={e.id === selectedId} marked={marked.has(e.id)} play={play}
-            onSelect={(ev) => choose(e.id, ev)} onFocus={() => onRowFocus(e.id)} onDetails={() => setDetails(e.id)} rememberReturn={() => { returningEpisode = { seriesId: series.id, season: season.number, episodeId: e.id } }} />
+            onSelect={(ev) => choose(e.id, ev)} onFocus={() => onRowFocus(e.id)} onDetails={() => openEpisode(e.id)} rememberReturn={() => { returningEpisode = { seriesId: series.id, season: season.number, episodeId: e.id } }} />
         ))}
       </ul>
       )}
-      {table && <SeasonSteps seasons={seasons} current={season.number} onStep={chooseSeason} />}
-      {sheetEp && <EpisodeSheet ep={sheetEp} season={sheetSeason} enter={typeof sheet !== 'string' || !inPlace} address={sheetEp.id ? episodeAddress(series.id, sheetEp.id) : undefined} backdrop={series.backdrop_url ?? undefined} adminEntries={adminEntries(sheetEp)} onDelete={deleteOf(sheetEp)} links={(full) => episodeLinks(series, sheetEp, full)} progress={isOwned(sheetEp) ? progress.get(sheetEp.id) : undefined} eyebrow={episodeEyebrow(series.title, sheetSeason, sheetEp)} play={play} onClose={closeSheet}
-        acq={activityOf(sheetEp)} admin={admin} actions={acqActions} onChoose={searches.choose(sheetEp)}
-        rememberReturn={isOwned(sheetEp) ? () => { returningEpisode = { seriesId: series.id, season: sheetSeason.number, episodeId: sheetEp.id } } : undefined} />}
-      {details && items.some((e) => episodeKey(e) === details) && <EpisodeDetails items={items} current={details} onStep={(key) => { setDetails(key); select(key) }} series={series} season={season} progress={progress} play={play}
-        adminEntries={adminEntries} onClose={() => setDetails(undefined)} rememberReturn={(id) => { returningEpisode = { seriesId: series.id, season: season.number, episodeId: id } }} />}
+      {guide.data && <SeasonSteps seasons={seasons} current={season.number} onStep={(n) => { chooseSeason(n); const head = scroller.current?.parentElement?.querySelector('.td-lhead'); if (head) scrollToStart(head) }} />}
+      {sheetEp && <EpisodePage ep={sheetEp} season={sheetSeason} series={series} enter={typeof sheet !== 'string' || !inPlace} address={sheetEp.id ? episodeAddress(series.id, sheetEp.id) : undefined}
+        items={itemsOf(sheetSeason)} onEpisode={(e) => { setSheet(e); if (!phone && e.season_number === season.number) setPicked({ season: season.number, id: episodeKey(e) }) }}
+        adminEntries={adminEntries(sheetEp)} searching={searches.searching(sheetEp)} onDelete={deleteOf(sheetEp)} links={(full) => episodeLinks(series, sheetEp, full)} progress={progress} play={play} onClose={closeSheet}
+        acq={activityOf(sheetEp)} activityOf={activityOf} admin={admin} actions={acqActions} onChoose={searches.choose(sheetEp)}
+        rememberReturn={(id) => { returningEpisode = { seriesId: series.id, season: sheetSeason.number, episodeId: id } }} />}
       {seasonInfo !== undefined && seasons.some((s) => s.number === seasonInfo) && (
         <SeasonDetails series={series} seasons={seasons} number={seasonInfo} episodes={guide.data?.items ?? []} progress={progress} play={play}
           onStep={(n) => { setSeasonInfo(n); chooseSeason(n) }} onClose={() => setSeasonInfo(undefined)}
@@ -530,23 +437,17 @@ function SeasonSummary({ count }: { count: SeasonCount }) {
   return <>{count.owned} of {count.total} in the library{count.coming > 0 && <> · <span className="td-count-coming">{count.coming} on the way</span></>}</>
 }
 
-/** Under the table: the seasons before and after this one, in the chips' order, for a quick step. The page goes back
-    up to the chips, so the new season starts at its first episode (a collapsed hero scrolls the list itself, which starts
-    at the top). */
+/** Under the episodes: the seasons before and after this one, in the chips' order. The page goes back up to the chips, so the new season
+    starts at its first episode. */
 function SeasonSteps({ seasons, current, onStep }: { seasons: readonly Season[]; current: number; onStep: (n: number) => void }) {
   const at = seasons.findIndex((s) => s.number === current)
   const before = at > 0 ? seasons[at - 1] : undefined
   const after = at >= 0 ? seasons[at + 1] : undefined
   if (!before && !after) return null
-  const step = (n: number) => (event: MouseEvent<HTMLElement>) => {
-    const head = event.currentTarget.closest('.td:not([data-hero-collapsed])')?.querySelector('.td-lhead')
-    onStep(n)
-    head?.scrollIntoView?.({ block: 'start', behavior: scrollBehavior() })
-  }
   return (
     <nav className="td-season-steps" aria-label="Seasons">
-      {before && <button type="button" className="td-season-step td-season-step-back quiet" data-material="control" onClick={step(before.number)}><ChevronIcon />{seasonLabel(before.number)}</button>}
-      {after && <button type="button" className="td-season-step quiet" data-material="control" onClick={step(after.number)}>{seasonLabel(after.number)}<ChevronIcon /></button>}
+      {before && <button type="button" className="td-season-step td-season-step-back quiet" data-material="control" onClick={() => onStep(before.number)}><ChevronIcon />{seasonLabel(before.number)}</button>}
+      {after && <button type="button" className="td-season-step quiet" data-material="control" onClick={() => onStep(after.number)}>{seasonLabel(after.number)}<ChevronIcon /></button>}
     </nav>
   )
 }

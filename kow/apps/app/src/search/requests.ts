@@ -1,4 +1,4 @@
-// The request mutation of the request card and the Request dialog, the body the dialog sends, and the text for
+// The request mutation of the page of a title and the Request dialog, the body the dialog sends, and the text for
 // moss's refusals.
 import { useIsMutating, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router'
@@ -12,7 +12,7 @@ export type Monitor = RequestBody['monitor'] & string
 /** The key of the request mutation for one title. Every request button for the title is disabled while one runs. */
 export const createRequestKey = (metadataId: string) => ['create-request', metadataId] as const
 
-/** Whether a search hit is a film or series: it opens the title's information modal, whether a library holds it or not.
+/** Whether a search hit is a film or series: it opens the title's page, whether a library holds it or not.
     Any other hit opens its page. */
 export const hasInfo = (hit: SearchHit) => hit.kind === 'movie' || hit.kind === 'series'
 
@@ -56,10 +56,10 @@ export const isRequested = (data: RequestList | undefined, metadataId: string) =
 
 /** `hits` with "Requested" in the line of a title somebody asked for, in place of moss's "Not in your libraries".
     One call serves the whole list. */
-export function useMarkRequested<T extends SearchHit>(hits: T[]): T[] {
+export function useMarkRequested<T extends SearchHit>(hits: T[]): Array<T & { requested?: boolean }> {
   const acquisition = useAcquisition()
   const { data } = useQuery({ ...myRequestsQuery(), enabled: acquisition && hits.some((h) => h.discovery) })
-  return hits.map((h) => (h.discovery && isRequested(data, h.id) ? { ...h, subtitle: [h.year, 'Requested'].filter(Boolean).join(' · ') } : h))
+  return hits.map((h) => (h.discovery && isRequested(data, h.id) ? { ...h, requested: true, subtitle: [h.year, 'Requested'].filter(Boolean).join(' · ') } : h))
 }
 
 /** "Season 2", "Seasons 1–3 and 5", "Specials and Season 1". */

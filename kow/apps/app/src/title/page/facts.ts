@@ -1,7 +1,7 @@
 // The facts of a title in words: the line under its name, the quiet table at the end, and the people of its crew.
 import type { components } from '@kow/shared'
-import { seasonsText } from '../../title/detail/model'
-import type { Person } from '../../title/episodeCredits'
+import { seasonsText } from '../detail/model'
+import type { Person } from '../episodeCredits'
 import type { Details, Title } from './useTitle'
 
 type Credit = components['schemas']['Credit']
@@ -16,20 +16,20 @@ const KEY_JOBS = ['Creator', 'Director', 'Screenplay', 'Writer', 'Novel', 'Story
 const WRITING_JOBS = ['Writer', 'Screenplay', 'Teleplay', 'Story']
 
 /** "2h 15m", or "48m". */
-function formatRuntime(seconds: number | undefined): string | undefined {
+export function formatRuntime(seconds: number | undefined): string | undefined {
   if (!seconds) return undefined
   const m = Math.round(seconds / 60)
   return m >= 60 ? `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}m` : ''}` : `${m}m`
 }
 
 /** A language code ("ja") as its English name, or the code when the browser does not know it. */
-function languageName(code: string | undefined): string | undefined {
+export function languageName(code: string | undefined): string | undefined {
   if (!code) return undefined
   try { return new Intl.DisplayNames(['en'], { type: 'language' }).of(code) ?? code } catch { return code }
 }
 
 /** "February 18, 2017" from an ISO date, or the text as it is. */
-function longDate(iso: string | undefined): string | undefined {
+export function longDate(iso: string | undefined): string | undefined {
   if (!iso) return undefined
   const d = new Date(`${iso.slice(0, 10)}T00:00:00Z`)
   return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' })

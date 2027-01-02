@@ -10,7 +10,7 @@ test('the backdrop dims to half over the first half of the hero, and no more', (
 test('a backdrop of the touch layout moves with the page: none has a place or a transform of its own', () => {
   const css = (file: string) => readFileSync(`src/${file}`, 'utf8')
   const rules = (file: string, layer: string) => css(file).split('\n').filter((line) => line.trimStart().startsWith(`${layer} {`))
-  const layers = [...rules('home/PhoneHero.css', '.ph-pic'), ...rules('title/TitleDetail.css', '.td-ph-back')]
+  const layers = [...rules('home/PhoneHero.css', '.ph-pic'), ...rules('title/page/TitleTop.css', '.tt-hero > .reel')]
   expect(layers.filter((rule) => rule.includes('bd-dim'))).toHaveLength(2)
   for (const rule of layers) expect(rule).not.toMatch(/bd-lag|transform|translate/)
 })

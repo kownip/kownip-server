@@ -1,10 +1,11 @@
 // Feature map: features/title-actions.md. Every button and every menu entry of a film's and a series' title page, as
-// a viewer and as an admin, on desktop and on a phone: each one opens what it names, and a choice menu (Video, Audio,
-// Subtitles, an episode's Subtitles) has exactly one checked row after each pick, the row that was picked.
+// a viewer and as an admin, on desktop and on a phone: the two "…" have the same entries, each one opens what it names, and a choice (Audio,
+// Subtitles, an episode's Subtitles, a list inside the "…") has exactly one checked row after each pick, the row that was picked.
 // Run after `launch --fresh`: node <skill>/bin/verify-kownip.mjs drive title-actions (and --phone)
 const FILM = 'Track Test' // two English audio tracks, one French, two English subtitles (launch --fresh, makeTracksMovie)
 const SERIES = 'Test Show'
-const CLOSE = /^(Close|Cancel|Done|Keep|No)$/
+// A page closes with its Back, which comes before the Close of the mini player that Play From Beginning left.
+const CLOSE = /^(Back|Close|Cancel|Done|Keep|No)$/
 // Escape closes a menu or a dialog; on the title page itself it goes back (closeTitle), so it is pressed only while a
 // menu or a dialog is open.
 
@@ -37,19 +38,23 @@ export default async function titleActions({ page, open, app, expect, step, evid
   }
   let currentPage = page
 
-  /** The rows of the menu that `trigger` opens, with their role and checked state. */
-  const rowsOf = async (p, trigger) => {
+  /** The rows of the menu that `trigger` opens, with their role and checked state. `list` is a choice with a list of its own, which is opened then. */
+  const rowsOf = async (p, trigger, list) => {
     await trigger.click()
     const menu = p.getByRole('menu').last()
     await expect(menu).toBeVisible()
+    if (list) {
+      await menu.getByRole('menuitem', { name: new RegExp(`^${list}`) }).click()
+      await expect(menu.getByRole('menuitem', { name: `Back From ${list}` })).toBeVisible()
+    }
     const rows = await menu.locator('[role=menuitemradio], [role=menuitem], [role=menuitemcheckbox]').evaluateAll((els) =>
-      els.map((e) => ({ role: e.getAttribute('role'), name: (e.getAttribute('aria-label') ?? e.textContent ?? '').trim(), checked: e.getAttribute('aria-checked'), disabled: e.getAttribute('aria-disabled') })))
+      els.map((e) => ({ role: e.getAttribute('role'), name: (e.getAttribute('aria-label') ?? e.dataset.list ?? e.textContent ?? '').trim(), list: e.dataset.list, checked: e.getAttribute('aria-checked'), disabled: e.getAttribute('aria-disabled') })))
     return { menu, rows }
   }
 
-  /** Picks each row of a choice menu in turn; after each pick exactly one row is checked, the one picked. */
-  const choiceMenu = async (p, id, trigger) => {
-    const { rows } = await rowsOf(p, trigger)
+  /** Picks each row of a choice in turn; after each pick exactly one row is checked, the one picked. `list`: the choice is inside the menu of `trigger`. */
+  const choiceMenu = async (p, id, trigger, list) => {
+    const { rows } = await rowsOf(p, trigger, list)
     await evidence(p, `${id}.menu`)
     saveJson(`${id}.rows`, rows)
     await p.keyboard.press('Escape')
@@ -57,10 +62,10 @@ export default async function titleActions({ page, open, app, expect, step, evid
     await soft(`${id}.one-checked`, async () => expect(radios.filter((r) => r.checked === 'true').map((r) => r.name), 'one row checked when the menu opens').toHaveLength(1))
     for (const [i, row] of radios.entries()) {
       await soft(`${id}.pick-${i + 1}`, async () => {
-        await trigger.click()
-        await p.getByRole('menu').last().getByRole('menuitemradio').nth(i).click()
+        const { menu } = await rowsOf(p, trigger, list)
+        await menu.getByRole('menuitemradio').nth(i).click()
         await sleep(400)
-        const after = (await rowsOf(p, trigger)).rows.filter((r) => r.role === 'menuitemradio')
+        const after = (await rowsOf(p, trigger, list)).rows.filter((r) => r.role === 'menuitemradio')
         await p.keyboard.press('Escape')
         saveJson(`${id}.after-pick-${i + 1}`, after)
         expect(after.filter((r) => r.checked === 'true').map((r) => r.name), `after picking "${row.name}" exactly that row is checked`).toEqual([row.name])
@@ -74,7 +79,7 @@ export default async function titleActions({ page, open, app, expect, step, evid
   const runEntry = async (p, id, trigger, name) => {
     const before = p.url()
     const open0 = await p.getByRole('dialog').or(p.getByRole('alertdialog')).count()
-    const toggle = { 'Set Watched': 'Set Unwatched', 'Set Unwatched': 'Set Watched', 'Add to Calendar': 'Remove From Calendar', 'Remove From Calendar': 'Add to Calendar' }[name]
+    const toggle = { 'Set Watched': 'Set Unwatched', 'Set Unwatched': 'Set Watched', 'Set Watched: whole show': 'Set Unwatched: whole show', 'Set Unwatched: whole show': 'Set Watched: whole show', 'Add to Calendar': 'Remove From Calendar', 'Remove From Calendar': 'Add to Calendar' }[name]
     if (toggle) {
       await trigger.click()
       await p.getByRole('menu').last().getByRole('menuitem', { name, exact: true }).click()
@@ -119,7 +124,7 @@ export default async function titleActions({ page, open, app, expect, step, evid
     await evidence(p, `${id}.menu`)
     await p.keyboard.press('Escape')
     const done = []
-    for (const r of rows.filter((x) => x.role === 'menuitem' && x.disabled !== 'true')) {
+    for (const r of rows.filter((x) => x.role === 'menuitem' && !x.list && x.disabled !== 'true')) {
       await soft(`${id}.${r.name.replace(/\W+/g, '-').toLowerCase()}`, async () => {
         await prepare() // an entry that left the page (Play from beginning) closed a sheet the trigger is in
         const what = await runEntry(p, `${id}.${r.name.replace(/\W+/g, '-').toLowerCase()}`, trigger, r.name)
@@ -129,6 +134,20 @@ export default async function titleActions({ page, open, app, expect, step, evid
     }
     saveJson(`${id}.entries`, { rows, done })
     return done
+  }
+
+  /** The "…" beside the large button and the one in the bar at the top: two buttons with the same entries. Returns the first. */
+  const bothMenus = async (p, id, within, name) => {
+    const beside = within.getByRole('button', { name, exact: true })
+    await soft(`${id}.same-entries`, async () => {
+      const both = p.getByRole('button', { name, exact: true })
+      await expect(both).toHaveCount(2)
+      const entries = []
+      for (const trigger of [both.first(), both.last()]) { entries.push((await rowsOf(p, trigger)).rows.map((r) => r.name)); await p.keyboard.press('Escape'); await expect(p.getByRole('menu')).toHaveCount(0) }
+      saveJson(`${id}.same-entries`, entries)
+      expect(entries[0]).toEqual(entries[1])
+    })
+    return phone ? beside.last() : beside
   }
 
   for (const who of ['viewer', 'admin']) {
@@ -141,37 +160,22 @@ export default async function titleActions({ page, open, app, expect, step, evid
     await expect(scope.getByRole('button', { name: 'Play', exact: true })).toBeVisible({ timeout: 30_000 })
     await evidence(p, `ta-film-${who}`)
 
-    await soft(`ta-film-${who}.title-button`, async () => {
-      await scope.getByRole('heading', { level: 1 }).getByRole('button', { name: FILM }).click()
-      const info = p.getByRole('dialog').last()
-      await expect(info.getByRole('status')).toContainText('In your library.')
-      await expect(info.getByRole('link', { name: 'Open', exact: true }), 'no Open link from the title page').toHaveCount(0)
-      await evidence(p, `ta-film-${who}.title-dialog`)
-      await info.getByRole('button', { name: 'Close' }).first().click()
-    })
-
-    await soft(`ta-film-${who}.watched`, async () => {
-      const watched = scope.getByRole('button', { name: /^Set (Watched|Unwatched)$/ })
-      const was = await watched.getAttribute('aria-pressed')
-      await watched.click()
-      await expect(watched).toHaveAttribute('aria-pressed', was === 'true' ? 'false' : 'true')
-      await watched.click()
-      await expect(watched).toHaveAttribute('aria-pressed', was ?? 'false')
-    })
+    const more = await bothMenus(p, `ta-film-${who}`, scope, 'More Actions')
 
     if (who === 'viewer') {
       step('ta-film-audio: the Audio menu: every row once, one checked after each pick')
-      await choiceMenu(p, 'ta-film-audio', scope.getByRole('button', { name: /^Audio: / }))
+      await choiceMenu(p, 'ta-film-audio', more, 'Audio')
       step('ta-film-subtitles: the Subtitles menu: Off and each track, one checked after each pick')
-      await choiceMenu(p, 'ta-film-subtitles', scope.getByRole('button', { name: /^Subtitles: / }))
-      if (!phone) {
-        step('ta-film-video: the Video field: one file is a static group, not a menu')
-        await soft('ta-film-video', async () => expect(scope.getByRole('group', { name: /^Video: / })).toBeVisible())
-      }
+      await choiceMenu(p, 'ta-film-subtitles', more, 'Subtitles')
+      step('ta-film-video: one file is no choice, so there is no Video entry')
+      await soft('ta-film-video', async () => {
+        const { rows } = await rowsOf(p, more)
+        await p.keyboard.press('Escape')
+        expect(rows.map((r) => r.name)).not.toContain('Video')
+      })
     }
 
     step(`ta-film-more-${who}: every More actions entry opens what it names`)
-    const more = phone ? scope.getByRole('group', { name: 'Title Actions' }).getByRole('button', { name: 'More', exact: true }) : scope.getByRole('button', { name: 'More Actions' })
     const filmEntries = await everyEntry(p, `ta-film-more-${who}`, more)
     step(`ta-film-more-${who}: ${filmEntries.map((e) => `${e.entry} → ${e.opened}`).join('; ')}`)
 
@@ -196,25 +200,7 @@ export default async function titleActions({ page, open, app, expect, step, evid
     const sscope = phone ? p.getByRole('dialog', { name: SERIES }) : p.getByRole('region', { name: SERIES })
     await expect(sscope.getByRole('button', { name: /^(Play|Resume) S1·E1\b/ })).toBeVisible({ timeout: 30_000 })
     await evidence(p, `ta-series-${who}`)
-    await soft(`ta-series-${who}.watched`, async () => {
-      const watched = sscope.getByRole('button', { name: /^Set (Watched|Unwatched)/ }).first()
-      const was = await watched.getAttribute('aria-pressed')
-      await watched.click()
-      await expect(watched).toHaveAttribute('aria-pressed', was === 'true' ? 'false' : 'true')
-      await watched.click()
-      await expect(watched).toHaveAttribute('aria-pressed', was ?? 'false')
-    })
-    if (!phone) {
-      await soft(`ta-series-${who}.hero-toggle`, async () => {
-        // The collapsed hero is a bar outside the "Test Show" region, so these are found on the page.
-        await p.getByRole('button', { name: 'Collapse Hero' }).click()
-        await expect(p.getByRole('button', { name: 'Expand Hero' })).toHaveAttribute('aria-expanded', 'false')
-        await evidence(p, `ta-series-${who}.collapsed`)
-        await p.getByRole('button', { name: 'Expand Hero' }).click()
-        await expect(p.getByRole('button', { name: 'Collapse Hero' })).toHaveAttribute('aria-expanded', 'true')
-      })
-    }
-    const smore = phone ? sscope.getByRole('group', { name: 'Title Actions' }).getByRole('button', { name: 'More', exact: true }) : sscope.getByRole('button', { name: 'More Actions' })
+    const smore = await bothMenus(p, `ta-series-${who}`, sscope, 'More Actions')
     const seriesEntries = await everyEntry(p, `ta-series-more-${who}`, smore)
     step(`ta-series-more-${who}: ${seriesEntries.map((e) => `${e.entry} → ${e.opened}`).join('; ')}`)
 
@@ -241,31 +227,27 @@ export default async function titleActions({ page, open, app, expect, step, evid
         await openSheet()
         await expect(sheet.getByRole('button', { name: /^(Play|Resume)/ }).first()).toBeVisible()
         await evidence(p, `ta-episode-${who}.sheet`)
-        const acts = sheet.getByRole('group', { name: 'Episode Actions' })
-        const subs = acts.getByRole('button', { name: /^Subtitles: / })
-        if (await subs.count()) await choiceMenu(p, `ta-episode-${who}.subtitles`, subs)
-        const epEntries = await everyEntry(p, `ta-episode-${who}.more`, acts.getByRole('button', { name: 'More', exact: true }), openSheet)
+        const dots = await bothMenus(p, `ta-episode-${who}`, sheet, 'More for This Episode')
+        if ((await rowsOf(p, dots)).rows.some((r) => r.list === 'Subtitles')) { await p.keyboard.press('Escape'); await choiceMenu(p, `ta-episode-${who}.subtitles`, dots, 'Subtitles') } else await p.keyboard.press('Escape')
+        const epEntries = await everyEntry(p, `ta-episode-${who}.more`, dots, openSheet)
         step(`ta-episode-${who}.more: ${epEntries.map((e) => `${e.entry} → ${e.opened}`).join('; ')}`)
-        expect(epEntries.length, 'the episode sheet has More entries').toBeGreaterThan(0)
+        expect(epEntries.length, 'the page of the episode has entries').toBeGreaterThan(0)
         if (await sheet.count()) await sheet.getByRole('button', { name: 'Back' }).first().click()
       })
     }
   }
 
-  step('ta-details-open: from search, a held film opens the details dialog; its Open link opens the title page')
+  step('ta-from-search: from search, a held series opens its page')
   currentPage = page
-  // Breaking Bad: the TMDB stub matches it, so the dialog has metadata to show.
+  // Breaking Bad: the TMDB stub matches it, so the page has metadata to show.
   const matched = await titleOf('Shows', 'Breaking Bad')
-  await soft('ta-details-open', async () => {
+  await soft('ta-from-search', async () => {
     await page.goto(app('/search?q=Breaking'))
-    await page.getByRole('region', { name: 'In Your Library', exact: true }).getByRole('button', { name: /^Breaking Bad/ }).first().click()
-    const dlg = page.getByRole('dialog', { name: 'Breaking Bad' })
-    await expect(dlg.getByRole('status')).toHaveText('In your library.')
-    await evidence(page, 'ta-details-open')
-    // A phone taps: a mouse click on Open in the bottom sheet does nothing (features/title-actions.md, Gotchas).
-    const openLink = dlg.getByRole('link', { name: 'Open', exact: true })
-    await (phone ? openLink.tap() : openLink.click())
+    const hit = page.getByRole('region', { name: 'In Your Library', exact: true }).getByRole('button', { name: /^Breaking Bad/ }).first()
+    await (phone ? hit.tap() : hit.click())
     await expect(page).toHaveURL(new RegExp(`#/title/${matched.id}`))
+    await expect(page.getByRole('region', { name: 'Breaking Bad', exact: true })).toBeVisible()
+    await evidence(page, 'ta-from-search')
   })
 
   saveJson('ta-failures', failures)

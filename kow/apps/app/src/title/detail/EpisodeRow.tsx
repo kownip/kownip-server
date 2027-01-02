@@ -1,5 +1,5 @@
 import { useState, type MouseEvent } from 'react'
-import { WatchedIcon, DotsIcon, DownloadIcon, InfoIcon, Menu, PlayIcon, RefreshIcon, TrashIcon, WarningIcon, scrollBehavior, type MenuEntry } from '@kow/shared'
+import { WatchedIcon, DotsIcon, DownloadIcon, InfoIcon, Menu, PlayIcon, RefreshIcon, TrashIcon, WarningIcon, type MenuEntry } from '@kow/shared'
 import { ReportProblemDialog } from '../ReportProblemDialog'
 import { thumbSrc } from '../titleImages'
 import { isPartial, resumeAt, type Progress } from '../playback'
@@ -201,15 +201,4 @@ function titleClick(event: MouseEvent<HTMLElement>, onSelect: (ev: ClickMods) =>
   if (!onTitle(event)) return onSelect(event)
   event.currentTarget.focus({ preventScroll: true })
   onDetails()
-}
-
-/** Scrolls an episode row into view. In the title sheet only the sheet's body moves: the page under the sheet keeps its
-    place (scrollIntoView would also scroll the window). */
-export function revealRow(row: HTMLElement) {
-  const box = row.closest<HTMLElement>('.drawer-body')
-  if (!box) { row.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: scrollBehavior() }); return }
-  const r = row.getBoundingClientRect()
-  const b = box.getBoundingClientRect()
-  const by = r.top < b.top ? r.top - b.top : r.bottom > b.bottom ? r.bottom - b.bottom : 0
-  if (by) box.scrollBy?.({ top: by, behavior: scrollBehavior() })
 }

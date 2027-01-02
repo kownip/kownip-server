@@ -85,7 +85,30 @@ test.each([['available', false], ['missing', true]] as const)('a link to an epis
     </QueryClientProvider>,
   )
   const page = (await screen.findByRole('dialog', { name: 'S1 · E2' })).querySelector('.drawer-page')!
-  expect(page.querySelector('.td-sheet-still')!.hasAttribute('data-missing')).toBe(grey)
-  expect(page.querySelector('.td-sheet-play') === null).toBe(grey)
+  expect(page.querySelector('.td-wash-img')!.hasAttribute('data-missing')).toBe(grey)
+  expect([...page.querySelectorAll('.big')].some((b) => b.textContent === 'Play')).toBe(!grey)
   expect([...page.querySelectorAll('button')].map((b) => b.getAttribute('aria-label') ?? b.textContent)[0]).toBe('Back')
+})
+
+test('Escape in File Info over the sheet of a film closes File Info alone', async () => {
+  vi.stubGlobal('matchMedia', vi.fn((query: string) => ({ matches: query.includes('max-width'), media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() })))
+  vi.mocked(loadTitle).mockResolvedValueOnce({ kind: 'movie', movie: { id: 'm1', library_id: 'l1', title: 'Ashfall', year: 2024, genres: [], files: [], spoken_languages: [], production_companies: [], production_countries: [], keywords: [], ratings: [] } } as never)
+  const onClose = vi.fn()
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <AuthProvider>
+        <MemoryRouter initialEntries={['/title/m1']}>
+          <ToastProvider>
+            <Routes><Route path="title/:id" element={<TitleSheet placed onClose={onClose} />} /></Routes>
+          </ToastProvider>
+        </MemoryRouter>
+      </AuthProvider>
+    </QueryClientProvider>,
+  )
+  fireEvent.click((await screen.findAllByRole('button', { name: 'More Actions' }))[0]!)
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'File Info' }))
+  const info = await screen.findByRole('dialog', { name: 'File Info' })
+  fireEvent.keyDown(info, { key: 'Escape' })
+  expect(onClose).not.toHaveBeenCalled()
+  expect(document.querySelector('.td-sheet-page')).not.toHaveAttribute('data-closing')
 })

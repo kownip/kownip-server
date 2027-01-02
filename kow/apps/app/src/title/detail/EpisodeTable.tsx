@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { BookmarkIcon, BookmarkOffIcon, Checkbox, DotsIcon, Menu, SearchIcon, useStateChange, type MenuEntry } from '@kow/shared'
 import { ReportProblemDialog } from '../ReportProblemDialog'
 import { isPartial, resumeAt, type Progress } from '../playback'
@@ -14,6 +14,8 @@ import { episodeMenu } from './EpisodeRow'
 /** How a click on a row marks it: a plain click flips the row, and shift marks the range. */
 export type TableMark = (key: string, how: 'range' | 'toggle') => void
 
+/** Where the header row stays while the rows scroll: under the page's top bar (px, `--td-stick`). */
+const STICK = 88
 
 /** The Monitored column's words, for the bookmark's name and its tip. */
 const OFF_TIP: Record<MonitorOff, string> = {
@@ -57,9 +59,20 @@ export function EpisodeTable({ items, marks, onMark, onMarkAll, progress, eyebro
   const monitoring = !!onMonitor && items.some((e) => monitorOf(e))
   const all = items.length > 0 && items.every((e) => marks.has(episodeKey(e)))
   const some = !all && items.some((e) => marks.has(episodeKey(e)))
+  // The glass behind the header shows once rows pass under it.
+  const start = useRef<HTMLElement>(null)
+  const [under, setUnder] = useState(false)
+  useEffect(() => {
+    const mark = start.current
+    if (!mark || typeof IntersectionObserver === 'undefined') return
+    const watch = new IntersectionObserver(([entry]) => setUnder(!entry!.isIntersecting && entry!.boundingClientRect.top < (entry!.rootBounds?.top ?? 0)), { rootMargin: `-${STICK}px 0px 0px` })
+    watch.observe(mark)
+    return () => watch.disconnect()
+  }, [])
   return (
     <>
-      <div className="td-table-glass" data-material="bar" aria-hidden="true" />
+      <i ref={start} className="td-table-start" aria-hidden="true" />
+      <div className="td-table-glass" data-material="bar" data-on={under || undefined} aria-hidden="true" />
       <table className="td-table" data-marking={all || some || undefined}>
         <thead>
           <tr>

@@ -397,3 +397,17 @@ test('turning the page slides the new rows in from its side, and the mark goes w
   fireEvent.click(screen.getByRole('button', { name: /Previous/ }))
   expect(table).toHaveAttribute('data-turn', 'backward')
 })
+
+test('firstRows: the first rows, then Show More with how many are left; what is under the table stays there', () => {
+  const rows = Array.from({ length: 23 }, (_, i) => ({ id: `r${i}`, name: `Row ${i}`, note: '' }))
+  const Long = () => <><DataTable label="Rows" rows={rows} columns={COLUMNS} rowKey={(row) => row.id} prefs={useTablePrefs(store, DEFAULTS)} firstRows={10} /><button type="button">Settings</button></>
+  render(<Long />)
+  const count = () => screen.getAllByRole('row').length - 1
+  expect(count()).toBe(10)
+  fireEvent.click(screen.getByRole('button', { name: /Show More.*13/ }))
+  expect(count()).toBe(20)
+  fireEvent.click(screen.getByRole('button', { name: /Show More.*3/ }))
+  expect(count()).toBe(23)
+  expect(screen.queryByRole('button', { name: /Show More/ })).toBeNull()
+  expect(screen.getByRole('button', { name: 'Settings' })).toBeInTheDocument()
+})

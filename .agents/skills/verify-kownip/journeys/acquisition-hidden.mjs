@@ -9,10 +9,10 @@ const SETTING = 'KOWNIP_ACQUISITION_ENABLED'
 /** Text that only acquisition puts on screen. Matched per line of visible text and per visible aria-label, title
     and placeholder, case-sensitive. Each was seen in the app with acquisition on; the control step proves it. */
 const DENY = [
-  /Not in your library/, /Not Downloaded/, /\b(All|\d+) downloaded\b/, /^Airs\b/, /My Requests/,
-  /^Requests?$/, /^Request\b(?! id)/, /^Releases$/, /Download clients?/, /Indexers?\b/, /Usenet(?! post list cleanup)/,
-  /Torrent/, /\bMonitor(ed|ing)\b/, /Quality profiles?/, /Search (Movie|Monitored|Online)/, /\bWanted\b/, /\bGrab(bed|s)?\b/,
-  /Blocklist/, /Custom formats?/, /Cutoff/, /on[- ]demand/i, /Not Monitored/, /^Manual Search$/,
+  /Not in [Yy]our [Ll]ibrar(y|ies)/, /Not Downloaded/, /\b(All|\d+) [Dd]ownloaded\b/, /^Airs\b/, /My Requests/,
+  /^Requests?$/, /^Request\b(?! ID)/, /^Releases$/, /Download [Cc]lients?/, /Indexers?\b/, /Usenet(?! Post List Cleanup)/,
+  /Torrent/, /\bMonitor(ed|ing)\b/, /Quality [Pp]rofiles?/, /Search (Movie|Monitored|Online)/, /\bWanted\b/, /\bGrab(bed|s)?\b/,
+  /Blocklist/, /Custom [Ff]ormats?/, /Cutoff/, /on[- ]demand/i, /Not Monitored/, /^Manual Search$/,
 ]
 /** The routes of acquisition and online search (the list in src/server/app_tests_acquisition.rs). The app must not
     even ask for them while it is off. The path alone says it: PATCH of a season or an episode and the qualities
@@ -121,7 +121,7 @@ export default async function acquisitionHidden(t) {
     page.problems.length = 0
     await visit(page, route)
     const button = page.getByRole('button', { name: /^More/ })
-    // Since 2026-12-17 a viewer's series has a More menu too (Get Info, Report a problem): it is checked like the rest.
+    // A viewer's series has one too: it is checked like the rest. The one beside the large button and the one in the bar have the same entries.
     await button.first().click()
     const menu = page.getByRole('menu').last()
     await expect(menu.getByRole('menuitem').first()).toBeVisible()
@@ -145,8 +145,7 @@ export default async function acquisitionHidden(t) {
     await visit(page, '/')
     await page.locator('body').click({ position: { x: 5, y: 5 } })
     await page.keyboard.press('/')
-    // The pane has no ARIA role or name (search-pane.md, Gotchas): it is found by its class.
-    const pane = page.locator('.hm-finder')
+    const pane = page.getByRole('dialog', { name: 'Search', exact: true })
     await expect(pane).toBeVisible()
     await expect(pane.getByText('Titles', { exact: true }).first()).toBeVisible()
     return pane
@@ -177,7 +176,7 @@ export default async function acquisitionHidden(t) {
       }
       await evidence(page, `${who}-${device}.gone`)
     }
-    step(`hidden-discover: ${who}-${device}, a request card link (#/discover/<id>) goes to Home`)
+    step(`hidden-discover: ${who}-${device}, the address of a title that no library holds (#/discover/<id>) goes to Home`)
     await visit(page, '/discover/tmdb-movie-1')
     await expect(page).toHaveURL(/#\/$/)
     expect(acquisitionText(await visibleText(page)), `${who}-${device}: /discover/<id> acquisition text`).toEqual([])

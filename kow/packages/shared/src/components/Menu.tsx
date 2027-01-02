@@ -13,7 +13,9 @@ import {
   type RefObject,
 } from 'react'
 import type { GlassRole } from '../materials/materials'
+import { BackIcon } from '../icons/BackIcon'
 import { CheckIcon } from '../icons/CheckIcon'
+import { ChevronIcon } from '../icons/ChevronIcon'
 import { SearchIcon } from '../icons/SearchIcon'
 import { TOUCH_QUERY } from '../layoutQueries'
 import { growFrom, usePop } from '../motion/pop'
@@ -48,6 +50,9 @@ export type MenuEntry =
       /** A stable identity for an entry whose label changes. Defaults to the label. */
       key?: string
     }
+  /** A choice with a list of its own, which takes the menu's place under a way back. `value` is the one chosen now. In the list `checked` marks
+      it: the entries are menuitemradios. */
+  | { label: string; items: MenuEntry[]; value?: string; icon?: ReactNode; key?: string }
 
 /**
  * What `checked` means, and therefore which ARIA role an entry gets. It is deliberately separate
@@ -135,6 +140,8 @@ function matching(items: MenuEntry[], query: string): MenuEntry[] {
 
 const isGroup = (entry: MenuEntry): entry is { group: string } =>
   typeof entry === 'object' && 'group' in entry
+type Nested = Extract<MenuEntry, { items: MenuEntry[] }>
+const isNested = (entry: MenuEntry): entry is Nested => typeof entry === 'object' && 'items' in entry
 
 export function Menu({
   panelClassName,
@@ -182,7 +189,11 @@ export function Menu({
   const field = useRef<HTMLInputElement>(null)
   const scroller = useRef<HTMLDivElement>(null)
   const [query, setQuery] = useState('')
-  const shown = search ? matching(items, query) : items
+  /** The entry whose own list is open. */
+  const [inside, setInside] = useState<string>()
+  const list = items.find((entry): entry is Nested => isNested(entry) && (entry.key ?? entry.label) === inside)
+  const level = list && inside
+  const shown = search ? matching(items, query) : list ? list.items : items
   const searchable = search !== undefined
   const { present } = usePop(open, () => panel.current)
   const id = useId()
@@ -212,6 +223,7 @@ export function Menu({
   const openWith = (target: FocusTarget) => {
     pending.current = target
     setQuery('')
+    setInside(undefined)
     setOpen(true)
   }
 
@@ -305,6 +317,19 @@ export function Menu({
     }
   }, [open, place])
 
+  // Another list in the same panel: it gets a new place, and the keys go on in it.
+  const went = useRef<string>(undefined)
+  useLayoutEffect(() => {
+    if (!open) { went.current = undefined; return }
+    if (went.current === level) return
+    const from = went.current
+    went.current = level
+    panel.current?.scrollTo?.(0, 0)
+    place()
+    const all = entries()
+    ;(level ? all[0] : all.find((entry) => entry.dataset.list === from))?.focus({ preventScroll: true })
+  }, [open, level, place, entries])
+
   const onTriggerKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
     if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && (open || !navigateOnArrows)) {
       event.preventDefault()
@@ -348,6 +373,12 @@ export function Menu({
       // ArrowUp with nothing focused lands on the last item, not the second-to-last.
       if (index === -1) return focusAt('last')
       move(index - 1)
+    } else if (event.key === 'ArrowRight' && list[index]?.dataset.list) {
+      event.preventDefault()
+      list[index]!.click()
+    } else if (event.key === 'ArrowLeft' && level) {
+      event.preventDefault()
+      setInside(undefined)
     } else if (event.key === 'Home') {
       event.preventDefault()
       focusAt('first')
@@ -376,11 +407,24 @@ export function Menu({
         </div>
       )
     }
+    if (isNested(entry)) {
+      const name = entry.key ?? entry.label
+      return (
+        <button key={`list-${name}`} type="button" className="has-icon" role="menuitem" aria-haspopup="menu" data-list={name} tabIndex={-1}
+          onClick={() => setInside(name)}>
+          {entry.icon}
+          <span>{entry.label}</span>
+          {entry.value !== undefined && <span className="menu-value">{entry.value}</span>}
+          <ChevronIcon className="menu-next" />
+        </button>
+      )
+    }
+    const choice = level ? 'single' : selection
     const role = entry.toggle
       ? 'menuitemcheckbox'
-      : entry.checked === undefined || selection === undefined
+      : entry.checked === undefined || choice === undefined
       ? 'menuitem'
-      : selection === 'single'
+      : choice === 'single'
         ? 'menuitemradio'
         : 'menuitemcheckbox'
     const selected = entry.checked === true && !entry.toggle
@@ -474,7 +518,13 @@ export function Menu({
               <div ref={scroller} className="menu-list" role={open ? 'menu' : undefined} aria-label={label}>{shown.map(row)}</div>
               <p className="menu-none" role="status">{shown.length === 0 && search.none}</p>
             </>
-          ) : items.map(row)}
+          ) : list ? (
+            <>
+              <button type="button" className="has-icon menu-back" role="menuitem" tabIndex={-1} aria-label={`Back From ${list.label}`} onClick={() => setInside(undefined)}><BackIcon /><span>{list.label}</span></button>
+              <div className="sep" role="separator" />
+              {shown.map(row)}
+            </>
+          ) : shown.map(row)}
           {footer && <div className="menu-foot" role="presentation">{footer}</div>}
         </div>,
         container?.current ?? overlayRoot,

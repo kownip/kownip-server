@@ -386,22 +386,22 @@ html[data-reduced-motion] .hm-disc { scale: none !important; }
 }
 
 /* Keyboard section focus and the one-time poster hint. */
-.hero:focus-visible:where([data-input-mode="keyboard"] *), .hero:has(> .hero-stop:focus-visible:where([data-input-mode="keyboard"] *)) { z-index: 1; outline: 3px solid var(--text); outline-offset: 6px; }
-.hero:focus-visible:where([data-input-mode="keyboard"] *) { --focus-ring-rest: 6px; --focus-ring-start: 14px; } /* the hero itself takes the global pulse; the :has() parent above does not */
+.hero:focus-visible:where([data-input-mode="keyboard"] *) { z-index: 1; outline: 3px solid var(--text); outline-offset: 6px; }
+.hero:focus-visible:where([data-input-mode="keyboard"] *) { --focus-ring-rest: 6px; --focus-ring-start: 14px; }
 
 /* Focus outlines follow the rounded shape of keyboard targets. */
 .hm-brand, .hm-open, .hm-card--all { border-radius: var(--radius-item); }
 
 /* A brief pulse marks arrival in a new keyboard section. */
-.hm-bar :focus-visible:where([data-input-mode="keyboard"] *), .hero-actions :focus-visible:where([data-input-mode="keyboard"] *), .hm-open:focus-visible:where([data-input-mode="keyboard"] *), .hm-card--all:focus-visible:where([data-input-mode="keyboard"] *) { --focus-ring-rest: 6px; --focus-ring-start: 14px; }
+.hm-bar :focus-visible:where([data-input-mode="keyboard"] *), :is(.hero-actions, .big-row, .shelf) :focus-visible:where([data-input-mode="keyboard"] *), .hm-open:focus-visible:where([data-input-mode="keyboard"] *), .hm-card--all:focus-visible:where([data-input-mode="keyboard"] *) { --focus-ring-rest: 6px; --focus-ring-start: 14px; }
 .hm-scope-pulse:focus-visible:where([data-input-mode="keyboard"] *) { animation: hm-focus-pulse var(--dur-slow) var(--ease-elastic); }
-.td-pick.hm-scope-pulse:focus-visible:where([data-input-mode="keyboard"] *)::after, .hero.hm-scope-pulse:has(> .hero-stop:focus-visible:where([data-input-mode="keyboard"] *)) { animation: hm-focus-pulse var(--dur-slow) var(--ease-elastic); }
+.td-pick.hm-scope-pulse:focus-visible:where([data-input-mode="keyboard"] *)::after { animation: hm-focus-pulse var(--dur-slow) var(--ease-elastic); }
 @keyframes hm-focus-pulse {
   0% { outline-offset: 14px; }
   100% { outline-offset: 6px; }
 }
 @supports (animation-timing-function: linear(0, 1)) {
-  .hm-scope-pulse:focus-visible:where([data-input-mode="keyboard"] *), .td-pick.hm-scope-pulse:focus-visible:where([data-input-mode="keyboard"] *)::after, .hero.hm-scope-pulse:has(> .hero-stop:focus-visible:where([data-input-mode="keyboard"] *)) { animation-timing-function: var(--ease-spring); }
+  .hm-scope-pulse:focus-visible:where([data-input-mode="keyboard"] *), .td-pick.hm-scope-pulse:focus-visible:where([data-input-mode="keyboard"] *)::after { animation-timing-function: var(--ease-spring); }
 }
 
 /* ---- phone (the phone layout): the phone chrome replaces the bar; the hero follows the kownip iOS app ---- */
@@ -427,7 +427,7 @@ html[data-reduced-motion] .hm-disc { scale: none !important; }
   .hm:not(.hm--embedded) .hm-main > .hero ~ :is(.hm-shelf, .hm-deferred-shelf) { position: relative; z-index: 1; }
   .hm:not(.hm--embedded) .hm-main .hero .hero-fill { bottom: calc(-1 * var(--hero-ext)); }
   .hm:not(.hm--embedded) .hm-main .hero .hero-carousel-neighbor { overflow: visible; }
-  .hm:not(.hm--embedded) .hm-main .hero :is(.hero-blur, .hero-wide-blur, .hero-deep, .hero-outgoing, .hero-safari-layer) { display: none; }
+  .hm:not(.hm--embedded) .hm-main .hero :is(.hero-blur, .hero-wide-blur, .hero-outgoing, .hero-safari-layer) { display: none; }
   /* The backdrop covers the page's width and its extension, centred, instead of sitting at the right of a wide box. */
   .hm:not(.hm--embedded) .hm-main .hero .hero-picture { inset: 0; width: auto; height: auto; aspect-ratio: auto; background-size: cover !important; background-position: center top !important; -webkit-mask-image: none; mask-image: none; }
   /* Dark at the top for the status bar and the top bar, clear in the middle, then darker for the text, and down into the

@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import type { EpisodeListItem } from './detail/model'
-import { seasonCurrent } from './detail/EpisodeDetails'
+import { seasonCurrent } from './detail/SeasonDetails'
 import { isPartial, resumeAt } from './playback'
 
 const at = (position_ms: number, watched: boolean, replay?: boolean) => ({ position_ms, duration_ms: 1000, watched, ...(replay ? { replay } : {}) })

@@ -16,10 +16,10 @@ export interface LinkedItem {
 
 /** The title's page in the app: a movie at its id, an episode on its show's page at that episode (the hero folded, as
     other links to an episode do). Null for an episode whose show is not known. */
-export function itemHref(item: LinkedItem): { to: string; state?: { collapseHero: true } } | null {
+export function itemHref(item: LinkedItem): { to: string } | null {
   if (item.kind === 'movie') return { to: `/title/${encodeURIComponent(item.id)}` }
   if (!item.series_id) return null
-  return { to: `/title/${encodeURIComponent(item.series_id)}?episode=${encodeURIComponent(item.id)}`, state: { collapseHero: true } }
+  return { to: `/title/${encodeURIComponent(item.series_id)}?episode=${encodeURIComponent(item.id)}` }
 }
 
 /** A user the server no longer has comes back named by its id (`StreamUser.name`). */
@@ -45,5 +45,5 @@ export function PersonNameLink({ user, children }: { user: { id: string; name: s
 export function ItemLink({ item, children }: { item: LinkedItem; children: ReactNode }) {
   const href = itemHref(item)
   if (!href) return <>{children}</>
-  return <AppLink className="ins-link ptl-link" to={href.to} state={href.state}>{children}</AppLink>
+  return <AppLink className="ins-link ptl-link" to={href.to}>{children}</AppLink>
 }

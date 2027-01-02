@@ -1,0 +1,9 @@
+/* Request on a search result (RequestPlus.tsx): a disc that reads on any poster. */
+.sr-plus { display: grid; place-items: center; flex: none; width: 44px; height: 44px; padding: 0; border: 1px solid var(--surface-line); border-radius: 50%; background: var(--scrim); color: var(--text); cursor: pointer; }
+.sr-plus svg { width: 20px; height: 20px; }
+@media (hover: hover) { .sr-plus:not(:disabled):hover { background: var(--accent); color: var(--ground); } }
+.sr-plus:disabled { cursor: default; opacity: 0.6; }
+.sr-plus:focus-visible:where([data-input-mode="keyboard"] *) { outline: 2px solid var(--text); --focus-ring-rest: 2px; }
+/* On a card it stands in the corner of the poster: beside the card's link, not in it. */
+.sr-corner { position: absolute; inset: 0 0 auto; display: flex; align-items: flex-end; justify-content: flex-end; aspect-ratio: 2 / 3; padding: 8px; pointer-events: none; }
+.sr-corner > * { pointer-events: auto; }

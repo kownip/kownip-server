@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import {
-  statusSteps, statusTone, activityLabel, ago, barMode, detailLine, duration, episodeActivity, scopeLine, type DownloadLive, type TitleAcquisition, type TitleAcquisitionGrab, type TitleAcquisitionRequest,
+  statusSteps, statusTone, activityLabel, ago, barMode, detailLine, duration, episodeActivity, scopeLine, titleArrival, type DownloadLive, type TitleAcquisition, type TitleAcquisitionGrab, type TitleAcquisitionRequest,
 } from './acquisition'
 import { GB, MB, formatBytes } from '../bytes'
 
@@ -107,5 +107,18 @@ describe('statusTone and statusSteps', () => {
     const steps = statusSteps(a, NOW)
     expect(steps.find((s) => s.key === 'searched')).toMatchObject({ label: 'Not Found Yet', state: 'now' })
     expect(steps.find((s) => s.key === 'grabbed')?.state).toBe('todo')
+  })
+})
+
+describe('titleArrival', () => {
+  test('the furthest stage speaks for the whole title, and several downloads in it count as their average', () => {
+    const at = (episode: number, remaining: number) => item({ episodes: [episode], grab: grab({ id: `g${episode}`, live: live({ total_bytes: 100, remaining_bytes: remaining }) }) })
+    const arrival = titleArrival([item({ episodes: [9], request: req() }), at(1, 20), at(2, 60)])!
+    expect(arrival.count).toBe(2)
+    expect(arrival.a.kind).toBe('downloading')
+    expect(arrival.a.progress).toBeCloseTo(0.6)
+    expect(arrival.a.etaSeconds).toBeUndefined() // each has its own
+    expect(titleArrival([at(1, 20), item({ episodes: [9], request: req() })])).toMatchObject({ count: 1, a: { etaSeconds: 240 } })
+    expect(titleArrival([])).toBeNull()
   })
 })

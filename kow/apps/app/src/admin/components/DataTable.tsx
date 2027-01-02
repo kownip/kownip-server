@@ -93,6 +93,9 @@ export interface DataTableProps<Row, Id extends string = string> {
   /** Show this many rows at a time, with a pager below. Rows are sorted first and paged after, so a sort spans every page.
       Omit to show them all. */
   pageSize?: number
+  /** In place of pages: this many rows, and under them Show More with how many are left. Each press shows as many again. What stands
+      under the table stays in reach. */
+  firstRows?: number
   /** Let the page own which page is showing (0-based), for controls outside the table, and hear how many there are. */
   /** Controls beside the pager, e.g. a page-size menu. Shown even when everything fits on one page. */
   pagerExtra?: ReactNode
@@ -167,6 +170,7 @@ export function DataTable<Row, Id extends string = string>({
   selecting = false,
   plainClickOpens = false,
   pageSize: pageSizeProp,
+  firstRows,
   pagerExtra,
   page: controlledPage,
   serverPage,
@@ -270,7 +274,9 @@ export function DataTable<Row, Id extends string = string>({
       ? { page: turned, size: pageSize, count: turn.count + 1, way: turned > turn.page ? 'forward' : 'backward' }
       : { ...turn, page: turned, size: pageSize, way: undefined })
   }
-  const shownRows = useMemo(() => (pageSize ? ordered.slice(current * pageSize, (current + 1) * pageSize) : ordered), [ordered, pageSize, current])
+  const [unfolded, setUnfolded] = useState(0)
+  const room = firstRows ? firstRows * (unfolded + 1) : ordered.length
+  const shownRows = useMemo(() => (pageSize ? ordered.slice(current * pageSize, (current + 1) * pageSize) : ordered.slice(0, room)), [ordered, pageSize, current, room])
 
   const dragging = drag !== null
   useEffect(() => {
@@ -594,6 +600,11 @@ export function DataTable<Row, Id extends string = string>({
         </tbody>
       </table>
     </div>
+    {!pageSize && ordered.length > room && (
+      <button type="button" className="btn dt-more" onClick={() => setUnfolded((n) => n + 1)}>
+        <span>Show More</span><span className="dt-more-left">{ordered.length - room} more</span>
+      </button>
+    )}
     {(pageSize || pagerExtra) && (
       <div className="pager-row">
         {pageSize && (

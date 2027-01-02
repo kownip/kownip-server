@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { QueryClientProvider } from '@tanstack/react-query'
-import { MemoryRouter, useNavigate } from 'react-router'
+import { MemoryRouter, useLocation, useNavigate } from 'react-router'
 import { AuthProvider, ToastProvider, readStored, writeStored, type DiscoverAnswer, type SearchHit } from '@kow/shared'
 import { acquisitionClient } from '../testAcquisition'
 import { BADGE_CHOICES } from '../badges/model'
@@ -44,6 +44,12 @@ function Back() {
   return <button type="button" onClick={() => void navigate(-1)}>Browser Back</button>
 }
 
+/** Where a press leads to, and what the list tells that page. */
+function Where() {
+  const { pathname, state } = useLocation()
+  return <span data-testid="where">{pathname} {JSON.stringify((state as { found?: { match?: object } } | null)?.found?.match)}</span>
+}
+
 function mount(answer: DiscoverAnswer, at = '/discover', pinned: unknown[] = [], view?: string) {
   writeStored(BADGE_CHOICES, {})
   localStorage.setItem(DISCOVER_CHOICES.key, JSON.stringify({ pinned, view }))
@@ -57,7 +63,7 @@ function mount(answer: DiscoverAnswer, at = '/discover', pinned: unknown[] = [],
   const client = acquisitionClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
   render(
     <QueryClientProvider client={client}><AuthProvider><ToastProvider>
-      <MemoryRouter initialEntries={[at]} useTransitions={false}><DiscoverPage /><Back /></MemoryRouter>
+      <MemoryRouter initialEntries={[at]} useTransitions={false}><DiscoverPage /><Back /><Where /></MemoryRouter>
     </ToastProvider></AuthProvider></QueryClientProvider>,
   )
 }
@@ -77,14 +83,16 @@ test('each row has its name, what led to it, and its titles', async () => {
   expect(screen.getByText(/JustWatch/)).toBeInTheDocument()
 })
 
-test('a title opens its details over the page', async () => {
+test('a title opens its page, which learns how close it is to what the person watches; the posters do not say it', async () => {
   mount(PAGE)
-  fireEvent.click(await screen.findByRole('button', { name: /Dark Matter/ }))
-  expect(await screen.findByRole('dialog')).toHaveTextContent('Dark Matter')
+  const poster = await screen.findByRole('button', { name: /Dark Matter/ })
+  expect(poster).not.toHaveTextContent('match')
+  fireEvent.click(poster)
+  expect(screen.getByTestId('where')).toHaveTextContent('/discover/d1 {"percent":87,"because":["Silo","Severance"]}')
   cleanup()
   mount(PAGE)
   fireEvent.click(await screen.findByRole('button', { name: /Foundation/ }))
-  expect(await screen.findByRole('dialog')).toHaveTextContent('Foundation')
+  expect(screen.getByTestId('where')).toHaveTextContent('/title/t1')
 })
 
 const headings = () => screen.getAllByRole('region').map((row) => within(row).getByRole('heading').textContent)
@@ -262,29 +270,6 @@ test('an old address opens the same page', () => {
   expect(parseTopic({ type: 'shows', era: 'autumn-2026' })).toEqual({ type: 'shows' })
   // A studio needs a genre.
   expect(parseTopic({ type: 'movies', studio: 'a24' })).toEqual({ type: 'movies' })
-})
-
-test('the card says how close the title is to what the person watches, and the posters do not', async () => {
-  mount(PAGE)
-  const poster = await screen.findByRole('button', { name: /Dark Matter/ })
-  expect(poster).not.toHaveTextContent('match')
-  fireEvent.click(poster)
-  const card = await screen.findByRole('dialog')
-  expect(within(card).getByText('87% match')).toBeInTheDocument()
-  expect(card).toHaveTextContent('Because you watched Silo and Severance')
-  cleanup()
-  // A low number would speak against the title.
-  const row = PAGE.rows[0]!
-  mount({ ...PAGE, rows: [{ ...row, items: [{ ...row.items[0]!, match: { percent: 69, because: ['Silo'] } }] }] })
-  fireEvent.click(await screen.findByRole('button', { name: /Dark Matter/ }))
-  const low = await screen.findByRole('dialog')
-  expect(low).toHaveTextContent('Because you watched Silo')
-  expect(low).not.toHaveTextContent('% match')
-  cleanup()
-  // A title that is close to nothing they watch has neither.
-  mount(PAGE)
-  fireEvent.click(await screen.findByRole('button', { name: /Night Train/ }))
-  expect(await screen.findByRole('dialog')).not.toHaveTextContent(/match|Because/)
 })
 
 test('without rows the page says why', async () => {

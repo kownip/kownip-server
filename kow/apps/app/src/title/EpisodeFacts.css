@@ -1,4 +1,4 @@
-/* The episode details under the overview (EpisodeFacts): in the details modal and in the phone's episode sheet. */
+/* The episode details under the overview (EpisodeFacts): on the episode's page and in the season's details. */
 .ef { display: grid; gap: 22px; margin-top: 20px; }
 .ef[aria-busy] { gap: 10px; }
 .ef-sec { min-width: 0; }
@@ -15,6 +15,8 @@
 .ef-strip-sec { container-type: inline-size; --ef-gap: 16px; --ef-per: 3.5; --ef-fade: 36px; }
 @container (min-width: 520px) { .ef-strip { --ef-per: 5.5; } }
 @container (min-width: 760px) { .ef-strip { --ef-per: 6.5; } }
+@container (min-width: 1040px) { .ef-strip { --ef-per: 9.5; } }
+@container (min-width: 1500px) { .ef-strip { --ef-per: 13.5; } }
 .ef-strip {
   --ef-fl: 0px; --ef-fr: 0px; --ef-label: 28px;
   --ef-fade-right: #000 calc(100% - var(--ef-fr)), transparent;

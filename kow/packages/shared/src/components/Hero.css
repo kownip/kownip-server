@@ -1,4 +1,4 @@
-/* The hero: Home's billboard and a title's header, one size. Tokens only. */
+/* The hero: Home's billboard. Tokens only. */
 .hero { --hero-inset: 40px; --hero-copy-pad: 40px; --hero-arrow-gap: 20px; --hero-btn-h: 52px; --hero-radius: 14px; position: relative; display: flex; align-items: flex-end; height: clamp(572px, 70.4vh, 792px); overflow: hidden; overflow-anchor: none; margin: var(--pad) 0 40px; border-radius: var(--radius-panel); }
 .hero-fill { position: absolute; inset: 0; animation: hero-in var(--dur-slow) var(--ease-soft); --reduced-animation: var(--reduced-fade); }
 @keyframes hero-in { from { opacity: 0; } }
@@ -10,7 +10,6 @@
   from { transform: translateX(var(--hero-art-slide-from)) scale(1.2); filter: blur(8px); }
   to { transform: translateX(0) scale(1); filter: blur(0); }
 }
-.hero-fill.is-still { animation: none; --reduced-animation: none; }
 .hero-art, .hero-scrim { position: absolute; inset: 0; }
 .hero-blur { filter: blur(36px); }
 .hero-wide-blur { display: none; }
@@ -20,14 +19,6 @@
 .hero-edge { position: absolute; left: 0; width: 1px; height: 100%; transform: scaleX(8000); transform-origin: center; }
 .hero-picture { inset: 0 0 0 auto; height: 100%; aspect-ratio: 16 / 9; -webkit-mask-image: linear-gradient(90deg, transparent, rgb(0 0 0 / 0.02) 3%, rgb(0 0 0 / 0.08) 7%, rgb(0 0 0 / 0.2) 11%, rgb(0 0 0 / 0.38) 16%, rgb(0 0 0 / 0.6) 22%, rgb(0 0 0 / 0.8) 29%, rgb(0 0 0 / 0.93) 36%, #000 44%); mask-image: linear-gradient(90deg, transparent, rgb(0 0 0 / 0.02) 3%, rgb(0 0 0 / 0.08) 7%, rgb(0 0 0 / 0.2) 11%, rgb(0 0 0 / 0.38) 16%, rgb(0 0 0 / 0.6) 22%, rgb(0 0 0 / 0.8) 29%, rgb(0 0 0 / 0.93) 36%, #000 44%); }
 .hero-scrim { background: linear-gradient(90deg, hsl(var(--hh) 40% 7% / 0.72), hsl(var(--hh) 40% 7% / 0.64) 10%, hsl(var(--hh) 40% 7% / 0.5) 22%, hsl(var(--hh) 40% 7% / 0.34) 35%, hsl(var(--hh) 40% 7% / 0.19) 48%, hsl(var(--hh) 40% 7% / 0.08) 58%, hsl(var(--hh) 40% 7% / 0.02) 68%, transparent 78%), linear-gradient(180deg, transparent calc(100% - var(--foot)), hsl(var(--hh) 45% 6% / 0.8)); }
-/* Phone-only blurred copies of the art, faded in from the top of the text block (see TitleDetail.css). */
-.hero-deep { display: none; position: absolute; inset: -60px; pointer-events: none; }
-.hero-deep > .hero-art { inset: 60px; }
-.hero-top { position: absolute; z-index: 1; top: var(--gap); left: var(--gap); display: flex; align-items: center; gap: 12px; }
-
-/* A keyboard stop for the whole hero. It draws nothing itself: the page rings the hero while it has focus. */
-.hero-stop { position: absolute; inset: 0; padding: 0; border: 0; border-radius: inherit; background: none; pointer-events: none; }
-.hero-stop:focus-visible:where([data-input-mode="keyboard"] *) { outline: none; }
 
 /* The text keeps a readable measure; the action row may run wider than it. */
 .hero-copy { position: relative; display: flex; flex-direction: column; gap: 10px; width: 100%; min-height: 340px; padding: var(--hero-copy-pad) var(--hero-inset); }
@@ -35,7 +26,6 @@
 .hero-eyebrow { margin: 0; color: var(--muted); font-size: var(--fs-sm); }
 .hero-copy h1 .hero-logo { display: block; width: min(100%, 360px); height: 110px; object-fit: contain; object-position: left center; }
 .hero-copy h1 { flex: none; height: 120px; margin: 0; font-size: clamp(var(--fs-title), 6vw, 56px); line-height: 1.05; overflow: hidden; overflow-wrap: anywhere; }
-/* On the text itself: a clamp on the heading draws no ellipsis when the title is a button. */
 .hero-title-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--hero-title-lines, 2); line-clamp: var(--hero-title-lines, 2); overflow: hidden; }
 .hero-meta { margin: 0; color: var(--muted); font-size: var(--fs-sm); }
 .hero-lede { margin: 0; color: var(--meta); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
@@ -73,20 +63,9 @@ html[data-reduced-motion] .hero-next-disc { scale: none !important; }
 .btn.hero-btn.primary { border-color: transparent; color: var(--ground); }
 .btn.hero-icon { width: var(--hero-btn-h); min-width: var(--hero-btn-h); padding: 0; }
 .btn.hero-icon[aria-pressed='true'] { color: var(--accent); background: var(--raised); }
-.hero-vr { width: 1px; height: 24px; margin: 0 6px; background: var(--surface-line); }
-
-/* ---- selectors ---- */
-.hero-sels { display: flex; flex-wrap: wrap; gap: 8px; }
-.kow-select.hero-sel { height: 40px; border-radius: var(--hero-radius); }
 
 @media (max-width: 820px) {
   .hero { --hero-inset: 24px; height: 528px; }
   .btn.hero-btn { padding: 0 18px; }
   .btn.hero-icon { padding: 0; }
-  .hero-vr { display: none; }
 }
-
-/* A title that opens its information (HeroTitle with onOpen): plain, as the heading is, with a dimmer on hover. */
-.hero-title-btn { display: block; max-width: 100%; margin: 0; padding: 0; border: 0; border-radius: var(--radius-control); background: none; color: inherit; font: inherit; letter-spacing: inherit; text-align: inherit; cursor: pointer; transform-origin: left center; transition: opacity var(--dur-fast) var(--ease-out); }
-.hero-title-btn:hover { opacity: 0.85; }
-.hero-title-btn:focus-visible:where([data-input-mode="keyboard"] *) { outline: 2px solid var(--text); --focus-ring-rest: 4px; }

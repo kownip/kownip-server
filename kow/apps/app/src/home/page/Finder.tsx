@@ -9,7 +9,7 @@ import { SlashTip } from '../SlashTip'
 import { fitSpot, getSpot, keptResults, resetSpot, setSpot, getLarge, toggleLarge, useLarge, useSpot, type Spot } from '../finderSpot'
 import { settingAreasQuery } from '../../queries/search'
 import { requestable, useMarkRequested } from '../../search/requests'
-import type { CardHit } from '../../search/card/useTitle'
+import { openFound } from '../../title/found'
 import type { RequestEntry } from '../../requests/model'
 import { RequestResults } from './RequestResults'
 
@@ -43,9 +43,8 @@ function SearchResult({ hit, onOpen }: { hit: SearchHit; onOpen: () => void }) {
   )
 }
 
-/** The search panel. A film or series that no library holds goes to `onRequest` (its request card opens); any other
-    hit opens its page. */
-export function Finder({ close, onRequest }: { close: () => void; onRequest: (hit: CardHit) => void }) {
+/** The search panel. A hit opens its page, also a film or series that no library holds. */
+export function Finder({ close }: { close: () => void }) {
   const { Pane } = useChrome()
   const [q, setQ] = useState('')
   const field = useRef<HTMLInputElement>(null)
@@ -72,14 +71,14 @@ export function Finder({ close, onRequest }: { close: () => void; onRequest: (hi
   const open = (hit: SearchHit) => {
     rememberSearch(q)
     const path = searchHitPath(hit)
-    if (requestable(hit)) onRequest(hit)
+    if (requestable(hit)) openFound(navigate, hit)
     else if (path) navigate(path)
     close()
   }
   const openRequest = (entry: RequestEntry) => {
     if (needle) rememberSearch(q)
     if (entry.titleId) navigate(`/title/${encodeURIComponent(entry.titleId)}`)
-    else onRequest({ id: entry.metadataId, kind: entry.kind, title: entry.title ?? '', year: entry.year ?? undefined, poster_url: entry.posterUrl })
+    else openFound(navigate, { discovery: true, id: entry.metadataId, kind: entry.kind, title: entry.title ?? '', year: entry.year ?? undefined, poster_url: entry.posterUrl })
     close()
   }
   const showTitles = chip === 'All' || chip === 'Titles'

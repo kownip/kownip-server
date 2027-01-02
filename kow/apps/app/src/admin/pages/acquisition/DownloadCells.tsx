@@ -46,7 +46,7 @@ export function EpisodeCell({ target }: { target: Grab['target'] }) {
     <>
       {href ? (
         // The series page opens with the hero folded, so the focused episode is in view.
-        <AppLink className="dl-t1 dl-ep dl-link" to={href} state={{ collapseHero: true }}>{main}</AppLink>
+        <AppLink className="dl-t1 dl-ep dl-link" to={href}>{main}</AppLink>
       ) : (
         <span className="dl-t1 dl-ep">{main}</span>
       )}

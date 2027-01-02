@@ -1,10 +1,20 @@
 // Where a page is scrolled to when the route changes, for every page: a new one starts at its top, and Back or Forward
-// returns to the position it was left at.
+// returns to the position it was left at, with the focus on the link or the tile that was pressed there.
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import type { Location } from 'react-router'
 
 /** A page scrolls the window, or the Shell's canvas. */
 const canvas = () => document.querySelector('.canvas')
+
+/** How to find a link or a tile (`data-place`) again on a page that was drawn anew: one title can be in several rows, so its turn among them counts. */
+function placeOf(target: EventTarget | null) {
+  const el = target instanceof Element && target.closest('main a[href], main [data-place]')
+  if (!el) return undefined
+  const [name, value] = el.hasAttribute('data-place') ? ['data-place', el.getAttribute('data-place')] : ['href', el.getAttribute('href')]
+  const query = `main [${name}="${CSS.escape(value!)}"]`
+  return { query, turn: [...document.querySelectorAll(query)].indexOf(el) }
+}
+type Place = ReturnType<typeof placeOf>
 
 /** The mark of the history entry now shown, kept in its state, and whether the entry had it already (it has been here
     before). The router's own key does not tell: every plain `#/` link makes an entry with the key "default". */
@@ -22,6 +32,7 @@ function mark() {
 export function RouteScroll({ at }: { at: Location }) {
   const shown = useRef({ at, id: '' })
   const saved = useRef(new Map<string, { window: number; canvas: number }>())
+  const pressed = useRef(new Map<string, Place>())
 
   useEffect(() => {
     const before = history.scrollRestoration
@@ -31,8 +42,10 @@ export function RouteScroll({ at }: { at: Location }) {
       if (document.documentElement.hasAttribute('data-scroll-locked')) return
       saved.current.set(shown.current.id, { window: window.scrollY, canvas: canvas()?.scrollTop ?? 0 })
     }
+    const press = (e: MouseEvent) => { pressed.current.set(shown.current.id, placeOf(e.target)) }
     document.addEventListener('scroll', save, { capture: true, passive: true })
-    return () => { document.removeEventListener('scroll', save, { capture: true }); history.scrollRestoration = before }
+    document.addEventListener('click', press, { capture: true })
+    return () => { document.removeEventListener('scroll', save, { capture: true }); document.removeEventListener('click', press, { capture: true }); history.scrollRestoration = before }
   }, [])
 
   useLayoutEffect(() => {
@@ -59,6 +72,9 @@ export function RouteScroll({ at }: { at: Location }) {
     // the document. It is still before the paint.
     if (back) queueMicrotask(to)
     else to()
+    const place = seen ? pressed.current.get(id) : undefined
+    // A page that puts the focus somewhere itself (Home) has done so by then.
+    if (place) queueMicrotask(() => { if (document.activeElement === document.body) document.querySelectorAll<HTMLElement>(place.query)[place.turn]?.focus({ preventScroll: true }) })
   }, [at])
 
   return null

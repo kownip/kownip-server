@@ -60,19 +60,13 @@ export default async function sheetMouse({ open, api, app, expect, step, evidenc
     await expect(page.locator('.drawer-bottom')).toHaveCount(count - 1)
   }
 
-  step('sm-search: the details sheet of a search hit, and its Open link')
-  const card = async () => {
-    await page.goto(app('/search?q=apothecary'))
-    await page.getByRole('region', { name: 'In Your Library', exact: true }).getByRole('button').first().click()
-  }
-  await card()
-  await expect(sheet.getByRole('link', { name: 'Open', exact: true })).toBeVisible()
+  step('sm-search: a search hit opens its title in a sheet')
+  await page.goto(app('/search?q=apothecary'))
+  await page.getByRole('region', { name: 'In Your Library', exact: true }).getByRole('button').first().click()
+  await expect(page).toHaveURL(/#\/title\//)
   await pressAll('sm-search')
   await dragAway()
-  await card()
-  await settled()
-  await sheet.getByRole('link', { name: 'Open', exact: true }).click()
-  await expect(page).toHaveURL(/#\/title\//)
+  await expect(page).toHaveURL(/#\/search\?q=/)
 
   const { items: [series] } = await viewer.get('/api/v1/search?q=Apothecary&kind=series')
   const { items: episodes } = await viewer.get(`/api/v1/series/${series.id}/episodes`)
@@ -83,7 +77,7 @@ export default async function sheetMouse({ open, api, app, expect, step, evidenc
   await page.goto(app(`/title/${series.id}`))
   await page.locator('.td-pep-btn').first().click()
   const title = sheet
-  sheet = page.locator('.td-sheet') // a page: it has no grab bar, and Back closes it
+  sheet = page.locator('.ep') // a page: it has no grab bar, and Back closes it
   await pressAll('sm-episode')
   await sheet.getByRole('button', { name: 'Back' }).click()
   await expect(sheet).toHaveCount(0)

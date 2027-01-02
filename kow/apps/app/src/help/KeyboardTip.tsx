@@ -105,9 +105,9 @@ function KeypressTip({ userId, helpShown, ready, disabled }: {
   useEffect(() => {
     if (!ready || disabled) return
     const onHint = (event: Event) => {
-      const show = (event as CustomEvent<boolean | 'episode' | 'summary'>).detail
+      const show = (event as CustomEvent<boolean | 'episode'>).detail
       if (!show || hint) return
-      const kind = show === 'episode' || show === 'summary' ? show : 'poster'
+      const kind = show === 'episode' ? show : 'poster'
       const key = tipSeen(`${userId}.${kind}`)
       if (seen.current.has(kind) || readStored(key)) return
       seen.current.add(kind)

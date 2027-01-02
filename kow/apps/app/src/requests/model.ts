@@ -1,5 +1,5 @@
 // What the My Requests page shows, from the caller's request records (`GET /requests`). moss keeps one record for each
-// season. Records that read the same are one entry, with the words of the request card (`requestGroups`), so that a
+// season. Records that read the same are one entry, with the words of the page of its title (`requestGroups`), so that a
 // request has the same words in both places.
 import type { TitleRequest } from '../queries/requests'
 import { STATE_TEXT, isOpenRequest, requestGroups, seasonsName, type RequestGroup } from '../search/requests'
@@ -20,7 +20,7 @@ export interface RequestEntry {
   state: TitleRequest['state']
   /** What was asked for: "Movie", "Season 2", "Season 1, episodes 3 and 4". */
   scope: string
-  /** The state in words, as on the request card. */
+  /** The state in words, as on the page of its title. */
   text: string
   /** What the search found and when the next one is, or why the request ended. */
   detail: string

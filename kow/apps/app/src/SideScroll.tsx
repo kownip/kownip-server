@@ -1,9 +1,13 @@
-import { useEffect, useRef, useState, type HTMLAttributes } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type HTMLAttributes } from 'react'
 import { BackIcon, ChevronIcon, scrollBehavior } from '@kow/shared'
 import './SideScroll.css'
 
 /** The part of its width that a press moves the list by, so that a tile cut off at the edge is whole after it. */
 const STEP = 0.8
+
+/** How far each list was scrolled, by the history entry it is on (`scrollId`, routeScroll.tsx) and its name: Back finds it as it was. */
+const left = new Map<string, number>()
+const keyOf = (name: string) => `${(history.state as { scrollId?: string } | null)?.scrollId ?? ''} ${name}`
 
 /** A list that scrolls sideways without a scroll bar. A mouse has no sideways wheel, so a button shows at each end that has more: while
     the pointer is over the list, and with the keyboard's focus. `name` is what the list is of. */
@@ -17,6 +21,11 @@ export function SideScroll({ name, children, ...list }: HTMLAttributes<HTMLUList
     const after = el.scrollLeft + el.clientWidth < el.scrollWidth - 1
     setMore((known) => (known.before === before && known.after === after ? known : { before, after }))
   }
+  // A new page gets its mark in the layout effects of the route, so the key is read after them.
+  const key = useRef('')
+  useLayoutEffect(() => { const el = scroller.current; const at = left.get(keyOf(name)); if (el && at) el.scrollLeft = at }, [name])
+  useEffect(() => { key.current = keyOf(name) }, [name])
+  const onScroll = () => { look(); if (key.current && scroller.current) left.set(key.current, scroller.current.scrollLeft) }
   useEffect(() => {
     look()
     if (!scroller.current || typeof ResizeObserver === 'undefined') return
@@ -35,7 +44,7 @@ export function SideScroll({ name, children, ...list }: HTMLAttributes<HTMLUList
   return (
     <div className="side-scroll">
       {button(-1, more.before)}
-      <ul {...list} ref={scroller} onScroll={look}>{children}</ul>
+      <ul {...list} ref={scroller} onScroll={onScroll}>{children}</ul>
       {button(1, more.after)}
     </div>
   )

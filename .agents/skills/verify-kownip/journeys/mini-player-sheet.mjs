@@ -38,8 +38,8 @@ export default async function miniPlayerSheet({ page, app, expect, step, evidenc
   const boxes = async () => ({ picture: await player.boundingBox(), controls: await card.boundingBox() })
 
   const openInfo = async () => {
-    await press(page.getByRole('button', { name: 'More Actions' }).first())
-    await press(page.getByRole('menuitem', { name: 'Get Info' }))
+    await press(page.getByRole('region', { name: FILM }).getByRole('button', { name: 'More Actions' }))
+    await press(page.getByRole('menuitem', { name: 'File Info' }))
   }
   /** The card over the open dialog: the film plays, the picture lies under the controls, and they cover no button. */
   const cardWorks = async (label) => {
@@ -87,7 +87,7 @@ export default async function miniPlayerSheet({ page, app, expect, step, evidenc
   await page.goBack()
   await expect(page).toHaveURL(/#\/title\//)
   await expect(player).toHaveAttribute('data-mode', 'mini')
-  if (!phone) await openInfo() // the title is a page here, and its information is a dialog over it
+  if (!phone) await openInfo() // the title is a page here, and its File Info is a dialog over it
   await cardWorks('mpd-back')
   if (phone) {
     const sheet = page.getByRole('dialog', { name: FILM })
@@ -121,8 +121,7 @@ export default async function miniPlayerSheet({ page, app, expect, step, evidenc
 
   if (phone) {
     step('mpd-nested: a second dialog over the sheet: the card is on that one, and goes back when it closes')
-    await press(page.getByRole('dialog', { name: FILM }).getByRole('button', { name: 'More', exact: true }))
-    await press(page.getByRole('menuitem', { name: 'Get Info' }))
+    await openInfo()
     await expect(page.locator('dialog[open]')).toHaveCount(2)
     await expect(card).toHaveCount(1)
     await page.waitForTimeout(800)

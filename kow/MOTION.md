@@ -17,7 +17,7 @@ Spring, Overshoot families), stored as tokens in `packages/shared/src/tokens/kow
    `top`, `left`, except where a component already does (grid columns in `AppShell`, the width of the
    `Tabs` bar when tabs come or go and of the Watch Party header pill; the Home search panel eases its width, result height and poster size through registered custom properties).
 5. Motion marks change: something arriving, leaving, moving or being toggled. Nothing animates at
-   rest, except in three places. The scenes of a title's window take turns (see "The scenes of a title's window"). The swipe preview in Preferences (`SwipeDemo`) repeats in view, and has a pause button (the
+   rest, except in three places. The pictures of a title's page take turns (see "The pictures of a title's page"). The swipe preview in Preferences (`SwipeDemo`) repeats in view, and has a pause button (the
    other previews of settings play once: `PreviewStage`, PAGES.md). The
    widgets of the Dashboard wiggle in edit mode, which says that they can be moved (see Wiggle). Hover must not restyle, only expand.
 
@@ -47,8 +47,8 @@ Spring, Overshoot families), stored as tokens in `packages/shared/src/tokens/kow
 | `--stagger-step` | 120ms | The step between rows of a loading list that pulse one after another, and between the rows of a Discover page that fly in (a delay, written `calc(var(--stagger-step) * n)`) |
 | `--dur-wash` | 900ms | A colour change across the whole screen (the backdrop moving to a new scheme), with `--ease-soft` |
 
-| `--dur-shimmer` | 7s | One turn of the light around the best title of a Discover band, with `--ease-turn` (linear). It moves at rest, as only the sign-in posters and the scenes of a title's window do: the owner asked for it (decision 19). It moves only while it is on the screen (`data-live`), and is a still ring under reduced motion |
-| `--dur-scene` | 6s | How long a scene stays in the hero of a title's window. Its bar fills in this time with `--ease-turn`, and the end of that animation is what turns to the next scene |
+| `--dur-shimmer` | 7s | One turn of the light around the best title of a Discover band, with `--ease-turn` (linear). It moves at rest, as only the sign-in posters and the pictures of a title's page do: the owner asked for it (decision 19). It moves only while it is on the screen (`data-live`), and is a still ring under reduced motion |
+| `--dur-scene` | 6s | How long a picture stays at the top of a title's page. Its bar fills in this time with `--ease-turn`, and the end of that animation is what turns to the next scene |
 | `--dur-scene-fade` | 1300ms | One scene fading in over the one before it |
 | `--dur-scene-drift` | 7500ms | The slow zoom of a scene, 1.02 to 1.11: its time and the fade into the next one |
 | `--dur-reduced` | 150ms | Every movement duration under reduced motion. Only `base.css` uses it |
@@ -168,22 +168,22 @@ Say what is pressed only when it is not the clicked element itself:
 | `data-press="none"` | No press: a backdrop, the video, a grip |
 | `data-press-part` | On a part inside a button: only this part is pressed (the disc of a hero arrow) |
 
-## The scenes of a title's window
+## The pictures of a title's page
 
-The hero of a title's window (`search/card/Reel.tsx`) moves at rest: the owner chose the design that does. Up to five scenes
+The top of a title's page (`title/page/Reel.tsx`) moves at rest: the owner chose the design that does. Up to five pictures (scenes)
 take turns. There is one clock, the fill of the scene's bar (`useReel.ts`), so a paused bar is a paused scene and no timer can
 run beside it.
 
 - The next scene fades in only once it has loaded. One that fails is left out, and the last one left stays with no bars.
 - The scenes stop while the tab is hidden, the hero is scrolled out of view, a trailer plays, another title or a dialog lies
-  over it, and when the person chose a bar. The chosen bar pressed again lets them go on.
+  over it, and when the person chose one with its bar or with a swipe. The chosen bar pressed again lets them go on.
 - Under reduced motion they do not change by themselves: the fill has no animation, so it never ends. The bars still work, and
   the picture changes with a short fade.
 
 Do not build this into other pages.
 
 The press of Request: the white pill turns to the accent, "Request" goes up and "Requested" comes from below, and one light
-goes over it in `--dur-wash` (`search/card/Actions.css`). The light comes only with a request made now, never with one that was there.
+goes over it in `--dur-wash` (`title/page/LargeButton.css`). The light comes only with a request made now, never with one that was there.
 
 ## Changing the page with the phone's bottom bar
 

@@ -15,7 +15,7 @@ const request = (extra: Partial<TitleRequest> = {}): TitleRequest => ({
 const film = (extra: Partial<TitleRequest> = {}) => request({ metadata_id: 'm1', title: 'Night Train', year: 2020, kind: 'movie', library_id: 'films', season: null, ...extra })
 const one = (r: TitleRequest) => { const { open, finished } = requestEntries([r], NOW); return (open[0] ?? finished[0])! }
 
-test('each state has the words of the request card, and what else is known', () => {
+test('each state has the words of the page of its title, and what else is known', () => {
   expect(one(film())).toMatchObject({ text: 'Requested. Waiting for approval.', detail: '', scope: 'Movie' })
   expect(one(film({ state: 'wanted', reason: 'no release found yet', next_search_at: '2026-12-23T17:00:00Z' })))
     .toMatchObject({ text: 'Requested. kownip searches until it finds a release.', detail: 'No release found yet · Tries again in 5 h' })

@@ -2,14 +2,14 @@
 // it would clash with acquisition.ts): the lane on an episode row, the progress button and the actions of a
 // selected row, the details card, the season chips' counts and the phone row's pieces. The
 // data and the words are in acquisition.ts. The status dialog and the phone sheet's part are in EpisodeStatus.tsx.
-import { useId, useState, type CSSProperties, type ReactNode } from 'react'
+import { useState, type CSSProperties, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
 import {
-  CheckIcon, ChevronIcon, ChoiceList, ClockIcon, CloseIcon, ConfirmDialog, ExternalIcon, HeroIconButton, InfoIcon, PauseIcon, PlayIcon, RefreshIcon, SearchIcon, Spinner, StopIcon, SwapIcon, UserIcon, WarningIcon,
+  CheckIcon, ChevronIcon, ChoiceList, ClockIcon, CloseIcon, ConfirmDialog, ExternalIcon, InfoIcon, PauseIcon, PlayIcon, RefreshIcon, SearchIcon, Spinner, StopIcon, SwapIcon, UserIcon, WarningIcon,
   type MenuEntry,
 } from '@kow/shared'
 import {
-  activityLabel, ago, barMode, detailLine, downloadedLine, episodesLine, etaLine, laneText, notFoundLine, percent, requestedLine, scopeLine, speedLine, statusTone, duration, until,
+  activityLabel, barMode, etaLine, laneText, percent, statusTone, duration, until,
   type AcquisitionActions, type EpisodeActivity,
 } from './acquisition'
 import { retryImportLabel, type GrabRemoval } from '../queries/downloads'
@@ -117,79 +117,17 @@ export function StatusLane({ a }: { a: EpisodeActivity }) {
   )
 }
 
-/* ---- the selected row's main control ---- */
-
-/** The progress of a download in the place of Play: a glass pill whose white fill grows with the download. An
-    administrator can pause it (or resume it) when the client can; anyone else sees a progress bar. */
-export function ProgressButton({ a, admin, actions }: { a: EpisodeActivity; admin: boolean; actions: AcquisitionActions }) {
-  const grab = a.grab
-  const pausable = admin && !!grab?.can_pause && (a.kind === 'downloading' || a.kind === 'queued')
-  const resumable = admin && !!grab?.can_pause && a.kind === 'paused'
-  const label = activityLabel(a)
-  const left = a.kind === 'downloading' || a.kind === 'verifying' ? etaLine(a) : ''
-  const fill = fillOf(a)
-  const style = { '--acq-fill': `${fill * 100}%` } as CSSProperties
-  const described = useId()
-  const inner = (
-    <>
-      <span className="acq-pfill" aria-hidden="true" />
-      <span className="acq-picon" aria-hidden="true">
-        {resumable ? <PlayIcon filled /> : <ActivityIcon a={a} />}
-        {pausable && <PauseIcon className="acq-pause" />}
-      </span>
-      <span id={described} className="acq-ptext"><span className="acq-plabel">{label}</span>
-      {left && <span className="acq-pleft">{left}</span>}</span>
-    </>
-  )
-  if (grab && (pausable || resumable)) {
-    return (
-      <button type="button" className="acq-pbtn" data-material="control" data-kind={a.kind} data-bar={barMode(a)} style={style}
-        aria-label={resumable ? 'Resume Download' : 'Pause Download'} aria-describedby={described}
-        onClick={() => void (resumable ? actions.resume(grab.id) : actions.pause(grab.id))}>
-        {inner}
-      </button>
-    )
-  }
-  const known = barMode(a) === 'progress'
-  return (
-    <div className="acq-pbtn" data-material="control" data-kind={a.kind} data-bar={barMode(a)} style={style} role="progressbar" aria-label={label}
-      aria-valuemin={known ? 0 : undefined} aria-valuemax={known ? 100 : undefined} aria-valuenow={known ? Math.floor(a.progress! * 100) : undefined}
-      aria-valuetext={known ? `${percent(a.progress!)}${left ? `, ${left}` : ''}` : undefined}>
-      {inner}
-    </div>
-  )
-}
-
-/** The film hero's main control while the episode is not here yet: the download's progress, Search now or Approve
-    for an administrator, or a pill that says what moss waits for. */
-export function AcquisitionPrimary({ a, admin, actions, search }: { a: EpisodeActivity; admin: boolean; actions: AcquisitionActions; /** The Search now action (`useAcquisitionControls`). */ search?: StatusAction }) {
-  const req = a.request
-  const cls = 'btn acq-primary'
-  if (a.kind === 'searching' || search?.busy) return <button type="button" className={`${cls} acq-pill`} data-material="control" disabled><Spinner />Searching<BarMark kind="searching" mode="indeterminate" fill={1} className="acq-bar acq-sbar" /></button>
-  if (a.kind === 'not_found') {
-    return search
-      ? <button type="button" className={`${cls} primary`} onClick={search.run}>{search.icon}{search.label}</button>
-      : <button type="button" className={`${cls} acq-pill`} data-material="control" disabled><ClockIcon />Not Found Yet</button>
-  }
-  if (a.kind === 'requested') {
-    return admin && req
-      ? <button type="button" className={`${cls} primary`} onClick={() => void actions.approve(req.id)}><CheckIcon />Approve</button>
-      : <button type="button" className={`${cls} acq-pill`} data-material="control" disabled><ClockIcon />Waiting for Approval</button>
-  }
-  return <ProgressButton a={a} admin={admin} actions={actions} />
-}
-
 /* ---- the status pill ---- */
 
-/** The status on a selected row and in the phone's sheet: a glass pill tinted with the stage's tone (`statusTone`), with the mark, the label, the time
+/** The status on a selected row: a glass pill tinted with the stage's tone (`statusTone`), with the mark, the label, the time
     left and a chevron. Its fill grows with the download, and is hatched while moss works with no end to show. It opens
     the status dialog. */
-export function StatusPill({ a, onOpen, compact, wide }: { a: EpisodeActivity; onOpen: () => void; /** A smaller pill, beside Play on an owned row. */ compact?: boolean; /** Across the phone's sheet. */ wide?: boolean }) {
+export function StatusPill({ a, onOpen, compact }: { a: EpisodeActivity; onOpen: () => void; /** A smaller pill, beside Play on an owned row. */ compact?: boolean }) {
   const label = activityLabel(a)
   const left = a.kind === 'downloading' || a.kind === 'verifying' ? etaLine(a) : ''
   const style = { '--acq-fill': `${fillOf(a) * 100}%` } as CSSProperties
   return (
-    <button type="button" className={`acq-pbtn acq-status${compact ? ' is-compact' : ''}${wide ? ' is-wide' : ''}`} data-material="control" data-kind={a.kind} data-tone={statusTone(a.kind)} data-bar={barMode(a)} style={style}
+    <button type="button" className={`acq-pbtn acq-status${compact ? ' is-compact' : ''}`} data-material="control" data-kind={a.kind} data-tone={statusTone(a.kind)} data-bar={barMode(a)} style={style}
       aria-haspopup="dialog" aria-label={`Status: ${label}${left ? `, ${left}` : ''}`} onClick={onOpen}>
       <span className="acq-pfill" aria-hidden="true" />
       <span className="acq-picon" aria-hidden="true"><ActivityIcon a={a} /></span>
@@ -209,7 +147,7 @@ export const ACTION_GROUPS: { key: ActionGroup; name: string }[] = [
 
 export interface StatusAction {
   key: string; label: string; short: string; icon: ReactNode; group: ActionGroup; danger?: boolean
-  /** A round button on the selected row, the film's hero and the phone sheet. */
+  /** A round button on the selected row. */
   row?: boolean
   /** A labelled button after the status pill on the selected row (Search now, Approve). */
   lead?: boolean
@@ -224,7 +162,7 @@ export interface StatusAction {
 }
 
 /** Every action on a request or a download, and the confirm dialog of Cancel download (which the caller renders). The
-    row, the film's hero and the phone sheet show the `row` ones; the status dialog and the "…" menu show all of them. */
+    row shows the `row` ones; the status dialog and the "…" menu show all of them. */
 export function useAcquisitionControls(a: EpisodeActivity | null, admin: boolean, actions: AcquisitionActions, onChoose?: () => void) {
   const [confirm, setConfirm] = useState(false)
   /** The request whose Search now was pressed and that moss has not answered: every button of it says so at once, as an episode's Search does. */
@@ -351,99 +289,7 @@ export function statusMenu(controls: StatusAction[], onStatus: () => void, extra
 
 /* ---- a film ---- */
 
-/** A film's status in the hero, in the place of Play while the film is not here yet: the main control, then the
-    actions as round buttons. */
-export function FilmAcquisition({ a, admin, actions }: { a: EpisodeActivity; admin: boolean; actions: AcquisitionActions }) {
-  const { controls, dialog } = useAcquisitionControls(a, admin, actions)
-  return (
-    <>
-      <AcquisitionPrimary a={a} admin={admin} actions={actions} search={controls.find((c) => c.key === 'search-now')} />
-      {controls.filter((c) => c.row).map((c) => <HeroIconButton key={c.key} label={c.label} tip onClick={c.run}>{c.icon}</HeroIconButton>)}
-      {dialog}
-    </>
-  )
-}
-
-/** A film's download card, under the hero: what moss does for the film now. */
-export function FilmAcquisitionCard({ a }: { a: EpisodeActivity }) {
-  return (
-    <section className="td-sec acq-film" aria-label="Download Status">
-      <AcquisitionCard a={a} header={activityLabel(a)} />
-    </section>
-  )
-}
-
 /* ---- the card ---- */
-
-/** The facts of a film's request or download, in a well under the hero: the release and where it comes from, then
-    small labelled cells. The percent is on the button only. `header` names it on an owned row ("Upgrading 42%"). */
-export function AcquisitionCard({ a, header }: { a: EpisodeActivity; header?: string }) {
-  const req = a.request
-  if (!a.grab && a.kind === 'searching') {
-    return (
-      <div className="acq-card" data-material="well">
-        <p className="acq-card-top"><b className="acq-card-title">Searching</b><span className="acq-src">{detailLine(a)}</span></p>
-        {a.failure && <p className="acq-card-note" data-kind="failed">{a.failure}</p>}
-        <dl className="acq-cells">
-          <Cell label="Requested">{requestedLine(a)}</Cell>
-          <Cell label="Last Search">{a.failure ? 'Just now' : req?.searched_at ? ago(req.searched_at) : 'Not yet'}</Cell>
-        </dl>
-      </div>
-    )
-  }
-  if (!a.grab && a.kind === 'not_found') {
-    return (
-      <div className="acq-card" data-material="well">
-        <p className="acq-card-top"><b className="acq-card-title">Not Found Yet</b>{episodesLine(req) && <span className="acq-src">{episodesLine(req)}</span>}</p>
-        <p className="acq-card-note" data-kind={a.kind}>{notFoundLine(req)}</p>
-        <dl className="acq-cells">
-          <Cell label="Requested">{requestedLine(a)}</Cell>
-          <Cell label="Last Search">{req?.searched_at ? ago(req.searched_at) : 'Not yet'}</Cell>
-          <Cell label="Next Search">{req?.next_search_at ? capitalise(until(req.next_search_at)) : '—'}</Cell>
-        </dl>
-      </div>
-    )
-  }
-  if (!a.grab && a.kind === 'requested') {
-    return (
-      <div className="acq-card" data-material="well">
-        <p className="acq-card-top"><b className="acq-card-title">Waiting for Approval</b></p>
-        <dl className="acq-cells">
-          <Cell label="Requested By">{req ? `${req.mine ? 'You' : req.requested_by ?? 'Someone'} · ${ago(req.created_at)}` : '—'}</Cell>
-          <Cell label="Scope">{scopeLine(a.item, a.series)}</Cell>
-          {episodesLine(req) && <Cell label="Episodes">{episodesLine(req)}</Cell>}
-        </dl>
-      </div>
-    )
-  }
-  const grab = a.grab
-  const source = grab ? [grab.indexer_name, grab.client_name].filter(Boolean).join(' · ') : ''
-  return (
-    <div className="acq-card" data-material="well">
-      {header && <p className="acq-card-head">{header}</p>}
-      <p className="acq-card-top">
-        <span className="acq-rel" title={grab?.release_title}>{grab?.release_title ?? activityLabel(a)}</span>
-        {source && <span className="acq-src">{source}</span>}
-      </p>
-      {(a.kind === 'stalled' || a.kind === 'failed' || a.kind === 'import_failed' || (a.kind === 'queued' && a.message)) && a.message && <p className="acq-card-note" data-kind={a.kind}>{a.message}</p>}
-      {(a.kind === 'verifying' || a.kind === 'importing' || a.kind === 'adding') && <p className="acq-card-note" data-kind={a.kind}>{detailLine(a)}</p>}
-      <dl className="acq-cells">
-        <Cell label="Downloaded">{downloadedLine(a)}</Cell>
-        <Cell label="Speed">{a.kind === 'downloading' ? speedLine(a) : '—'}</Cell>
-        <Cell label="Quality">{grab?.quality_name ?? grab?.quality ?? '—'}</Cell>
-        <Cell label="Requested">{requestedLine(a)}</Cell>
-      </dl>
-    </div>
-  )
-}
-
-const capitalise = (t: string) => t.charAt(0).toUpperCase() + t.slice(1)
-
-function Cell({ label, children }: { label: string; children: ReactNode }) {
-  return <div className="acq-cell"><dt>{label}</dt><dd>{children}</dd></div>
-}
-
-/* ---- season chips ---- */
 
 /** Episodes of a season: held, all (not counting unaired ones), and on the way. */
 export interface SeasonCount { owned: number; total: number; coming: number }

@@ -55,7 +55,7 @@ export function GrabDetails({ grab, result, onClose }: { grab: Grab; result: { l
       footer={phone ? undefined : <button type="button" className="btn" onClick={onClose}>Close</button>}>
       <dl className="dl-facts" aria-label="Download Details">
         <Fact term="Release">{grab.release_title}</Fact>
-        <Fact term="Title">{href ? <AppLink to={href} state={{ collapseHero: episodeHref(grab.target) !== null }}>{title}</AppLink> : title}</Fact>
+        <Fact term="Title">{href ? <AppLink to={href}>{title}</AppLink> : title}</Fact>
         <Fact term="Result"><span className={`pill ${result.tone}`}>{result.label}</span>{grab.message && <span className="dl-fact-note">{grab.message}</span>}</Fact>
         <IndexerFacts indexerId={grab.indexer_id} title={grab.release_title} url={grab.info_url} />
         <Fact term="Quality"><span className="pill neutral">{grab.quality_name ?? grab.quality ?? 'Unknown'}</span></Fact>

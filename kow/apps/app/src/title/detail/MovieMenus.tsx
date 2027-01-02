@@ -1,5 +1,4 @@
-import { AudioIcon, DotsIcon, HeroSelector, Menu, SubtitlesIcon, type MenuEntry } from '@kow/shared'
-import { LabelledMenu } from '../LabelledActions'
+import { AudioIcon, Menu, MovieIcon, SubtitlesIcon, type MenuEntry } from '@kow/shared'
 import { audioPickFor, type SavedAudio } from '../playback'
 import { audioChoices, subtitleChoices, videoLabel, type AudioChoice, type SubtitleChoice } from '../specs'
 import { mainFile } from '../titleMore'
@@ -21,7 +20,7 @@ const audioItems = (audios: AudioChoice[], active: AudioChoice | undefined, file
   audios.map((a) => ({ label: a.label, checked: a.number === active?.number, onSelect: () => { if (file) onAudio(a, file) } }))
 
 /** The subtitle choices as menu rows: Off, then each track, the current one checked. */
-export const subtitleItems = (choices: SubtitleChoice[], current: number | undefined, onPick: (n: number | undefined) => void): MenuEntry[] => [
+const subtitleItems = (choices: SubtitleChoice[], current: number | undefined, onPick: (n: number | undefined) => void): MenuEntry[] => [
   { label: 'Off', checked: current === undefined, onSelect: () => onPick(undefined) },
   ...choices.map((c) => ({ label: c.label, checked: current === c.number, onSelect: () => onPick(c.number) })),
 ]
@@ -36,48 +35,24 @@ export function SubtitleMenu({ choices, current, onPick }: { choices: SubtitleCh
   )
 }
 
-/** Video (which file), Audio (which track) and Subtitles, for a movie. A choice with nothing to choose between is left out. */
-export function MovieSelectors({ movie, fileId, onFile, audio, onAudio, subtitle, onSubtitle }: {
+/** A film's choices for its "…": Video (which file), Audio (which track) and Subtitles, each with a list of its own. A choice with nothing to
+    choose between is left out. */
+export function movieChoices({ movie, fileId, onFile, audio, onAudio, subtitle, onSubtitle }: {
   movie: Movie; fileId?: string; onFile: (id: string | undefined) => void; audio?: SavedAudio | null; onAudio: (a: AudioChoice, file: VideoFile) => void
   subtitle?: number; onSubtitle: (n: number | undefined, choices: SubtitleChoice[]) => void
-}) {
+}): MenuEntry[] {
   const files = movie.files
   const file = files.find((f) => f.id === fileId) ?? mainFile(movie.files)
   const audios = audioChoices(file)
   const subs = subtitleChoices(file)
   const playing = activeAudio(audios, file, audio)
-  const activeSub = subs.find((s) => s.number === subtitle)
-  return (
-    <div className="hero-sels">
-      <HeroSelector name="Video" value={videoLabel(file)} items={files.map((f) => ({ label: [videoLabel(f), f.edition].filter(Boolean).join(' · '), checked: f.id === file?.id, onSelect: () => { onFile(f.id); onSubtitle(undefined, subs) } }))} />
-      {audios.length > 0 && <HeroSelector name="Audio" value={playing?.short ?? ''} items={audioItems(audios, playing, file, onAudio)} />}
-      {subs.length > 0 && <HeroSelector name="Subtitles" value={activeSub?.label ?? 'Off'} items={[{ label: 'Off', checked: !activeSub, onSelect: () => onSubtitle(undefined, subs) }, ...subs.map((s) => ({ label: s.label, checked: s.number === subtitle, onSelect: () => onSubtitle(s.number, subs) }))]} />}
-    </div>
-  )
+  return [
+    ...(files.length > 1 ? [{ label: 'Video', value: videoLabel(file), icon: <MovieIcon />, items: files.map((f) => ({ key: f.id, label: [videoLabel(f), f.edition].filter(Boolean).join(' · '), checked: f.id === file?.id, onSelect: () => { onFile(f.id); onSubtitle(undefined, subs) } })) }] : []),
+    ...(audios.length > 1 ? [{ label: 'Audio', value: playing?.short ?? '', icon: <AudioIcon />, items: audioItems(audios, playing, file, onAudio) }] : []),
+    ...(subs.length > 0 ? [subtitleChoice(subs, subtitle, (n) => onSubtitle(n, subs))] : []),
+  ]
 }
 
-/** A movie's choices as labelled phone actions: Subtitles and Audio (when there is more than one), and More, which also
-    lists the video files when there are several. */
-export function MovieMenus({ movie, fileId, onFile, audio, onAudio, subtitle, onSubtitle, more }: {
-  movie: Movie; fileId?: string; onFile: (id: string | undefined) => void; audio?: SavedAudio | null; onAudio: (a: AudioChoice, file: VideoFile) => void
-  subtitle?: number; onSubtitle: (n: number | undefined, choices: SubtitleChoice[]) => void; more: MenuEntry[]
-}) {
-  const files = movie.files
-  const file = files.find((f) => f.id === fileId) ?? mainFile(movie.files)
-  const audios = audioChoices(file)
-  const subs = subtitleChoices(file)
-  const playing = activeAudio(audios, file, audio)
-  const activeSub = subs.find((s) => s.number === subtitle)
-  const video: MenuEntry[] = files.length > 1
-    ? [{ group: 'Video' }, ...files.map((f) => ({ label: [videoLabel(f), f.edition].filter(Boolean).join(' · '), checked: f.id === file?.id, onSelect: () => { onFile(f.id); onSubtitle(undefined, subs) } })), 'separator' as const]
-    : []
-  return (
-    <>
-      {subs.length > 0 && <LabelledMenu label="Subtitles" selection="single" triggerLabel={`Subtitles: ${activeSub?.label ?? 'Off'}`} icon={<SubtitlesIcon />}
-        items={[{ label: 'Off', checked: !activeSub, onSelect: () => onSubtitle(undefined, subs) }, ...subs.map((s) => ({ label: s.label, checked: s.number === subtitle, onSelect: () => onSubtitle(s.number, subs) }))]} />}
-      {audios.length > 1 && <LabelledMenu label="Audio" selection="single" triggerLabel={`Audio: ${playing?.label ?? ''}`} icon={<AudioIcon />}
-        items={audioItems(audios, playing, file, onAudio)} />}
-      <LabelledMenu label="More" menuLabel="More Actions" items={[...video, ...more]} icon={<DotsIcon />} />
-    </>
-  )
-}
+/** Subtitles in a "…", with the list of them. */
+export const subtitleChoice = (choices: SubtitleChoice[], current: number | undefined, onPick: (n: number | undefined) => void): MenuEntry =>
+  ({ label: 'Subtitles', value: choices.find((c) => c.number === current)?.label ?? 'Off', icon: <SubtitlesIcon />, items: subtitleItems(choices, current, onPick) })

@@ -51,11 +51,11 @@ interface DrawerProps {
       down still close. */
   onEscape?: () => void
   /** The view's actions in the header: at the right of a bottom sheet's header (the Watch Party room's Settings), before the
-      close X of a side or modal panel (the episode details' Previous and Next). */
+      close X of a side or modal panel (the season details' Previous and Next), and round at the top right of a page or a floating sheet (a title's "…"). */
   actions?: ReactNode
   /** "float" draws no header row: the content runs to the top edge (a picture) and the controls float over it. A bottom
       sheet gets a grab pill and a round X at its top left (a title page in a sheet); a side or modal panel gets its
-      `actions` and a round X at its top right (the episode details). The title stays the dialog's name. */
+      `actions` and a round X at its top right (the season details). The title stays the dialog's name. */
   head?: 'row' | 'float'
   /** With `head="float"`: a bottom sheet has its X at the top right too, for a panel whose top left is for `back`. */
   closeEnd?: boolean
@@ -148,11 +148,13 @@ export function Drawer({ title, onClose: onClosed, unsaved = false, children, cl
           <header ref={head} className="drawer-head--float">
             <button type="button" className="icon-btn drawer-back drawer-float-x" data-material="control" aria-label="Back" onClick={onClose}><BackIcon /></button>
             <h1 id={titleId} className="sr">{title}</h1>
+            {actions && <span className="drawer-float-end">{actions}</span>}
           </header>
         ) : bottom && headKind === 'float' && !closeEnd ? (
           <header ref={head} className="drawer-head--float">
             <button type="button" className="icon-btn drawer-close drawer-float-x" data-material="control" aria-label="Close" onClick={onClose}><CloseIcon /></button>
             <h1 id={titleId} className="sr">{title}</h1>
+            {actions && <span className="drawer-float-end">{actions}</span>}
           </header>
         ) : bottom && headKind !== 'float' ? (
           <header ref={head} className="drawer-head drawer-head--sheet">

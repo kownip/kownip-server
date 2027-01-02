@@ -19,6 +19,3 @@ export function StateMark({ release }: { release: Release }) {
   if (state === 'none') return null
   return <span className="cal-mark" data-state={state} aria-hidden="true">{state === 'watched' && <CheckIcon />}</span>
 }
-
-/** Where a click on a release goes: the title page with the hero folded, so the season and the episode are in view. */
-export const OPEN_EPISODE = { collapseHero: true } as const

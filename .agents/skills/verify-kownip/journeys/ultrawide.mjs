@@ -1,5 +1,5 @@
-// Feature map: features/ultrawide.md. At 21:9 and wider, Home's hero and a title's hero are the page's backdrop, edge to
-// edge: a soft blurred copy of the art on the left, the sharp art on the right. The journey walks a user's path (Home,
+// Feature map: features/ultrawide.md. At 21:9 and wider, Home's hero and the top of a title are the page's backdrop, edge to
+// edge. Home has a soft blurred copy of the art on the left and the sharp art on the right; a title has its picture over the whole width. The journey walks a user's path (Home,
 // open a title, scroll, the More menu, a title from "More from", Back) and checks what the screen shows at each stop.
 // Run: node <skill>/bin/verify-kownip.mjs drive ultrawide            (Chrome)
 //      node <skill>/bin/verify-kownip.mjs drive ultrawide --webkit   (Playwright's WebKit)
@@ -48,46 +48,37 @@ export default async function ({ open, app, expect, step, evidence, saveJson, we
     for (let i = 0; i < 30 && !(await card.count()); i++) { await page.mouse.wheel(0, 600); await page.waitForTimeout(250) }
     await card.scrollIntoViewIfNeeded()
     await card.click({ position: { x: 16, y: 16 } }) // a corner of the poster: its centre holds the Play disc
-    const hero = page.locator('.td .hero')
+    const hero = page.locator('.tt-hero')
     await expect(hero).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Play' })).toBeVisible()
+    await expect(hero.getByRole('button', { name: /^(Play|Resume)/ })).toBeVisible()
     await expect(page).toHaveURL(/#\/title\//)
     step(`uw-open ${size}: ${page.url()}`)
 
-    // uw-layout: the title's hero runs edge to edge with no card corners, and the soft layer is the pre-blurred picture
-    // (no CSS blur filter, which Safari draws tile by tile).
-    const wide = page.locator('.td .hero-fill > .hero-wide-blur')
-    await expect.poll(() => wide.evaluate((el) => ({ data: getComputedStyle(el).backgroundImage.startsWith('url("data:'), filter: getComputedStyle(el).filter })), { timeout: 15_000 })
-      .toEqual({ data: true, filter: 'none' })
+    // uw-layout: the top of the title runs edge to edge with no card corners, and so does its picture.
+    const picture = page.locator('.tt-hero .reel img[data-scene="shown"]')
+    await expect(picture).toBeVisible({ timeout: 15_000 })
     const heroBox = await box(hero)
     expect(Math.round(heroBox.width)).toBe(viewport.width)
     expect(await hero.evaluate((el) => getComputedStyle(el).borderRadius)).toBe('0px')
-    // The page's body is at most 2200px wide (--page-w) and centred: the hero's text and the sections share its left edge.
+    const reel = await box(page.locator('.tt-hero .reel'))
+    expect([Math.round(reel.x), Math.round(reel.width)]).toEqual([0, viewport.width])
+    // The page's body is at most 2200px wide (--page-w) and centred: the words at the top and the sections share its left edge.
     const bodyLeft = (viewport.width - 2200) / 2
-    for (const part of ['.td .hero-copy h1', '.td-sec h2', '.td-sec .hm-row > .hm-card']) {
+    for (const part of ['.tt-copy h1', '.td-sec h2', '.trailer-list > li', '.td-sec .hm-row > .hm-card']) {
       const loc = page.locator(part).first()
       if (await loc.count()) expect(Math.round((await box(loc)).x), part).toBe(bodyLeft)
     }
     await page.waitForTimeout(800) // the fill's fade-in
     await evidence(page, `uw-layout-${size}`)
 
-    // uw-seams: the blurred backdrop has no hard column. The area is left of the sharp art and above the title art.
-    const picture = await box(page.locator('.td .hero-fill > .hero-picture'))
-    const copyTop = (await box(page.locator('.td .hero-copy h1'))).y
-    const blurArea = { x: 0, y: heroBox.y + 60, width: Math.max(0, picture.x - 40), height: Math.max(0, copyTop - heroBox.y - 80) }
-    expect(blurArea.width * blurArea.height).toBeGreaterThan(40_000)
-    let m = await look([['blur', 'edges', blurArea]])
-    step(`uw-seams ${size}: ${JSON.stringify(m)}`)
-    expect(m.blur.worst, `a hard column at x=${m.blur.at} in the blurred backdrop`).toBeLessThan(Math.max(1.5, m.blur.typical * 6))
-
     // uw-glass: hover the glass buttons over the backdrop, then leave them; no black square stays behind a button.
-    const buttons = { back: hero.getByRole('button', { name: 'Back', exact: true }), more: hero.getByRole('button', { name: 'More Actions', exact: true }), watched: hero.getByRole('button', { name: 'Set Watched', exact: true }) }
+    const buttons = { back: hero.getByRole('button', { name: 'Back', exact: true }), more: hero.getByRole('button', { name: 'More Actions', exact: true }) }
     for (const b of Object.values(buttons)) await b.hover()
     await page.mouse.move(viewport.width / 2, heroBox.y + 40)
     await page.waitForTimeout(400)
     const jobs = []
     for (const [name, b] of Object.entries(buttons)) jobs.push([name, 'corners', await box(b)])
-    m = await look(jobs)
+    let m = await look(jobs)
     step(`uw-glass ${size}: ${JSON.stringify(m)}`)
     await evidence(page, `uw-glass-${size}`)
     for (const [name, gap] of Object.entries(m)) expect(gap, `the ${name} button's corner is darker than the page around it`).toBeLessThan(25)
@@ -110,9 +101,9 @@ export default async function ({ open, app, expect, step, evidence, saveJson, we
     if (room > 100) await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(before + 100)
     else step(`uw-scroll ${size}: the page is ${room}px taller than the window, nothing to scroll`)
     await page.waitForTimeout(300)
-    const pic = await box(page.locator('.td .hero-fill > .hero-picture'))
+    const pic = await box(page.locator('.tt-hero .reel'))
     const header = await box(page.locator('.hm-bar').first())
-    const shown = { x: pic.x + pic.width * 0.4, y: header.y + header.height + 20, width: pic.width * 0.5, height: Math.min(300, pic.y + pic.height - header.y - header.height - 60) }
+    const shown = { x: pic.x + pic.width * 0.4, y: header.y + header.height + 20, width: pic.width * 0.5, height: Math.min(300, pic.y + pic.height * 0.7 - header.y - header.height - 20) }
     expect(shown.height).toBeGreaterThan(80)
     m = await look([['art', 'mean', shown]])
     step(`uw-scroll ${size}: scrollY=${await page.evaluate(() => scrollY)} ${JSON.stringify(m)}`)
@@ -126,10 +117,10 @@ export default async function ({ open, app, expect, step, evidence, saveJson, we
       const name = await first.locator('.hm-t').innerText() // the button's own text starts with the poster's badges
       await first.scrollIntoViewIfNeeded()
       await first.click()
-      await expect(page.locator('.td .hero')).toHaveAttribute('aria-label', name)
+      await expect(page.locator('.tt-hero')).toHaveAttribute('aria-label', name)
       step(`uw-more ${size}: opened ${name}`)
-      await page.locator('.td .hero').getByRole('button', { name: 'Back', exact: true }).click()
-      await expect(page.locator('.td .hero')).toHaveAttribute('aria-label', TITLE)
+      await page.locator('.tt-hero').getByRole('button', { name: 'Back', exact: true }).click()
+      await expect(page.locator('.tt-hero')).toHaveAttribute('aria-label', TITLE)
     } else step(`uw-more ${size}: not verified, the title has no "More from" row`)
     await saveJson(`uw-${size}-${engine}`, { size, engine, url: page.url() })
     await page.context().close()

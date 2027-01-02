@@ -195,7 +195,7 @@ test('a phone that turns keeps the open title, its dialog and the typed text', a
   const turn = phone()
   moss({ 'GET /api/v1/auth/me': () => json(200, viewer) })
   renderAt('/title/t1')
-  fireEvent.click(await screen.findByRole('button', { name: /^More/ }))
+  fireEvent.click((await screen.findAllByRole('button', { name: 'More Actions' })).at(-1)!)
   fireEvent.click(await screen.findByRole('menuitem', { name: 'Report a Problem' }))
   fireEvent.change(screen.getByRole('textbox', { name: /Note/ }), { target: { value: 'The sound is late' } })
   turn(false)
@@ -251,18 +251,18 @@ function renderInBrowserAgain() {
 /** Until the open layers have their history entries. */
 const layers = (count: number) => waitFor(() => expect((window.history.state as { kowLayer?: number }).kowLayer ?? 0).toBe(count))
 
-test('phone: browser Back closes the card of a search result and keeps the search', async () => {
+test('phone: browser Back from the title of a search result leads to the same search', async () => {
   phone()
   const hit = { id: 'm9', kind: 'movie', title: 'Harvest Moon', year: 2020, library_id: 'l1', library_name: 'Movies' }
   vi.stubGlobal('fetch', vi.fn(async (url: string) => {
     if (url === '/api/v1/auth/me') return json(200, viewer)
-    if (url === '/api/v1/items/m9') return json(200, { kind: 'movie', movie: { ...hit, files: [], genres: [], ratings: [] } })
+    if (url === '/api/v1/items/m9') return json(200, { kind: 'movie', movie: { ...hit, files: [], genres: [], ratings: [], spoken_languages: [], production_companies: [], production_countries: [], keywords: [] } })
     return url.startsWith('/api/v1/search?') ? json(200, { items: [hit] }) : json(200, { items: [] })
   }))
   renderInBrowser('/search?q=harvest')
   fireEvent.click(await screen.findByText('Harvest Moon'))
-  await layers(1)
-  expect(document.querySelectorAll('dialog[open]')).toHaveLength(1)
+  await waitFor(() => expect(window.location.hash).toBe('#/title/m9'))
+  await waitFor(() => expect(document.querySelectorAll('dialog[open]')).toHaveLength(1))
   act(() => window.history.back())
   await waitFor(() => expect(document.querySelector('dialog[open]')).toBeNull())
   expect(window.location.hash).toBe('#/search?q=harvest')
@@ -294,7 +294,7 @@ function tabletWindow() {
   }))
   return (now: boolean) => act(() => { wide = now; heard.forEach((tell) => tell()) })
 }
-const pages = () => [...document.querySelectorAll('dialog[open] > .drawer')].map((el) => (el.matches('.drawer-page') ? el.matches('.td-sheet') ? 'episode' : 'title' : 'other'))
+const pages = () => [...document.querySelectorAll('dialog[open] > .drawer')].map((el) => (el.matches('.drawer-page') ? el.matches('.ep') ? 'episode' : 'title' : 'other'))
 const back = () => act(() => window.history.back())
 
 test('tablet: a title and an episode are pages in a row, and browser Back goes one step at a time', async () => {
@@ -340,7 +340,7 @@ test('tablet: a link to an episode opens it over its title, and the title alone 
   moss({ 'GET /api/v1/auth/me': () => json(200, viewer) })
   renderInBrowser('/title/t1?episode=t1-s2-e5')
   await waitFor(() => expect(pages()).toEqual(['title', 'episode']))
-  fireEvent.click(document.querySelector('.td-sheet .drawer-back')!)
+  fireEvent.click(document.querySelector('.ep .drawer-back')!)
   await waitFor(() => expect(pages()).toEqual(['title']))
   await layers(0)
   cleanup()

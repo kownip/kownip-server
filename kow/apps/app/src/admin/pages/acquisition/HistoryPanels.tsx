@@ -12,7 +12,7 @@ import { DataTable, PhoneCell, type DataTableColumn } from '../../components/Dat
 import { useTablePrefs } from '../../components/tablePrefs'
 import { PageSizeMenu, rowsPerPage, usePageSize } from '../../components/PageSizeMenu'
 import { episodeLabel, episodeSort, historySummary, rowDate, targetTitle } from './queueModel'
-import { BLOCKED_TABLE, HISTORY_TABLE } from './tables'
+import { BLOCKED_TABLE, FIRST_ROWS, HISTORY_TABLE } from './tables'
 import { ACT_COLUMN, EPISODE_COLUMN, EpisodeCell, FORMATS_COLUMN, FormatsCell, Part, QUALITY_COLUMN, QualityCell, ReleaseCell, Summary, TITLE_COLUMN, TitleCell, formatScore, formatsTitle } from './DownloadCells'
 import { momentText } from '../../dates'
 
@@ -197,8 +197,7 @@ export function BlocklistPanel() {
   const indexerName = useIndexerName()
   const blockPrefs = useTablePrefs(BLOCKED_TABLE, [])
   const blocked = blockedQ.data?.items ?? []
-  const [size, setSize] = usePageSize(25)
-  // Every entry, not only the page on screen: a selection stays when the page changes.
+  // Every entry, not only the rows on screen.
   const select = useRowSelection(blocked.map((b) => b.id))
   const selectedCount = select.selection.size
   const [details, setDetails] = useState<Blocked | null>(null)
@@ -294,7 +293,7 @@ export function BlocklistPanel() {
       </Toolbar>
       <DataTable className="dl-table dt-flat" rows={blocked} columns={blockColumns} phoneColumns={BLOCKED_PHONE} rowKey={(b) => b.id} label="Blocklist" prefs={blockPrefs}
         selectedIds={select.selection} onRowSelect={select.selectRow} onRowLongPress={select.longPressRow} selecting={select.selecting} plainClickOpens onRowOpen={phone ? (id) => setDetails(blocked.find((b) => b.id === id) ?? null) : undefined} onOrderChange={select.rememberOrder}
-        pageSize={rowsPerPage(size)} pagerExtra={<PageSizeMenu noun="Entries" size={size} onChange={setSize} />} loading={blockedQ.isPending} initialSort={{ id: 'when', dir: 'desc' }} />
+        firstRows={FIRST_ROWS} loading={blockedQ.isPending} initialSort={{ id: 'when', dir: 'desc' }} />
       {details && <BlockedDetails entry={details} onRemove={(from) => askRemove([details.id], from)} onClose={() => setDetails(null)} />}
       {removing.length > 0 && (
         <ConfirmDialog

@@ -8,7 +8,7 @@ import { AuthProvider, ToastProvider } from '@kow/shared'
 import { PlayContext } from '../player/context'
 import { SessionContext, type WatchPartySession } from '../watch-party/session'
 import { WatchPartyContext } from '../watch-party/useWatchParty'
-import { TitleDetail } from './TitleDetail'
+import { LibraryTitle } from './testTitle'
 import { type LoadedTitle, loadSeriesEpisodes } from '../queries/titleCalls'
 import { ReleaseSearch, splitRelease } from './ReleaseSearch'
 import { searchTiming } from './searches'
@@ -78,7 +78,7 @@ function mount(title: LoadedTitle) {
           <ToastProvider>
             <SessionContext.Provider value={session}>
               <PlayContext.Provider value={vi.fn()}>
-                <WatchPartyContext.Provider value={null}><TitleDetail title={title} startCollapsed={false} /></WatchPartyContext.Provider>
+                <WatchPartyContext.Provider value={null}><LibraryTitle title={title} /></WatchPartyContext.Provider>
               </PlayContext.Provider>
             </SessionContext.Provider>
           </ToastProvider>
@@ -108,12 +108,13 @@ const openRowMenu = async (title: string) => {
 
 const phoneWidth = () => vi.stubGlobal('matchMedia', vi.fn((query: string) => ({ matches: query.includes('max-width'), media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() })))
 
-test('phone: a film\u2019s More menu has one automatic search (Search Movie), then Manual Search', async () => {
+test('phone: a film\u2019s "…" has one automatic search (Search Movie), then Manual Search', async () => {
   phoneWidth()
   server(true)
   mount(movie)
-  fireEvent.click(await screen.findByRole('button', { name: 'More' }))
+  fireEvent.click((await screen.findAllByRole('button', { name: 'More Actions' })).at(-1)!)
   const menu = await screen.findByRole('menu', { name: 'More Actions' })
+  await within(menu).findByRole('menuitem', { name: 'Search Movie' })
   const labels = within(menu).getAllByRole('menuitem').map((m) => m.textContent?.trim())
   expect(labels.filter((l) => /Search/.test(l ?? ''))).toEqual(['Search Movie', 'Manual Search'])
   expect(labels).not.toContain('Search')
@@ -136,12 +137,11 @@ test('phone: the episode sheet\u2019s Search shows Searching… until moss answe
   const sheet = await screen.findByRole('dialog', { name: 'S1 · E2' })
   fireEvent.click(within(sheet).getByRole('button', { name: 'Search' }))
   const busy = await within(sheet).findByRole('button', { name: 'Searching' })
-  expect(busy).toBeDisabled()
   fireEvent.click(busy)
   expect(moss.posts()).toHaveLength(1)
   answer(json([200, { outcome: 'no_results', reasons: [], releases_found: 0, indexers_asked: 2 }]))
   await waitFor(() => expect(toastText()).toBe('No releases found'))
-  expect(within(sheet).getByRole('button', { name: 'Search' })).toBeEnabled()
+  await within(sheet).findByRole('button', { name: 'Search' })
 })
 
 test('the selected row\u2019s Search turns into Searching while it runs, and the row shows no lane at the right', async () => {
@@ -203,25 +203,24 @@ const qualityList: Record<string, Answer> = { 'GET /api/v1/admin/qualities': [20
   { key: 'cam', name: 'CAM' }, { key: 'hdtv-720p', name: 'HDTV-720p' }, { key: 'webdl-1080p', name: 'WEBDL-1080p' },
 ] }] }
 
-test('Manual Search: quality, name, language and size come first, then the group, the indexer and the numbers', async () => {
+/** A row of the table, by its release. */
+const releaseRow = (title: string) => screen.getByRole('button', { name: `Grab ${title}` }).closest('tr')!
+const chips = (title: string) => within(within(releaseRow(title)).getByRole('list', { name: 'Details' })).getAllByRole('listitem').map((li) => li.textContent)
+const titles = () => screen.getAllByRole('button', { name: /^Grab / }).map((b) => b.textContent)
+
+test('Manual Search: the whole name comes first, then the quality; the group, the indexer, the languages and the formats are chips, and a refusal says why in the row', async () => {
   server(true, qualityList)
   mountModal(vi.fn(async () => ({ ...found, releases: found.releases.map((r, i) => (i ? r : { ...r, title: 'Ashfall.S01E02.1080p.WEB-VARYG' })) })))
   const table = await screen.findByRole('table')
-  expect(within(table).getAllByRole('columnheader').map((th) => th.textContent))
-    .toEqual(['Quality', 'Release', 'Language', 'Size', 'Group', 'Indexer', 'Age', 'Score', 'Peers', 'Verdict', 'Grab'])
-  const cells = (name: string) => within(within(table).getByRole('button', { name }).closest('tr')!).getAllByRole('cell')
-  const torrent = cells('Ashfall.S01E02.1080p.WEB-VARYG')
-  await waitFor(() => expect(torrent[0]!.textContent).toBe('WEBDL-1080p'))
-  // The name is without its group, which has a column; a press on it shows all of it.
-  expect(within(torrent[1]!).getByRole('button').textContent).toBe('Ashfall.S01E02.1080p.WEB')
-  expect(torrent[1]!.querySelector('.rs-name-pop')).toHaveTextContent('Ashfall.S01E02.1080p.WEB-VARYG')
-  expect(torrent[2]!.textContent).toBe('German, English')
-  expect(torrent[4]!.textContent).toBe('VARYG')
+  expect(within(table).getAllByRole('columnheader').map((th) => th.textContent)).toEqual(['Release', 'Quality', 'Size', 'Age', 'Score', 'Peers'])
+  const torrent = releaseRow('Ashfall.S01E02.1080p.WEB-VARYG')
+  await waitFor(() => expect(within(torrent).getAllByRole('cell')[1]!).toHaveTextContent('WEBDL-1080p, accepted'))
   // This list has both protocols, so each row says its own.
-  expect(torrent[5]!.textContent).toBe('Alphatorrent')
-  expect(cells('Ashfall.S01E02.720p.HDTV')[5]!.textContent).toBe('Betanzb')
-  // The verdict is the last cell before Grab.
-  expect(cells('Ashfall.S01E02.CAM')[9]!.querySelector('button')).toHaveAttribute('aria-label', 'Refused: 1 reason')
+  expect(chips('Ashfall.S01E02.1080p.WEB-VARYG')).toEqual(expect.arrayContaining(['VARYG', 'Alpha · torrent', 'German, English', 'Repack +10', 'Bad group -5']))
+  expect(chips('Ashfall.S01E02.720p.HDTV')).toContain('Beta · nzb')
+  const refused = releaseRow('Ashfall.S01E02.CAM')
+  expect(within(refused).getByRole('list', { name: 'Refused' })).toHaveTextContent('Quality not wanted')
+  expect(within(torrent).queryByRole('list', { name: 'Refused' })).toBeNull()
 })
 
 test('Manual Search: a list with one protocol does not name it, and has no Peers without a torrent', async () => {
@@ -249,47 +248,43 @@ test('Manual Search: the table opens sorted by Score, best first', async () => {
   await screen.findByRole('table')
   expect(screen.getByRole('button', { name: 'Score' }).closest('th')).toHaveAttribute('aria-sort', 'descending')
   expect(screen.getByRole('button', { name: 'Quality' }).closest('th')).not.toHaveAttribute('aria-sort')
-  const scores = () => screen.getAllByRole('row').slice(1).map((row) => within(within(row).getAllByRole('cell')[7]!).getByRole('button').textContent)
-  expect(scores()).toEqual(['5', '0', '0'])
+  expect(titles()[0]).toBe('Ashfall.S01E02.1080p.WEB')
   fireEvent.click(screen.getByRole('button', { name: 'Score' }))
-  expect(scores()).toEqual(['0', '0', '5'])
+  expect(titles().at(-1)).toBe('Ashfall.S01E02.1080p.WEB')
 })
 
-test('Manual Search: the Quality column sorts by its place in moss\'s list', async () => {
+test('Manual Search: the Quality column sorts by its place in moss\'s list, best first', async () => {
   server(true, qualityList)
   mountModal()
   await screen.findByRole('table')
-  const qualities = () => screen.getAllByRole('row').slice(1).map((row) => within(row).getAllByRole('cell')[0]!.textContent)
+  await waitFor(() => expect(releaseRow('Ashfall.S01E02.720p.HDTV')).toHaveTextContent('HDTV-720p'))
   const column = screen.getByRole('button', { name: 'Quality' })
-  await waitFor(() => expect(within(screen.getAllByRole('row')[1]!).getAllByRole('cell')[0]!.textContent).toBe('WEBDL-1080p'))
-  // The list is worst first, so ascending puts the worst quality on top.
-  fireEvent.click(column)
-  expect(column.closest('th')).toHaveAttribute('aria-sort', 'ascending')
-  expect(qualities()).toEqual(['HDTV-720p', 'WEBDL-1080p', 'WEBDL-1080p'])
   fireEvent.click(column)
   expect(column.closest('th')).toHaveAttribute('aria-sort', 'descending')
-  expect(qualities()).toEqual(['WEBDL-1080p', 'WEBDL-1080p', 'HDTV-720p'])
+  expect(titles().at(-1)).toBe('Ashfall.S01E02.720p.HDTV')
+  fireEvent.click(column)
+  expect(column.closest('th')).toHaveAttribute('aria-sort', 'ascending')
+  expect(titles()[0]).toBe('Ashfall.S01E02.720p.HDTV')
 })
 
-test('Manual Search: the Language column lists the languages of each release and sorts by them', async () => {
+test('Manual Search: what has no column of its own is in the Sort list; a release with no languages goes last both ways', async () => {
   server(true)
   mountModal()
   await screen.findByRole('table')
-  const languages = () => screen.getAllByRole('row').slice(1).map((row) => within(row).getAllByRole('cell')[2]!.textContent)
-  expect(languages()).toEqual(['German, English', 'French', '—'])
-  const column = screen.getByRole('button', { name: 'Language' })
-  fireEvent.click(column)
-  expect(column.closest('th')).toHaveAttribute('aria-sort', 'ascending')
-  expect(languages()).toEqual(['French', 'German, English', '—'])
-  fireEvent.click(column)
-  // A release with no languages goes last both ways.
-  expect(languages()).toEqual(['German, English', 'French', '—'])
+  fireEvent.click(screen.getByRole('button', { name: /^Sort/ }))
+  fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Language' }))
+  expect(titles()).toEqual(['Ashfall.S01E02.720p.HDTV', 'Ashfall.S01E02.1080p.WEB', 'Ashfall.S01E02.CAM'])
+  fireEvent.click(screen.getByRole('button', { name: 'Order: ascending' }))
+  expect(titles()).toEqual(['Ashfall.S01E02.1080p.WEB', 'Ashfall.S01E02.720p.HDTV', 'Ashfall.S01E02.CAM'])
 })
 
-test('Manual Search: an accepted release grabs at once, with the target, and its row shows it is grabbed', async () => {
+test('Manual Search: a press on a release asks first, then grabs it with the target, and its row shows it is grabbed', async () => {
   const moss = server(true, { 'POST /api/v1/admin/grabs': [201, { id: 'gr1', release_title: 'Ashfall.S01E02.1080p.WEB', client_name: 'qBittorrent' }] })
   mountModal()
   fireEvent.click(await screen.findByRole('button', { name: 'Grab Ashfall.S01E02.1080p.WEB' }))
+  const ask = await screen.findByRole('alertdialog', { name: 'Grab This Release?' })
+  expect(moss.posts()).toEqual([])
+  fireEvent.click(within(ask).getByRole('button', { name: 'Grab' }))
   await screen.findByRole('button', { name: 'Grabbed Ashfall.S01E02.1080p.WEB' })
   expect(screen.getByRole('button', { name: 'Grabbed Ashfall.S01E02.1080p.WEB' })).toBeDisabled()
   expect(moss.posts()).toEqual([{ method: 'POST', path: '/api/v1/admin/grabs', body: {
@@ -365,5 +360,4 @@ test('Manual Search is a modal on a wide screen and a bottom sheet with a grab b
   expect(head).toHaveTextContent('Ashfall · S1 E2')
   expect(within(head).getByRole('button', { name: 'Search Again' })).toBeTruthy()
   await screen.findByRole('table')
-  expect(sheet.querySelector('.rs-scroll .rs-grab-col')).toBeTruthy()
 })
