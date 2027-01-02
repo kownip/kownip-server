@@ -105,8 +105,8 @@ html[data-reduced-motion] .drawer.drawer-bottom { scale: none; }
 .drawer-head--float { position: absolute; z-index: 2; top: 10px; left: 10px; touch-action: none; }
 /* Scrolled content passes under the X: a fade of the ground across the sheet's top edge keeps the two apart, so words
    are not cut by the button. Not glass, and nothing at rest, where the picture runs to the edge. */
-:is(.drawer-bottom, .drawer-page) .drawer-head--float:not(.drawer-head--float-end)::before { content: ''; position: absolute; z-index: -1; top: -10px; left: -10px; width: 100vw; height: 76px; background: linear-gradient(180deg, var(--ground) 30%, color-mix(in srgb, var(--ground) 80%, transparent) 65%, transparent); opacity: 0; pointer-events: none; transition: opacity var(--dur-fast) var(--ease-soft); }
-:is(.drawer-bottom, .drawer-page) .drawer-head--float:not(.drawer-head--float-end)[data-scrolled]::before { opacity: 1; }
+:is(.drawer-bottom, .drawer-page) .drawer-head--float::before { content: ''; position: absolute; z-index: -1; top: -10px; left: -10px; width: 100vw; height: 76px; background: linear-gradient(180deg, var(--ground) 30%, color-mix(in srgb, var(--ground) 80%, transparent) 65%, transparent); opacity: 0; pointer-events: none; transition: opacity var(--dur-fast) var(--ease-soft); }
+:is(.drawer-bottom, .drawer-page) .drawer-head--float[data-scrolled]::before { opacity: 1; }
 .drawer .drawer-float-x[data-material] { margin: 0; border-radius: var(--radius-control); color: var(--text); }
 /* Float: the body starts at the panel's top edge (the content runs under the floating buttons); each variant keeps its own
    side and bottom padding, so content can bleed to the edges with a negative margin of that padding. */
@@ -115,6 +115,11 @@ html[data-reduced-motion] .drawer.drawer-bottom { scale: none; }
    keeps its side padding; the picture at its top bleeds past it. */
 .drawer-head--float-end { left: auto; right: 14px; top: 14px; display: flex; align-items: center; gap: 8px; }
 .drawer-head--float-end .icon-btn { margin: 0; }
+.drawer-bottom .drawer-head--float-end::before { left: auto; right: -14px; top: -14px; }
+/* With a Back the row is as wide as the panel, and only its buttons take the pointer. */
+.drawer-head--float-end:has(> .drawer-back) { left: 14px; justify-content: flex-end; pointer-events: none; }
+.drawer-head--float-end > * { pointer-events: auto; }
+.drawer .drawer-head--float-end > .drawer-back[data-material] { margin-right: auto; }
 .drawer-float { overflow: hidden; }
 /* Its grab bar floats over the top of the content, a pill like the phone's home indicator. No hairline on its top
    edge: the pill and the rounded corners mark the sheet. */

@@ -2202,6 +2202,9 @@ pub struct RequestOptions {
     /// Whether the caller may pick the options beyond the library and the
     /// seasons (`request_advanced`). Without it the lists below are empty.
     pub advanced: bool,
+    /// Whether the caller's request waits for an administrator. Else it is
+    /// searched at once.
+    pub needs_approval: bool,
     /// The libraries of the title's kind the caller may see, by name.
     pub libraries: Vec<LibraryChoice>,
     /// The quality profiles, by name.
@@ -2715,6 +2718,11 @@ impl Requests {
 
     fn approval(&self) -> bool {
         self.approval.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    /// Whether a request that `actor` makes now waits for an administrator.
+    fn needs_approval(&self, actor: &Actor) -> bool {
+        !actor.is_admin && self.approval()
     }
 
     /// The request art kinds (see [`REQUEST_ART`]) stored for each of the
@@ -3281,7 +3289,7 @@ impl Requests {
         let mut episodes = new.episodes;
         episodes.sort_unstable();
         episodes.dedup();
-        let wanted = actor.is_admin || !self.approval();
+        let wanted = !self.needs_approval(actor);
         let now = Timestamp::now();
         let template = RequestRecord {
             id: String::new(),
@@ -3687,6 +3695,7 @@ impl Requests {
             metadata_id: metadata_id.to_string(),
             kind: title.kind.clone(),
             advanced,
+            needs_approval: self.needs_approval(actor),
             libraries,
             profiles,
             clients,

@@ -38,8 +38,8 @@ export const searchCatalog = ({ q, kinds, libraryId, limit, cursor }: SearchPara
     ? api.get('/api/v1/search', { query: { q: searchText(q), kind: kinds?.length ? [kinds.join(',')] : undefined, library_id: libraryId || undefined, limit: limit || undefined, cursor: cursor || undefined } })
     : Promise.resolve({ items: [], next_cursor: null })
 
-/** A poster URL a page can load: moss paths get the API base, provider URLs (discovery hits) stay as they are. With
-    `width`, a moss picture is asked for at that width (see images.ts). */
+/** A poster URL a page can load: moss paths get the API base, provider URLs (discovery hits) stay on their host. With
+    `width`, the picture is asked for at that width (see images.ts). */
 export function posterSrc(url: string | undefined, apiBase: string, width?: number): string | undefined {
   if (!url) return undefined
   const src = /^https?:\/\//.test(url) ? url : `${apiBase}${url}`
@@ -68,6 +68,12 @@ export const getTitleMetadata = (id: string) => api.get('/api/v1/metadata/{id}',
 /** A film's or series' stored record with what its provider says now: a backdrop, the cast and crew, the ids and the
     seasons. moss asks the provider, so it can be slow or fail. */
 export const getTitleDetails = (id: string) => api.get('/api/v1/metadata/{id}/details', { path: { id } })
+
+/** A season of a series with its episodes, as its provider lists them: also of a series that no library has. */
+export const getTitleSeason = (id: string, number: number) => api.get('/api/v1/metadata/{id}/seasons/{number}', { path: { id, number } })
+
+/** What TMDB recommends beside a film or series, as search hits. */
+export const listSimilarTitles = (id: string) => api.get('/api/v1/metadata/{id}/similar', { path: { id } })
 
 export type SettingArea = ApiAnswer<'get', '/api/v1/search/areas'>['items'][number]
 type SettingAreaKey = SettingArea['keys'][number]

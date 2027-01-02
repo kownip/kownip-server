@@ -27,7 +27,7 @@ episode opens its own page).
 - `ta-details-open` from search, a held title (Breaking Bad) opens the details dialog, and its Open link opens the
   title page.
 
-Request…, Quick request and Cancel request are in [search-request.md](./search-request.md): a fresh run has
+Request, its options and Cancel request are in [search-request.md](./search-request.md): a fresh run has
 acquisition off, so the title page has no request entries.
 
 ## How to get to it (user POV)
@@ -55,7 +55,7 @@ Last result: desktop passes (2026-12-23), `--phone` passes (2026-12-19).
   `about:blank`. The journey presses Escape only while a menu or another dialog is open.
 - On a phone the title page is itself a dialog, so a new dialog is "one more dialog than before", not "a dialog".
 - On a phone a mouse click on Open in the details bottom sheet does nothing (the sheet's drag handle is on the card
-  head, `RequestCard.tsx:198`); a tap works. The journey taps.
+  head); a tap works. The journey taps.
 - File info opens a dialog with no accessible name (the ARIA shows `dialog ""`), on desktop and phone.
 - App bug fixed by PR #78 (2026-12-17): both English audio rows were checked together, and the second English track
   could not be picked (the choice was keyed by language).

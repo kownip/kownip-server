@@ -1,5 +1,5 @@
-// Feature map: features/search-request.md. A title no library holds: its request card, the Request dialog, Quick
-// request and the #/discover/<id> link. It writes one request, to the run's copy only (no indexers, no clients).
+// Feature map: features/search-request.md. A title no library holds: its details window, the Request dialog, Request
+// and the #/discover/<id> link. It writes one request, to the run's copy only (no indexers, no clients).
 // Run: node <skill>/bin/verify-kownip.mjs drive search-request   (once per launch: a second run finds it requested)
 const QUERY = 'Frieren'
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -11,7 +11,7 @@ export default async function searchRequest({ page, open, app, expect, step, evi
   const viewer = await api('viewer')
   // The card's state line. It is a role="status", but a toast is one too and shows inside the dialog: the class tells
   // them apart (features/search-request.md, Gotchas).
-  const stateOf = (dialog) => dialog.locator('.rqc-state')
+  const stateOf = (dialog) => dialog.locator('.rqa-note p')
 
   step(`req-card: "${QUERY}" lists a title no library holds; it opens its request card`)
   const online = page.waitForResponse((r) => r.url().includes('/api/v1/search/online') && r.ok(), { timeout: 30000 })
@@ -27,19 +27,19 @@ export default async function searchRequest({ page, open, app, expect, step, evi
   await page.getByRole('region', { name: 'Not in your library' }).getByRole('button', { name: new RegExp(`^${esc(hit.title)}`) }).first().click()
   const card = page.getByRole('dialog', { name: hit.title })
   await expect(card).toBeVisible()
-  await expect(stateOf(card)).toHaveText('Not in your library. Not requested.')
-  await expect(card.getByRole('button', { name: 'Request…' })).toBeVisible()
-  await expect(card.getByRole('button', { name: 'Quick Request' })).toBeVisible()
+  await expect(stateOf(card)).toHaveText(/joins your library as soon as it is found\.$/)
+  await expect(card.getByRole('button', { name: /^Choose / })).toBeVisible()
+  await expect(card.getByRole('button', { name: 'Request', exact: true })).toBeVisible()
   await expect(page).toHaveURL(/#\/search\?q=/)
   await evidence(page, 'req-card')
 
-  step('req-options: as a viewer, Request… opens the Request dialog with Library only; Cancel requests nothing')
+  step('req-options: as a viewer, Choose Quality opens the Request dialog with Library only; Cancel requests nothing')
   const heading = hit.kind === 'series' ? 'Request Series' : 'Request Movie'
   const cancelled = async (p, who) => {
     const list = await (await api(who)).get('/api/v1/requests')
     expect(list.items?.some(isOpen(hit.id)) ?? false).toBe(false)
   }
-  await card.getByRole('button', { name: 'Request…' }).click()
+  await card.getByRole('button', { name: /^Choose / }).click()
   const dialog = page.getByRole('dialog', { name: heading })
   await expect(dialog).toBeVisible({ timeout: 15000 })
   await expect(dialog.getByText('Library', { exact: true })).toBeVisible()
@@ -47,14 +47,14 @@ export default async function searchRequest({ page, open, app, expect, step, evi
   await expect(dialog.getByRole('button', { name: /^More Options/ })).toHaveCount(0)
   await evidence(page, 'req-options.viewer')
   await dialog.getByRole('button', { name: 'Cancel' }).click()
-  await expect(card.getByRole('button', { name: 'Quick Request' })).toBeVisible()
+  await expect(card.getByRole('button', { name: 'Request', exact: true })).toBeVisible()
   await cancelled(page, 'viewer')
 
   step('req-options: as the admin (request_advanced), More options opens a second view; Done and Cancel go back')
   const admin = await open('admin')
   await admin.goto(app(`/discover/${hit.id}`))
   const adminCard = admin.getByRole('dialog', { name: hit.title })
-  await adminCard.getByRole('button', { name: 'Request…' }).click()
+  await adminCard.getByRole('button', { name: /^Choose / }).click()
   const adminDialog = admin.getByRole('dialog', { name: heading })
   await expect(adminDialog).toBeVisible({ timeout: 15000 })
   await adminDialog.getByRole('button', { name: /^More Options/ }).click()
@@ -64,18 +64,18 @@ export default async function searchRequest({ page, open, app, expect, step, evi
   await more.getByRole('button', { name: 'Done' }).click()
   await expect(adminDialog).toBeVisible()
   await adminDialog.getByRole('button', { name: 'Cancel' }).click()
-  await expect(adminCard.getByRole('button', { name: 'Quick Request' })).toBeVisible()
+  await expect(adminCard.getByRole('button', { name: 'Request', exact: true })).toBeVisible()
   await cancelled(admin, 'admin')
   await admin.close()
 
-  step('req-quick: Quick request creates the request; the status shows its state')
+  step('req-quick: Request creates the request; the status shows its state')
   const created = page.waitForResponse((r) => r.url().endsWith('/api/v1/requests') && r.request().method() === 'POST')
-  await card.getByRole('button', { name: 'Quick Request' }).click()
+  await card.getByRole('button', { name: 'Request', exact: true }).click()
   const res = await created
   expect(res.status()).toBeLessThan(300)
   saveJson('req-quick.post-requests', await res.json())
-  await expect(stateOf(card)).toHaveText(/^Requested\./, { timeout: 15000 })
-  await expect(card.getByRole('button', { name: 'Quick Request' })).toHaveCount(0)
+  await expect(card.getByRole('button', { name: 'Requested', exact: true })).toBeVisible({ timeout: 15000 })
+  await expect(card.getByRole('button', { name: 'Request', exact: true })).toHaveCount(0)
   const mine = await viewer.get('/api/v1/requests')
   saveJson('req-quick.get-requests', mine)
   expect(mine.items.some(isOpen(hit.id))).toBe(true)
@@ -85,8 +85,8 @@ export default async function searchRequest({ page, open, app, expect, step, evi
   await page.goto(app(`/discover/${hit.id}`))
   const linked = page.getByRole('dialog', { name: hit.title })
   await expect(linked).toBeVisible()
-  await expect(stateOf(linked)).toHaveText(/^Requested\./, { timeout: 15000 })
-  await expect(linked.getByRole('button', { name: 'Quick Request' })).toHaveCount(0)
+  await expect(linked.getByRole('button', { name: 'Requested', exact: true })).toBeVisible({ timeout: 15000 })
+  await expect(linked.getByRole('button', { name: 'Request', exact: true })).toHaveCount(0)
   await evidence(page, 'req-discover.card')
   await linked.getByRole('button', { name: 'Close' }).click()
   await expect(linked).toBeHidden()
@@ -94,7 +94,7 @@ export default async function searchRequest({ page, open, app, expect, step, evi
   await expect(page).toHaveURL(/#\/search/)
   await evidence(page, 'req-discover.closed')
 
-  step('req-cancel: Cancel request on the card cancels the open request; the card offers Quick request again')
+  step('req-cancel: Cancel request on the card cancels the open request; the card offers Request again')
   await page.goto(app(`/discover/${hit.id}`))
   const again = page.getByRole('dialog', { name: hit.title })
   const [deleted] = await Promise.all([
@@ -103,7 +103,7 @@ export default async function searchRequest({ page, open, app, expect, step, evi
   ])
   expect(deleted.status()).toBeLessThan(300)
   saveJson('req-cancel.delete-request', await deleted.json().catch(() => null))
-  await expect(again.getByRole('button', { name: 'Quick Request' })).toBeVisible({ timeout: 15000 })
+  await expect(again.getByRole('button', { name: 'Request', exact: true })).toBeVisible({ timeout: 15000 })
   expect((await viewer.get('/api/v1/requests')).items.some(isOpen(hit.id))).toBe(false)
   await evidence(page, 'req-cancel')
 }

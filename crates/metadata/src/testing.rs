@@ -973,6 +973,12 @@ impl SeriesProvider for FakeProvider {
     }
 
     async fn season(&self, external_id: &str, season_number: i64) -> Result<SeasonInfo> {
+        if self.not_configured {
+            return Err(Error::NotConfigured);
+        }
+        if self.unavailable {
+            return Err(Error::Unavailable("boom".into()));
+        }
         self.seasons
             .get(&(external_id.to_string(), season_number))
             .cloned()

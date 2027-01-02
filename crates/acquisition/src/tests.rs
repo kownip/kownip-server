@@ -2416,6 +2416,21 @@ mod request_flow {
         assert_eq!(got.options.series_type.as_deref(), Some("standard"));
     }
 
+    /// A client says before the request what happens after it.
+    #[tokio::test]
+    async fn the_options_say_whether_a_request_waits() {
+        let r = setup(profile_json()).await;
+        let bob = user("u1");
+        for (approval, by_user) in [(true, true), (false, false)] {
+            r.requests.set_approval(approval);
+            for (actor, waits) in [(&bob, by_user), (&ADMIN, false)] {
+                let title = film().metadata_id;
+                let options = r.requests.options(actor, false, &title).await.unwrap();
+                assert_eq!(options.needs_approval, waits, "{}", actor.id);
+            }
+        }
+    }
+
     #[tokio::test]
     async fn search_false_runs_no_search() {
         let r = setup(profile_json()).await;

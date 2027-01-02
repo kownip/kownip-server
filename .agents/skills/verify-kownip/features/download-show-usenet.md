@@ -40,7 +40,7 @@ with their files, so the library and the NAS do not grow. This is the series hal
 
 ## How to get to it (user POV)
 
-- Admin: search for the series, open its card under "Not in your library", Request…, choose the seasons or episodes,
+- Admin: search for the series, open its card under "Not in your library", the options button, choose the seasons or episodes,
   Request. For an anime: the title page, More actions › Edit, Episode numbering `Absolute`; then an episode's
   actions › Search (or Manual Search to see the releases). Watch Admin › Download.
 - Viewer: Search, the series, Open, the season chip, the episode's Play.

@@ -186,6 +186,9 @@
   --dur-loop: 1100ms;  /* one turn of a loading indicator, which loops while something is awaited (with --ease-in-out) */
   --dur-loop-slow: 1800ms; /* one pass of a slow sweep across a bar that fills (with --ease-in-out) */
   --dur-shimmer: 7s;   /* one turn of the light around the best title of a Discover band */
+  --dur-scene: 6s;     /* how long a scene of a title's window stays: its bar fills in this time */
+  --dur-scene-fade: 1300ms; /* one scene fading in over the one before it */
+  --dur-scene-drift: 7500ms; /* the slow zoom of a scene: its time and the fade into the next one */
   --dur-instant: 70ms;     /* an answer to a press, before anything else moves */
   --stagger-step: 120ms;   /* the delay between rows of a loading list that pulse one after another */
   /* Reduced motion (styles/base.css): the one time of every change, and the animations that can replace a component's own. */

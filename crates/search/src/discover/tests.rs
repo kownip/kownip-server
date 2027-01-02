@@ -205,6 +205,15 @@ impl Setup {
 
     async fn handler(&self, lets: Lets, sees: &[&Library]) -> Arc<Handler> {
         let client = moss_metadata::tmdb::new_client("stub", self.stub.url()).expect("client");
+        self.handler_with(client, lets, sees).await
+    }
+
+    async fn handler_with(
+        &self,
+        client: moss_metadata::tmdb::Client,
+        lets: Lets,
+        sees: &[&Library],
+    ) -> Arc<Handler> {
         let store = Arc::clone(&self.env.store) as Arc<dyn OnlineStore>;
         let sees = Sees(sees.iter().map(|library| library.id.clone()).collect());
         let mut handler = Handler::new(Arc::clone(&self.env.index))
@@ -244,8 +253,12 @@ async fn get(router: &axum::routing::Router, user: &str) -> Value {
 }
 
 async fn ask(router: &axum::routing::Router, user: &str, query: &str) -> (u16, Value) {
+    ask_for(router, user, &format!("/api/v1/discover{query}")).await
+}
+
+async fn ask_for(router: &axum::routing::Router, user: &str, target: &str) -> (u16, Value) {
     let mut request = ::http::Request::builder()
-        .uri(format!("/api/v1/discover{query}"))
+        .uri(target)
         .header("X-User", user);
     if user == "admin" {
         request = request.header("X-Admin", "1");
@@ -886,4 +899,64 @@ async fn a_cancelled_page_waits_before_it_is_tried_again() {
     scheduler.cancel_job(&job.id).await.expect("cancel");
     scheduler.until_job_idle(&job.id).await;
     assert_eq!(get(&router, "bob").await["status"], "failed");
+}
+
+/// The titles that TMDB recommends beside one are hits with a poster, out of the
+/// lists that Discover keeps.
+#[tokio::test]
+async fn similar_titles_are_hits_from_the_kept_lists() {
+    let s = Setup::new().await;
+    // In the library, which has no poster of it.
+    s.series(2).await;
+    let listed = catalogue();
+    let row = s.row(&listed[0], "series").await;
+    let film = listed.iter().find(|t| t.id == 201).expect("a film");
+    let film = s.row(film, "movie").await;
+    let router = s.router(Lets::Requests, &[&s.shows]).await;
+    let target = |id: &str| format!("/api/v1/metadata/{id}/similar");
+
+    let (status, body) = ask_for(&router, "ann", &target(&row)).await;
+    assert_eq!(status, 200, "{body}");
+    let items = body["items"].as_array().expect("items");
+    let titles: Vec<&str> = items.iter().filter_map(|i| i["title"].as_str()).collect();
+    // The list has the 20 most popular others: 2 to 21.
+    assert_eq!(titles.len(), 19, "{titles:?}");
+    assert_eq!((titles[0], titles[18]), ("Anime 3", "Anime 21"));
+    for item in items {
+        assert_eq!(item["kind"], "series");
+        assert_eq!(item["discovery"], true);
+        assert!(item["poster_url"]
+            .as_str()
+            .is_some_and(|url| url.starts_with("http")));
+    }
+    let id = items[0]["id"].as_str().expect("id");
+    assert_eq!(ask_for(&router, "ann", &target(id)).await.0, 200);
+
+    ask_for(&router, "bob", &target(&row)).await;
+    assert_eq!(s.stub.calls("/tv/1/recommendations"), 1);
+
+    let (_, films) = ask_for(&router, "ann", &target(&film)).await;
+    assert_eq!(films["items"].as_array().map(Vec::len), Some(9));
+    assert_eq!(ask_for(&router, "ann", &target("missing")).await.0, 404);
+
+    let router = s.router(Lets::RequestsForAdmins, &[&s.shows]).await;
+    assert_eq!(ask_for(&router, "ann", &target(&row)).await.0, 403);
+    assert_eq!(ask_for(&router, "admin", &target(&row)).await.0, 200);
+}
+
+/// Without a TMDB key, and while TMDB does not answer, there is no list.
+#[tokio::test]
+async fn similar_titles_need_tmdb() {
+    let s = Setup::new().await;
+    let row = s.row(&catalogue()[0], "series").await;
+    let nobody = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
+    let away = format!("http://{}", nobody.local_addr().expect("address"));
+    drop(nobody);
+    for (key, url, wanted) in [("", s.stub.url(), 503), ("stub", away.as_str(), 502)] {
+        let client = moss_metadata::tmdb::new_client(key, url).expect("client");
+        let router = routes(&s.handler_with(client, Lets::Requests, &[&s.shows]).await);
+        let target = format!("/api/v1/metadata/{row}/similar");
+        let (status, body) = ask_for(&router, "ann", &target).await;
+        assert_eq!(status, wanted, "{body}");
+    }
 }

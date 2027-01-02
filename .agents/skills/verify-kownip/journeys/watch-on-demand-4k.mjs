@@ -49,7 +49,7 @@ export default async function watchOnDemand4k({ page, open, app, expect, step, e
   await notOwned.getByRole('button', { name: new RegExp(`^${MOVIE}(?![:\\w])`) }).first().click()
   const card = adminPage.getByRole('dialog', { name: new RegExp(MOVIE) })
   await expect(card).toBeVisible()
-  await card.getByRole('button', { name: 'Request…' }).click()
+  await card.getByRole('button', { name: 'Choose Quality' }).click()
   const form = adminPage.getByRole('dialog', { name: 'Request Movie' })
   await expect(form).toBeVisible()
   await form.getByRole('button', { name: /^quality profile:/ }).click()

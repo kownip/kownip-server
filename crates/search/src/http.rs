@@ -11,7 +11,7 @@ use base64::Engine as _;
 use http::StatusCode;
 use serde::Serialize;
 
-use super::discover::{discover, Discover};
+use super::discover::{discover, similar, Discover};
 use super::online::{refusal, search_online, Online};
 use super::{
     fold, snippet, words, Cursor, Hit, Index, Query, Scope, Segment, KIND_EPISODE, KIND_LIBRARY,
@@ -20,7 +20,7 @@ use super::{
 use moss_catalog::badges::TitleBadges;
 use moss_catalog::browse::{provider_credits, BadgesJson, CreditJson, UserStateJson};
 use moss_catalog::{Store, TitleLink, TitleMetadata};
-use moss_metadata::{SeasonInfo, TitleDetails};
+use moss_metadata::{EpisodeInfo, SeasonInfo, TitleDetails};
 use moss_platform::api::{self, Failure, Level, Query as QueryString};
 use moss_platform::identity::{self, CurrentUser};
 use moss_platform::registry;
@@ -196,6 +196,14 @@ impl Handler {
                     Level::User,
                     get_title_details,
                 );
+                routes.add(
+                    "GET /api/v1/metadata/{id}/seasons/{number}",
+                    Level::User,
+                    get_title_season,
+                );
+            }
+            if self.titles.is_some() && self.discover.is_some() {
+                routes.add("GET /api/v1/metadata/{id}/similar", Level::User, similar);
             }
         }
     }
@@ -596,10 +604,7 @@ async fn get_title_details(
     let Some(online) = &h.online else {
         return Err(api::no_endpoint().into());
     };
-    let row = h.title_row(&id).await?;
-    if row.kind != KIND_MOVIE && row.kind != KIND_SERIES {
-        return Err(api::not_found("title", &id, "no details for a season or an episode").into());
-    }
+    let row = h.film_or_series(&id).await?;
     let details = online
         .details(&user, &row.id)
         .await
@@ -613,7 +618,47 @@ async fn get_title_details(
     ))
 }
 
+async fn get_title_season(
+    State(h): State<Arc<Handler>>,
+    CurrentUser(user): CurrentUser,
+    Path((id, number)): Path<(String, String)>,
+) -> Result<Response, Failure> {
+    let Some(online) = &h.online else {
+        return Err(api::no_endpoint().into());
+    };
+    let row = h.film_or_series(&id).await?;
+    let missing = || api::not_found("season", &number, "the title has no such season");
+    let wanted = number.parse::<i64>().ok().filter(|n| *n >= 0);
+    let Some(wanted) = wanted.filter(|_| row.kind == KIND_SERIES) else {
+        return Err(missing().into());
+    };
+    let season = online.season(&user, &row.id, wanted).await;
+    let season = season.map_err(|error| refusal(&error))?;
+    let season = season.ok_or_else(missing)?;
+    let episodes = season.episodes.iter().map(EpisodeJson::from).collect();
+    Ok(api::write_json(
+        StatusCode::OK,
+        &SeasonEpisodesJson {
+            season: SeasonJson {
+                episode_count: season.episodes.len() as i64,
+                ..SeasonJson::from(&*season)
+            },
+            episodes,
+        },
+    ))
+}
+
 impl Handler {
+    /// The stored row `id` of a film or series, or a 404.
+    pub(crate) async fn film_or_series(&self, id: &str) -> Result<TitleMetadata, Failure> {
+        let row = self.title_row(id).await?;
+        if row.kind != KIND_MOVIE && row.kind != KIND_SERIES {
+            let message = "no details for a season or an episode";
+            return Err(api::not_found("title", id, message).into());
+        }
+        Ok(row)
+    }
+
     /// The stored row `id`, or a 404.
     async fn title_row(&self, id: &str) -> Result<TitleMetadata, Failure> {
         let Some(titles) = &self.titles else {
@@ -826,6 +871,8 @@ struct DetailsJson {
     title: TitleJson,
     #[serde(skip_serializing_if = "String::is_empty")]
     backdrop_url: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    scenes: Vec<String>,
     #[serde(skip_serializing_if = "String::is_empty")]
     logo_url: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -844,6 +891,7 @@ impl DetailsJson {
     fn new(title: TitleJson, details: &TitleDetails) -> DetailsJson {
         DetailsJson {
             backdrop_url: details.backdrop_url.clone(),
+            scenes: details.scenes.clone(),
             logo_url: details.logo_url.clone(),
             rating: details
                 .rating
@@ -909,6 +957,44 @@ impl From<&SeasonInfo> for SeasonJson {
             overview: season.overview.clone(),
             air_date: season.air_date.clone(),
             episode_count: season.episode_count,
+        }
+    }
+}
+
+/// A season of a title with its episodes.
+#[derive(Serialize)]
+struct SeasonEpisodesJson {
+    #[serde(flatten)]
+    season: SeasonJson,
+    episodes: Vec<EpisodeJson>,
+}
+
+#[derive(Serialize)]
+struct EpisodeJson {
+    number: i64,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    name: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    overview: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    air_date: String,
+    #[serde(skip_serializing_if = "is_zero")]
+    runtime_s: i64,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    still_url: String,
+}
+
+impl From<&EpisodeInfo> for EpisodeJson {
+    fn from(episode: &EpisodeInfo) -> EpisodeJson {
+        // The small still is 300 pixels wide, less than a card on a dense screen.
+        let still = episode.large_stills.first().or(episode.stills.first());
+        EpisodeJson {
+            number: episode.number,
+            name: episode.title.clone(),
+            overview: episode.overview.clone(),
+            air_date: episode.air_date.clone(),
+            runtime_s: episode.runtime_s,
+            still_url: still.map(|image| image.url.clone()).unwrap_or_default(),
         }
     }
 }

@@ -91,10 +91,12 @@ export type RequestGroup = {
   cancel: string[]
 }
 
-export function requestGroups(requests: TitleRequest[], now = Date.now()): RequestGroup[] {
+/** `reasons`: the view shows why each one is not found yet beside the state (My Requests), so two with another reason stay
+    apart. Without it only the words of `text` count. */
+export function requestGroups(requests: TitleRequest[], now = Date.now(), { reasons = true } = {}): RequestGroup[] {
   const groups = new Map<string, TitleRequest[]>()
   for (const r of requests) {
-    const key = `${r.state} ${r.season === null ? 'all' : 'some'} ${r.state === 'wanted' ? r.reason ?? '' : ''}`
+    const key = `${r.state} ${r.season === null ? 'all' : 'some'} ${r.state === 'wanted' && (reasons || (r.episodes_covered ?? 0) > 0) ? r.reason ?? '' : ''}`
     groups.set(key, [...(groups.get(key) ?? []), r])
   }
   return [...groups].map(([key, list]) => {
@@ -134,7 +136,7 @@ export function takenIn(data: RequestList | undefined, metadataId: string, libra
   return { all: every || (regular.length > 0 && regular.every((n) => requested.has(n) || complete.has(n))), requested, complete }
 }
 
-/** What the card can ask for. `new`: nothing is asked for or here, so Request… and Quick request. `more`: some is, so
+/** What the window can ask for. `new`: nothing is asked for or here, so Request and the dialog. `more`: some is, so
     only the dialog, which leaves that out. */
 export type Offer = 'new' | 'more' | 'none'
 

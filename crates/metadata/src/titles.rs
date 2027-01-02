@@ -41,6 +41,9 @@ pub struct TitleDetails {
     /// The provider's absolute URL of the best backdrop; empty when it has
     /// none.
     pub backdrop_url: String,
+    /// The absolute URLs of up to [`MOST_SCENES`] pictures to show one after
+    /// another, the best backdrop first; empty when there is none.
+    pub scenes: Vec<String>,
     /// The provider's absolute URL of the title as a picture; empty when it
     /// has none.
     pub logo_url: String,
@@ -54,6 +57,39 @@ pub struct TitleDetails {
     pub external_ids: std::collections::BTreeMap<String, String>,
     /// The seasons of a series, without episodes; empty for a film.
     pub seasons: Vec<SeasonInfo>,
+}
+
+/// The most pictures of a title that a client shows one after another.
+const MOST_SCENES: usize = 5;
+/// A narrower picture is not sharp when it fills a window.
+const LEAST_SCENE_WIDTH: i64 = 1280;
+/// So many scenes are worth a picture that nobody voted for. Among those are
+/// drawings of fans and blurry frames, and nothing in the provider's answer
+/// tells them from the good ones, so they only fill up a title that has little
+/// else.
+const SCENES_WITHOUT_VOTES: usize = 3;
+
+/// The scenes out of `backdrops`, which are the best first: the first of them,
+/// whatever it is, then those without text that people voted for, then the
+/// widest of the rest.
+fn scenes(backdrops: &[ImageRef]) -> Vec<String> {
+    let Some((first, others)) = backdrops.split_first() else {
+        return Vec::new();
+    };
+    let clean = others
+        .iter()
+        .filter(|image| image.language.is_empty() && image.width >= LEAST_SCENE_WIDTH);
+    let (voted, mut others): (Vec<_>, Vec<_>) = clean.partition(|image| image.votes > 0);
+    others.sort_by_key(|image| std::cmp::Reverse(image.width));
+    let mut urls = vec![first.url.clone()];
+    for (images, most) in [(voted, MOST_SCENES), (others, SCENES_WITHOUT_VOTES)] {
+        for image in images {
+            if urls.len() < most && !urls.contains(&image.url) {
+                urls.push(image.url.clone());
+            }
+        }
+    }
+    urls
 }
 
 /// The ids of the title `row` names: `others` and the row's own, which wins.
@@ -234,6 +270,21 @@ impl Service {
         Ok(fetched.details)
     }
 
+    /// Season `number` of the series row `meta_id`, with its episodes, as the
+    /// row's provider lists it. Nothing is stored.
+    pub async fn fetch_title_season(&self, meta_id: &str, number: i64) -> Result<SeasonInfo> {
+        let row = self
+            .title_store()?
+            .get_title_metadata(meta_id)
+            .await
+            .map_err(|e| Error::Catalog(e).context("metadata: get title metadata"))?;
+        let provider = self.provider_of(&row)?;
+        let series = provider.as_series().ok_or_else(|| {
+            Error::message(format!("metadata: {} describes no series", row.provider))
+        })?;
+        series.season(&row.provider_id, number).await
+    }
+
     /// Downloads the poster, backdrop and logo of the title row `meta_id`
     /// onto the row itself (owner kind `metadata`), for a title that is
     /// requested but in no library yet. Only the kinds the row has no image
@@ -283,13 +334,17 @@ impl Service {
             .ok_or_else(|| Error::message("metadata: no title store"))
     }
 
-    /// Asks the row's provider for the film or series `row` names.
-    async fn describe(&self, row: &TitleMetadata) -> Result<Described> {
-        let provider = self
-            .providers
+    /// The provider that `row` came from.
+    fn provider_of(&self, row: &TitleMetadata) -> Result<&std::sync::Arc<dyn super::Provider>> {
+        self.providers
             .iter()
             .find(|p| p.name() == row.provider)
-            .ok_or_else(|| Error::message(format!("metadata: no provider {:?}", row.provider)))?;
+            .ok_or_else(|| Error::message(format!("metadata: no provider {:?}", row.provider)))
+    }
+
+    /// Asks the row's provider for the film or series `row` names.
+    async fn describe(&self, row: &TitleMetadata) -> Result<Described> {
+        let provider = self.provider_of(row)?;
         // `context` turns NotConfigured into a message; keep it, so a caller
         // can tell it from a failure.
         let ctx = |e: Error| match e {
@@ -322,6 +377,7 @@ impl Service {
                     images: art(&info.posters, &info.backdrops, &info.logos),
                     details: TitleDetails {
                         backdrop_url: first_url(&info.backdrops),
+                        scenes: scenes(&info.backdrops),
                         logo_url: first_url(&info.logos),
                         rating: info.ratings.first().cloned(),
                         trailers: info.trailers,
@@ -344,6 +400,7 @@ impl Service {
                     images: art(&info.posters, &info.backdrops, &info.logos),
                     details: TitleDetails {
                         backdrop_url: first_url(&info.backdrops),
+                        scenes: scenes(&info.backdrops),
                         logo_url: first_url(&info.logos),
                         rating: info.ratings.first().cloned(),
                         trailers: info.trailers,
@@ -466,5 +523,57 @@ impl Service {
             }
         }
         Ok(result)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn backdrop(url: &str, width: i64, votes: i64, language: &str) -> ImageRef {
+        ImageRef {
+            url: url.to_string(),
+            width,
+            language: language.to_string(),
+            votes,
+            ..ImageRef::default()
+        }
+    }
+
+    #[test]
+    fn scenes_are_the_pictures_people_voted_for() {
+        let many = [
+            backdrop("best", 1920, 4, ""),
+            backdrop("narrow", 1000, 9, ""),
+            backdrop("second", 3840, 2, ""),
+            backdrop("best", 1920, 4, ""),
+            backdrop("unseen", 3840, 0, ""),
+            backdrop("third", 1280, 1, ""),
+            backdrop("fourth", 1920, 1, ""),
+            backdrop("fifth", 1920, 1, ""),
+            backdrop("sixth", 1920, 1, ""),
+            backdrop("lettering", 3840, 9, "en"),
+        ];
+        assert_eq!(
+            scenes(&many),
+            ["best", "second", "third", "fourth", "fifth"]
+        );
+    }
+
+    #[test]
+    fn pictures_without_votes_only_fill_up_a_few_scenes() {
+        let few = [
+            backdrop("best", 1920, 4, ""),
+            backdrop("small", 1280, 0, ""),
+            backdrop("large", 2880, 0, ""),
+            backdrop("medium", 1920, 0, ""),
+        ];
+        assert_eq!(scenes(&few), ["best", "large", "medium"]);
+    }
+
+    #[test]
+    fn the_best_backdrop_is_a_scene_whatever_it_is() {
+        assert_eq!(scenes(&[backdrop("only", 0, 0, "en")]), ["only"]);
+        assert!(scenes(&[]).is_empty());
     }
 }
