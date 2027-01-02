@@ -406,6 +406,10 @@ async fn a_timeout_is_reported_and_backed_off() {
         env.status().await.last_error.as_deref(),
         Some("indexer: cannot connect: timed out")
     );
+    assert_eq!(
+        env.status().await.last_error_code.as_deref(),
+        Some("connect")
+    );
 }
 
 #[tokio::test]

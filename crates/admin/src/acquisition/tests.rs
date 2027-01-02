@@ -1270,6 +1270,53 @@ async fn an_ignored_download_is_removed_from_moss_but_stays_in_its_client() {
     assert_eq!(grabs.get(id).await.unwrap().unwrap().state, "removed");
 }
 
+/// A remove that the client cannot do now stays owed to it, and the answer
+/// says so.
+#[tokio::test]
+async fn a_remove_that_the_client_cannot_do_stays_owed() {
+    let fake = FakeHttp::start(queue_sab()).await;
+    let (app, db) = app().await;
+    let (_, client) = call(
+        &app,
+        Method::POST,
+        "/api/v1/admin/download-clients",
+        Some(sab("SAB", fake.port)),
+        ADMIN,
+    )
+    .await;
+    let indexer_id = fake_indexer(&app, &fake).await;
+    let release = json!({"indexer_id": indexer_id, "title": "Release", "guid": "g1",
+                         "protocol": "usenet", "download_url": format!("{}/get/1", fake.url())});
+    let (status, grab) = call(
+        &app,
+        Method::POST,
+        "/api/v1/admin/grabs",
+        Some(release),
+        ADMIN,
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{grab}");
+    let store = Store::new(db.db().clone());
+    let client_id = client["id"].as_str().unwrap();
+    let stored = store.get_client(client_id).await.unwrap();
+    let mut settings = stored.settings;
+    settings.port = closed_port().await;
+    store
+        .update_client(client_id, &settings, Some(&stored.secret), Timestamp::now())
+        .await
+        .unwrap();
+    let id = grab["id"].as_str().unwrap();
+    let uri = format!("/api/v1/admin/grabs/{id}");
+    let (status, body) = call(&app, Method::DELETE, &uri, None, ADMIN).await;
+    assert_eq!(status, StatusCode::BAD_GATEWAY, "{body}");
+    assert_eq!(code(&body), "download_client_error");
+    let grabs = moss_acquisition::grab::GrabStore::new(db.db().clone());
+    assert_eq!(grabs.get(id).await.unwrap().unwrap().state, "removed");
+    let owed = grabs.removals_owed().await.unwrap();
+    assert_eq!(owed.len(), 1);
+    assert_eq!(owed[0].id, id);
+}
+
 #[tokio::test]
 async fn client_on_import_failure() {
     let (app, _db) = app().await;

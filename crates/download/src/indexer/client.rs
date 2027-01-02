@@ -54,6 +54,22 @@ pub enum FetchError {
     Parse(ParseError),
 }
 
+impl FetchError {
+    /// The API's code for this kind of failure.
+    pub fn code(&self) -> &'static str {
+        match self {
+            FetchError::Url(_) => "unsupported",
+            FetchError::Connect(_) => "connect",
+            FetchError::AddressRefused(_) => "address_refused",
+            FetchError::Auth => "auth",
+            FetchError::Http(_) => "http",
+            FetchError::Limited { .. } => "limited",
+            FetchError::TooLarge => "too_large",
+            FetchError::Parse(_) => "bad_answer",
+        }
+    }
+}
+
 impl From<ParseError> for FetchError {
     fn from(e: ParseError) -> FetchError {
         if e.is_auth() {

@@ -439,15 +439,19 @@ pub(super) async fn delete_grab(
                 h.client_http.clone(),
                 h.usenet.as_ref(),
             );
-            adapter
-                .remove(&grab.client_item_id, true)
+            h.grab_store
+                .remove_from_client(&grab, adapter.as_ref())
                 .await
                 .err()
                 .map(|e| {
-                    tracing::warn!(grab = %grab.id, error = %e, "downloads: removed, but the client could not remove the download");
                     let problem = client_problem(&e);
+                    let message = format!(
+                        "the download is removed here, but its client did not delete it yet; \
+                         kownip will ask the client again ({})",
+                        problem.message
+                    );
                     Failure::from(
-                        api::Error::new(crate::codes::DOWNLOAD_CLIENT_ERROR, problem.message)
+                        api::Error::new(crate::codes::DOWNLOAD_CLIENT_ERROR, message)
                             .with_details(json!({ "reason": problem.code })),
                     )
                 })

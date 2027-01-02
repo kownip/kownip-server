@@ -490,8 +490,68 @@ impl GrabStore {
             .bind(g.info_url.as_deref().and_then(page_url))
             .execute(&self.db)
             .await?;
+        // The client has this download again (a torrent keeps its id): an
+        // owed removal of the earlier one would delete it.
+        self.db
+            .query(
+                "UPDATE grabs SET removal_owed = ? WHERE removal_owed = ? AND client_id = ? \
+                 AND LOWER(client_item_id) = LOWER(?)",
+            )
+            .bind(false)
+            .bind(true)
+            .bind(g.client_id.clone())
+            .bind(g.client_item_id.as_str())
+            .execute(&self.db)
+            .await?;
         self.db.announce(vec![Change::grab(g.id.as_str())]);
         Ok(())
+    }
+
+    /// Deletes a download that is over, and its files, from its client. When
+    /// the client cannot do it now, the removal stays owed and the poller asks
+    /// again ([`GrabStore::removals_owed`]). It is written down before the
+    /// client is asked, so a stop in between loses nothing.
+    pub async fn remove_from_client(
+        &self,
+        grab: &GrabRecord,
+        client: &dyn moss_download::DownloadClient,
+    ) -> Result<(), moss_download::Error> {
+        self.set_removal_owed(&grab.id, true).await;
+        let removed = client.remove(&grab.client_item_id, true).await;
+        match &removed {
+            Ok(()) => self.set_removal_owed(&grab.id, false).await,
+            Err(e) => {
+                tracing::warn!(grab = %grab.id, error = %e, "downloads: the client did not remove the download; it is asked again")
+            }
+        }
+        removed
+    }
+
+    /// The downloads that are over and still have to leave their client.
+    pub async fn removals_owed(&self) -> Result<Vec<GrabRecord>, db::Error> {
+        let sql = format!(
+            "SELECT {COLUMNS} FROM grabs WHERE removal_owed = ? AND state NOT IN ({}) \
+             ORDER BY created_at, id",
+            placeholders(state::OPEN.len())
+        );
+        let query = self.db.query(&sql).bind(true);
+        let rows = bind_states(query, &state::OPEN).fetch_all(&self.db).await?;
+        rows.iter().map(scan).collect()
+    }
+
+    /// Says whether the client still has to remove grab `id`; a failure is
+    /// logged.
+    pub(super) async fn set_removal_owed(&self, id: &str, owed: bool) {
+        let saved = self
+            .db
+            .query("UPDATE grabs SET removal_owed = ? WHERE id = ?")
+            .bind(owed)
+            .bind(id)
+            .execute(&self.db)
+            .await;
+        if let Err(e) = saved {
+            tracing::error!(grab = %id, error = %e, "downloads: cannot save that a removal is owed");
+        }
     }
 
     /// The request that made grab `id`, if one did.

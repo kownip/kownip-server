@@ -225,6 +225,20 @@ pub const MIGRATIONS: &[(&str, &str)] = &[
             "/../../migrations/0025_home_shown_rows.sql"
         )),
     ),
+    (
+        "0026_grab_removal_owed",
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../migrations/0026_grab_removal_owed.sql"
+        )),
+    ),
+    (
+        "0027_indexer_error_code",
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../migrations/0027_indexer_error_code.sql"
+        )),
+    ),
 ];
 
 const CREATE_MIGRATIONS_TABLE: &str = "CREATE TABLE IF NOT EXISTS schema_migrations (\n\tversion    TEXT PRIMARY KEY,\n\tapplied_at TEXT NOT NULL,\n\tchecksum   TEXT NOT NULL\n)";

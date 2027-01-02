@@ -354,6 +354,7 @@ impl Poller {
     /// One pass over every open grab.
     pub async fn poll_once(&self) -> PollReport {
         let mut report = PollReport::default();
+        self.remove_owed(&mut report).await;
         let open = match self.grabs.open().await {
             Ok(open) => open,
             Err(e) => {
@@ -488,6 +489,43 @@ impl Poller {
         report
     }
 
+    /// Asks the clients again for the removals they could not do before.
+    async fn remove_owed(&self, report: &mut PollReport) {
+        let owed = match self.grabs.removals_owed().await {
+            Ok(owed) => owed,
+            Err(e) => return report.client_errors.push(e.to_string()),
+        };
+        for grab in owed {
+            let stored = match &grab.client_id {
+                None => Err(StoreError::NotFound),
+                Some(id) => self.clients.get_client(id).await,
+            };
+            let stored = match stored {
+                Ok(stored) => stored,
+                // A deleted client has nothing left to remove.
+                Err(StoreError::NotFound) => {
+                    self.grabs.set_removal_owed(&grab.id, false).await;
+                    continue;
+                }
+                Err(e) => {
+                    report.client_errors.push(e.to_string());
+                    continue;
+                }
+            };
+            let adapter = moss_download::build_with(
+                stored.settings.client_kind(),
+                grab.connection(&stored),
+                self.http.clone(),
+                self.usenet.as_ref(),
+            );
+            if let Err(e) = self.grabs.remove_from_client(&grab, adapter.as_ref()).await {
+                report
+                    .client_errors
+                    .push(format!("{}: {e}", stored.settings.name));
+            }
+        }
+    }
+
     /// Puts the grab's release on the blocklist; a failure is logged.
     async fn blocklist_release(&self, grab: &GrabRecord, reason: &str) {
         if let Err(e) = self
@@ -539,9 +577,7 @@ impl Poller {
         }
         crate::grab_history::download_failed(self.grabs.db(), grab, &reason, false).await;
         if remove {
-            if let Err(e) = adapter.remove(&grab.client_item_id, true).await {
-                tracing::warn!(grab = %grab.id, error = %e, "downloads: cannot remove the failed download");
-            }
+            let _ = self.grabs.remove_from_client(grab, adapter).await;
         }
         if let Some(events) = &self.events {
             events
@@ -662,9 +698,7 @@ impl Poller {
                     events.imported(&grab.id).await;
                 }
                 if remove && !item.seeding {
-                    if let Err(e) = adapter.remove(&grab.client_item_id, true).await {
-                        tracing::warn!(grab = %grab.id, error = %e, "downloads: cannot remove the imported download");
-                    }
+                    let _ = self.grabs.remove_from_client(grab, adapter).await;
                 }
                 true
             }
@@ -696,9 +730,7 @@ impl Poller {
                         }
                         self.blocklist_release(grab, &reason).await;
                         if remove_failed {
-                            if let Err(e) = adapter.remove(&grab.client_item_id, true).await {
-                                tracing::warn!(grab = %grab.id, error = %e, "downloads: cannot remove the download");
-                            }
+                            let _ = self.grabs.remove_from_client(grab, adapter).await;
                         }
                         if let Some(events) = &self.events {
                             events.failed(&grab.id, &reason, true, false).await;

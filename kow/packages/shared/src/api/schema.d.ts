@@ -1851,7 +1851,8 @@ export interface paths {
          *     `details.state`).
          *     The grab is marked `removed` before the client is asked; when the
          *     client then fails (502 `download_client_error`) the grab stays
-         *     removed and the download may still be in the client.
+         *     removed, and the download queue refresh asks the client again until it
+         *     deleted the download.
          */
         delete: operations["deleteGrab"];
         options?: never;
@@ -4212,7 +4213,7 @@ export interface paths {
          *     Otherwise `promoted` is false and the job is new.
          *
          *     The job waits in the scheduler's queue until a worker and the disk
-         *     lane are free; see `getQueue`.
+         *     lane are free and no title is being moved; see `getQueue`.
          */
         post: operations["startScan"];
         delete?: never;
@@ -15308,7 +15309,14 @@ export interface components {
             grabs_paused_until: string | null;
             /** @description Failed calls in a row. */
             failures: number;
+            /** @description The last failure in technical words. */
             last_error: string | null;
+            /**
+             * @description What kind of failure `last_error` is, with the codes of a release
+             *     search. Null without a failure, and for one from before kownip kept it.
+             * @enum {string|null}
+             */
+            last_error_code: "connect" | "address_refused" | "auth" | "http" | "limited" | "bad_answer" | "too_large" | "unsupported" | null;
             /** Format: date-time */
             last_failure_at: string | null;
             /** @description Requests in the current `limit_period` window. */

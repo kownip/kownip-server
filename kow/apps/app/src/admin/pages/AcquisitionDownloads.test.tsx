@@ -31,7 +31,7 @@ function fakeServer(extraClients: Record<string, unknown>[] = [], extraQueue: un
     categories: [2000], extra_query: '', priority: 25, enable_automatic_search: true, enable_interactive_search: true,
     minimum_seeders: 1, limit_period: 'day', search_pages: 3, cache_minutes: 60, query_limit: 100 as number | undefined, caps: null,
     status: {
-      state: 'failing', paused_until: '2026-01-01T01:00:00Z' as string | null, grabs_paused_until: null, failures: 2, last_error: 'indexer: HTTP 503',
+      state: 'failing', paused_until: '2026-01-01T01:00:00Z' as string | null, grabs_paused_until: null, failures: 2, last_error: 'indexer: HTTP 503', last_error_code: 'http' as string | null,
       last_failure_at: T, queries_used: 40, queries_free_at: T, grabs_used: 0, grabs_free_at: null,
     },
     created_at: T, updated_at: T,
@@ -280,7 +280,7 @@ test('shows a paused indexer, resumes it, and saves its limits', async () => {
   renderPage('/download/indexers')
   const list = await screen.findByRole('list', { name: 'Indexers' })
   expect(within(list).getByText(/Paused until .* after 2 failures/)).toBeTruthy()
-  expect(within(list).getByText('indexer: HTTP 503')).toBeTruthy()
+  expect(within(list).getByText('The indexer answered with an error (HTTP 503). Try again later, or check its URL.')).toBeTruthy()
   expect(within(list).getByText('40 of 100 requests this day')).toBeTruthy()
   fireEvent.click(within(list).getByRole('button', { name: 'Resume Feed' }))
   await waitFor(() => expect(sent('POST', '/api/v1/admin/indexers/i1/resume')).toHaveLength(1))

@@ -1310,6 +1310,79 @@ mod imports {
         assert_eq!(get("g_busy").await.state, state::DOWNLOADING, "still seen");
     }
 
+    /// A download that its client could not delete is asked for again until it
+    /// is gone, but never when the client has the same download anew.
+    #[tokio::test]
+    async fn a_removal_that_failed_is_asked_for_again() {
+        let down = Arc::new(std::sync::atomic::AtomicBool::new(true));
+        let broken = Arc::clone(&down);
+        let fake = FakeHttp::start(move |seen: &Seen| match (seen.q("mode"), seen.q("name")) {
+            (_, "delete") if broken.load(std::sync::atomic::Ordering::SeqCst) => {
+                ok(r#"{"status": false, "error": "busy"}"#)
+            }
+            (_, "delete") => ok(r#"{"status": true}"#),
+            ("history", _) => ok(r#"{"history": {"slots": [
+                {"nzo_id": "n_fail", "name": "Bad", "category": "kownip", "status": "Failed",
+                 "bytes": 10, "fail_message": "CRC failed"},
+                {"nzo_id": "n_again", "name": "Again", "category": "kownip", "status": "Failed",
+                 "bytes": 10, "fail_message": "CRC failed"}]}}"#),
+            _ => ok(r#"{"queue": {"paused": false, "slots": []}}"#),
+        })
+        .await;
+        let i = setup().await;
+        let clients = IndexerStore::new(i.db.db().clone());
+        clients
+            .create_client(
+                "c0",
+                &sab_client(fake.port),
+                &Secret::new("k"),
+                Timestamp::now(),
+            )
+            .await
+            .unwrap();
+        let grabs = GrabStore::new(i.db.db().clone());
+        for g in [
+            grab("g_fail", Some("c0"), "n_fail", "Bad"),
+            grab("g_again", Some("c0"), "n_again", "Again"),
+        ] {
+            grabs.insert(&g).await.unwrap();
+        }
+        let poller = Poller::new(
+            grabs.clone(),
+            clients,
+            Blocklist::new(i.db.db().clone()),
+            i.importer.clone(),
+            crate::poll::PollWaker::default(),
+        );
+        let deletes = || -> Vec<String> {
+            fake.seen()
+                .iter()
+                .filter(|s| s.q("name") == "delete" && s.q("mode") == "history")
+                .map(|s| s.q("value").to_string())
+                .collect()
+        };
+        assert_eq!(poller.poll_once().await.failed, 2);
+        assert_eq!(grabs.removals_owed().await.unwrap().len(), 2);
+        let report = poller.poll_once().await;
+        assert_eq!(report.client_errors.len(), 2, "still down: {report:?}");
+
+        grabs
+            .insert(&GrabRecord {
+                state: state::IMPORT_FAILED.into(),
+                ..grab("g_new", Some("c0"), "N_AGAIN", "Again")
+            })
+            .await
+            .unwrap();
+        down.store(false, std::sync::atomic::Ordering::SeqCst);
+        let before = deletes().len();
+        let report = poller.poll_once().await;
+        assert!(report.client_errors.is_empty(), "{report:?}");
+        assert_eq!(deletes()[before..], ["n_fail".to_string()]);
+        assert!(grabs.removals_owed().await.unwrap().is_empty());
+        poller.poll_once().await;
+        assert_eq!(deletes().len(), before + 1, "asked for once");
+    }
+
     /// A client's path mappings are its own: a mapping of another client on
     /// the same host does not map this client's paths, so its download is
     /// looked for where the client reports it.

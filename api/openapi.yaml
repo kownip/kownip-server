@@ -2998,7 +2998,8 @@ paths:
         `details.state`).
         The grab is marked `removed` before the client is asked; when the
         client then fails (502 `download_client_error`) the grab stays
-        removed and the download may still be in the client.
+        removed, and the download queue refresh asks the client again until it
+        deleted the download.
       tags: [admin]
       security:
         - bearerAuth: []
@@ -21480,7 +21481,7 @@ components:
         pauses it for the `Retry-After` it sent, else an hour. Automatic
         searches skip a paused indexer; an administrator's search still asks a
         failing one, not a limited one.
-      required: [state, paused_until, grabs_paused_until, failures, last_error, last_failure_at,
+      required: [state, paused_until, grabs_paused_until, failures, last_error, last_error_code, last_failure_at,
                  queries_used, queries_free_at, grabs_used, grabs_free_at]
       properties:
         state:
@@ -21493,7 +21494,14 @@ components:
         paused_until: { type: string, format: date-time, nullable: true, description: Searches skip it until then. }
         grabs_paused_until: { type: string, format: date-time, nullable: true, description: Grabs skip it until then. }
         failures: { type: integer, description: Failed calls in a row. }
-        last_error: { type: string, nullable: true }
+        last_error: { type: string, nullable: true, description: The last failure in technical words. }
+        last_error_code:
+          type: string
+          nullable: true
+          enum: [connect, address_refused, auth, http, limited, bad_answer, too_large, unsupported, null]
+          description: |
+            What kind of failure `last_error` is, with the codes of a release
+            search. Null without a failure, and for one from before kownip kept it.
         last_failure_at: { type: string, format: date-time, nullable: true }
         queries_used: { type: integer, description: Requests in the current `limit_period` window. }
         queries_free_at: { type: string, format: date-time, nullable: true, description: When the oldest counted request leaves the window. }
