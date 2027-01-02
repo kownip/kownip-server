@@ -11,7 +11,7 @@ and its data, in the style of sonarr, radarr and seerr. It is its own package, l
 a lazy chunk. Both are thin clients of moss and share components, tokens and sign-in through
 `packages/shared`. See README.md.
 
-Work queue: `TODO.md` and `docs/backlog.md` (flow in the git notes). `docs/decisions.md` keeps the
+Work queue: the GitHub issues of `kownip/kownip-server` (flow in the git notes of the repo). `docs/decisions.md` keeps the
 design decisions that outlive a task.
 
 ## Layout
