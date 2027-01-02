@@ -6,7 +6,7 @@ import { ChromeProvider, type Chrome } from './chrome'
 import { useHeroIntent } from './heroIntent'
 import { FIRST_ROWS, orderedRows, useContinueWatching, useDeferredRows, useHomeRows, type DeferredRow, type HomeRow } from './useHomeRows'
 import { useHomeLayout } from './layout'
-import { CONTINUE_ROW, rowKey } from './rowOrder'
+import { CONTINUE_ROW, isRowShown, rowKey } from './rowOrder'
 import { homeScope } from './homeCopy'
 import { useSaveHomeCopy } from './useSaveHomeCopy'
 import { isDropped } from '../title/dropTitle'
@@ -71,7 +71,7 @@ export interface HomeData {
   rowsReady: boolean
   /** Of moss's rows, the ones that load at once and are not here yet. */
   waiting: ReadonlySet<string>
-  /** The shelves from the top to the bottom. */
+  /** The shelves that are on, from the top to the bottom. */
   order: DeferredRow[]
   /** The rows of moss (their ids) that load at once; the other shelves load when they come near. */
   first: ReadonlySet<string>
@@ -323,15 +323,16 @@ export function HomeBody({ chrome, data, top, embedded, hero: showHero = true }:
   }
   // It looks at the libraries itself. It stays while they load again, because each new one asks for them again after a failure.
   const empty = resumeReady && rowsReady && resuming.length === 0 && rows.length === 0
+  const allOff = orderReady && order.length === 0
   return (
     <ChromeProvider value={chrome}>
-      <div ref={page} className={embedded ? 'hm hm--embedded' : 'hm'} data-size={size} data-skin={chrome.skin} data-bare={!showHero || undefined}>
+      <div ref={page} className={embedded ? 'hm hm--embedded' : 'hm'} data-size={size} data-skin={chrome.skin} data-bare={!showHero || undefined} data-no-rows={allOff || undefined}>
         {top}
         <Main embedded={embedded}>
           {heroWaits && <div aria-busy="true"><HeroLoading /></div>}
           {featured && phoneHero && <PhoneHero row={phoneRow} index={Math.max(0, at)} sectionRef={hero} onIndex={(i) => setHovered(phoneRow[i])} onPlay={(t) => void playHero(t)} />}
           {featured && !phoneHero && (readyHero ? <Billboard t={featured} sectionRef={hero} slide={slide} ready={readyHero} next={next} previous={previous} onNext={next && (() => stepHero(1))} onPrevious={previous && (() => stepHero(-1))} /> : <div aria-busy="true"><HeroLoading sectionRef={hero} /></div>)}
-          {empty && <HomeEmpty />}
+          {empty && (allOff || order.length > 0) && <HomeEmpty order={order} />}
           {order.map(shelf)}
           {!orderReady && <ShelfLoading />}
         </Main>
@@ -349,15 +350,14 @@ export function HomePage({ chrome }: { chrome: Chrome }) {
   const scope = homeScope(state.status === 'signedIn' ? state.user.id : '')
   const size = useCardSize()
   const [layout] = useHomeLayout()
-  const { known, heroBanner } = layout
-  const custom = layout.rowOrder === 'custom' ? layout.customOrder : undefined
+  const { known, heroBanner, customOrder, shownRows } = layout
   const { shelves, ready: orderReady } = useDeferredRows(scope)
-  const { rows: order, first } = useMemo(() => orderedRows({ custom, shelves, ready: orderReady, showContinue: layout.continueWatching }), [custom, layout.continueWatching, orderReady, shelves])
+  const { rows: order, first } = useMemo(() => orderedRows({ custom: customOrder, shownRows, shelves, ready: orderReady }), [customOrder, orderReady, shelves, shownRows])
   // The hero shows what the person can resume, also when the row is off. With both off nothing asks for the list.
-  const { items: resuming, ready: resumeReady } = useContinueWatching(scope, known && (heroBanner || layout.continueWatching))
+  const { items: resuming, ready: resumeReady } = useContinueWatching(scope, known && (heroBanner || isRowShown(shownRows, CONTINUE_ROW)))
   const { rows, ready: rowsReady, waiting } = useHomeRows(scope, known ? first : NO_ROWS, known && heroBanner && resumeReady && resuming.length === 0)
   useState(() => seedHeroes(client, scope))
-  useSaveHomeCopy(scope, custom)
+  useSaveHomeCopy(scope, customOrder, shownRows)
   // With its first titles, or with nothing left to wait for, there is something to see.
   const shows = known && (resuming.length > 0 || rows.length > 0 || (resumeReady && rowsReady && orderReady))
   useEffect(() => { if (shows) openingReady() }, [shows])

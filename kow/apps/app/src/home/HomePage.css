@@ -158,6 +158,9 @@ button.hm-hit:hover, button.hm-hit:focus-visible:where([data-input-mode="keyboar
   .hm .hm-main .hero-fill > .hero-blur { display: none; }
   .hm .hm-main .hero-fill > .hero-wide-blur { display: block; inset: -80px; filter: blur(80px); }
 }
+/* Every row is off: the banner keeps no room for a first shelf. */
+.hm[data-no-rows] { --shelf-h: 0px; }
+
 /* Above the phone layout the hero is no card: its art is the page's backdrop, full height, with the first shelf over its
    foot. (useBackdropHero in HomePage.tsx reads the same query.) */
 @media (--wide) {

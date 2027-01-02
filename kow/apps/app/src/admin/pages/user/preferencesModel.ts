@@ -49,14 +49,17 @@ const libraryNames: Show = (v, libraries) => {
   return ids.map((id) => (libraries ? (libraries.get(id) ?? 'A Removed Library') : id)).join(', ')
 }
 
-/** The rows of Home in the user's own order. A library reads as its name, and a collection has no name here. */
-const homeRows: Show = (v, libraries) => (Array.isArray(v) ? v.map(String) : []).map((key) => {
+/** A row of Home. A library reads as its name, and a collection has no name here. */
+const homeRow = (key: string, libraries: LibraryNames) => {
   const at = key.indexOf(':')
   const [kind, id] = [key.slice(0, at), key.slice(at + 1)]
   if (kind === 'library') return libraryNames([id], libraries)
   if (kind === 'collection') return `Collection ${id}`
   return HOME_ROWS[id] ?? id
-}).join(', ') || 'None'
+}
+const homeOrder: Show = (v, libraries) => (Array.isArray(v) ? v.map((key) => homeRow(String(key), libraries)) : []).join(', ') || 'None'
+/** The rows that the user turned on or off; every other row has its default. */
+const homeShown: Show = (v, libraries) => Object.entries(isObject(v) ? v : {}).map(([key, on]) => `${homeRow(key, libraries)}: ${onOff(on, libraries)}`).join(', ')
 const HOME_ROWS: Record<string, string> = { continue: 'Continue Watching', just_added: 'Just Added', top_rated: 'Top Rated' }
 const badgeNames: Show = (v) => (Array.isArray(v) ? v.map((id) => BADGES.find((badge) => badge.id === id)?.name ?? String(id)).join(', ') || 'None' : String(v))
 
@@ -96,9 +99,8 @@ const FIELDS: Record<string, Field> = {
   'appearance.keyboardTipsDisabled': { area: 'Appearance', label: 'Keyboard Tips Turned Off', show: onOff },
 
   'home.heroBanner': { area: 'Appearance', label: 'Hero Banner on Home', show: onOff },
-  'home.continueWatching': { area: 'Appearance', label: 'Continue Watching on Home', show: onOff },
-  'home.rowOrder': { area: 'Appearance', label: 'Row Order on Home', show: words({ default: 'Default', custom: 'Custom' }) },
-  'home.customOrder': { area: 'Appearance', label: 'Custom Order of the Home Rows', show: homeRows },
+  'home.customOrder': { area: 'Appearance', label: 'Custom Order of the Home Rows', show: homeOrder },
+  'home.shownRows': { area: 'Appearance', label: 'Home Rows', show: homeShown },
 
   'browse.pinnedLibraries': { area: 'Browsing and Controls', label: 'Libraries Pinned to Browse', show: libraryNames },
   'browse.searchView': { area: 'Browsing and Controls', label: 'Search Results', show: words({ list: 'List', cards: 'Cards' }) },
@@ -118,10 +120,10 @@ const FIELDS: Record<string, Field> = {
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 
-/** The leaves of a document as `[path, value]`. An array is one leaf. */
-function leaves(value: unknown, path: string[] = []): [string[], unknown][] {
-  if (!isObject(value)) return [[path, value]]
-  return Object.entries(value).flatMap(([k, v]) => (path.length === 0 && k === 'version' ? [] : leaves(v, [...path, k])))
+/** The leaves of the document `key` as `[path, value]`. An array is one leaf, and so is an object that the table names and that is not empty. */
+function leaves(key: string, value: unknown, path: string[] = []): [string[], unknown][] {
+  if (!isObject(value) || (FIELDS[[key, ...path].join('.')] && Object.keys(value).length > 0)) return [[path, value]]
+  return Object.entries(value).flatMap(([k, v]) => (path.length === 0 && k === 'version' ? [] : leaves(key, v, [...path, k])))
 }
 
 /** Where the line of an unknown field goes: with the area of its document when the table knows one, else Other. */
@@ -130,7 +132,7 @@ const areaOfKey = (key: string): Area =>
 
 export function preferenceLines(items: UserPreferences['items'], libraries: LibraryNames = null): PreferenceLine[] {
   return items.flatMap((item) =>
-    leaves(item.value).flatMap(([path, value]): PreferenceLine[] => {
+    leaves(item.key, item.value).flatMap(([path, value]): PreferenceLine[] => {
       if (value === undefined) return []
       const id = [item.key, ...path].join('.')
       const field = FIELDS[id]
@@ -145,7 +147,7 @@ export function preferenceSections(prefs: UserPreferences, libraries: LibraryNam
   const lines = preferenceLines(prefs.items, libraries)
   const changed = new Map<Area, string>()
   for (const item of prefs.items) {
-    const areas = new Set(leaves(item.value).map(([path]) => FIELDS[[item.key, ...path].join('.')]?.area ?? areaOfKey(item.key)))
+    const areas = new Set(leaves(item.key, item.value).map(([path]) => FIELDS[[item.key, ...path].join('.')]?.area ?? areaOfKey(item.key)))
     for (const area of areas) {
       const seen = changed.get(area)
       if (!seen || Date.parse(item.updated_at) > Date.parse(seen)) changed.set(area, item.updated_at)

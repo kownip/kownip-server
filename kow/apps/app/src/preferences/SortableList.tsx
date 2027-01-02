@@ -1,7 +1,6 @@
-import { useId, useLayoutEffect, useRef, useState, type ComponentProps, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
+import { useId, useLayoutEffect, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
-import { Checkbox, DisclosureChevronIcon, MenuIcon, SPRING, glide, glideAt, scrollBehavior, stopGlide, useDebounced, useHandleDrag } from '@kow/shared'
-import { useClickRun } from './useClickRun'
+import { Checkbox, MenuIcon, SPRING, glide, glideAt, scrollBehavior, stopGlide, useDebounced, useHandleDrag } from '@kow/shared'
 import './SortableList.css'
 
 /** How long the screen reader has to say what has the focus, before it hears where the row is now (ms). */
@@ -11,27 +10,30 @@ const SLACK = 12
 const move = ([y = 0]: number[]): Keyframe => ({ translate: `0px ${y}px` })
 const zoomOf = (el: HTMLElement) => el.currentCSSZoom ?? 1
 
-/** A row. `note` is a line under the name. With `pick` the row can also be ticked: a tap on its name or its box does it. */
+/** A row. `note` is a line under the name. `pick` is its tick: a tap on its box, its icon or its name changes it. */
 export interface SortableRow {
   key: string; name: string; note?: string; icon?: ReactNode
-  pick?: { label: string; on: boolean; disabled: boolean; onChange: (on: boolean) => void }
+  pick: { label: string; on: boolean; disabled: boolean; onChange: (on: boolean) => void }
 }
 
 /** `room` is how far the other rows step aside for the held one (px of the page). */
 interface Drag { key: string; from: number; to: number; room: number }
 
-/** The list. A row moves by its handle (a mouse, a pen or a finger, or the up and down keys) and by its two buttons. The
+/** How many rows are ticked, for the control of the setting. */
+export const PickCount = ({ on, of }: { on: number; of: number }) => <span className="ro-count">{on} of {of}</span>
+
+/** The list. Each row has a tick, and moves by the handle at its right edge: with a mouse, a pen or a finger, or with the up and down
+    keys. A screen reader finds two buttons that move it too, because a phone has no such keys. The
     held row follows the pointer and the others make room; the order changes once, when the row is let go. */
-export function SortableList({ label, rows, onPlace, onReset, reset = 'Reset Order', resetSaid = 'The rows are in the default order.' }: {
+export function SortableList({ label, rows, onPlace, onReset, resetSaid }: {
   /** The name of the list for screen readers. */
   label: string
   rows: SortableRow[]
   /** Moves a row. `place` gives its new place from the one it has. */
   onPlace: (key: string, place: (from: number) => number) => void
   onReset?: () => void
-  /** The words of the reset button, and what is said after it. */
-  reset?: string
-  resetSaid?: string
+  /** What is said after a reset. */
+  resetSaid: string
 }) {
   const list = useRef<HTMLOListElement>(null)
   const [drag, setDrag] = useState<Drag>()
@@ -79,11 +81,6 @@ export function SortableList({ label, rows, onPlace, onReset, reset = 'Reset Ord
     tell(row)
   }
 
-  const run = useClickRun<string>((key, by) => {
-    const row = rows.find((one) => one.key === key)
-    if (row) step(row, by)
-  })
-
   /** Where the held row is for a pointer at `y`: how far it is from its place, and the place it asks for. */
   const aim = (from: number, y: number) => {
     const box = list.current!
@@ -128,7 +125,7 @@ export function SortableList({ label, rows, onPlace, onReset, reset = 'Reset Ord
     },
   })
 
-  // A row that comes or goes while one is held (another tab turned Continue watching off) ends the places the drag counts with.
+  // A row that comes or goes while one is held (a library was removed) ends the places the drag counts with.
   const shape = rows.map((row) => row.key).join()
   const drawn = useRef(shape)
   useLayoutEffect(() => {
@@ -158,17 +155,17 @@ export function SortableList({ label, rows, onPlace, onReset, reset = 'Reset Ord
 
   return (
     <div className="ro">
-      <ol ref={list} className="ro-list" aria-label={label} data-dragging={drag ? '' : undefined} onClickCapture={run.again}>
+      <ol ref={list} className="ro-list" aria-label={label} data-dragging={drag ? '' : undefined}>
         {rows.map((row, i) => (
           <Row key={row.key} row={row} shift={aside(i)} held={drag?.key === row.key} first={i === 0} last={i === rows.length - 1}
-            handle={{ ...handle(row.key), onKeyDown: (event: KeyboardEvent) => keys(event, row) }} onStep={(event, by) => run.press(event, row.key, by)} />
+            handle={{ ...handle(row.key), onKeyDown: (event: KeyboardEvent) => keys(event, row) }} onStep={(by) => step(row, by)} />
         ))}
       </ol>
       {onReset && <button type="button" className="btn ro-reset" onClick={() => {
         rearrange(onReset)
         list.current?.querySelector<HTMLElement>('.ro-handle')?.focus({ preventScroll: true })
         setSaid({ text: resetSaid })
-      }}>{reset}</button>}
+      }}>Reset</button>}
       <p className="ro-said" role="status">{say?.text}</p>
     </div>
   )
@@ -181,25 +178,25 @@ function Row({ row, held, shift, first, last, handle, onStep }: {
   first: boolean
   last: boolean
   handle: ComponentProps<'button'>
-  onStep: (event: MouseEvent, by: 1 | -1) => void
+  onStep: (by: 1 | -1) => void
 }) {
   const about = useId()
-  const { note, icon, pick } = row
-  const text = (
-    <span className="ro-text">
-      <span className="ro-name">{row.name}</span>
-      {note && <span className="ro-note" id={about}>{note}</span>}
-    </span>
-  )
+  const { name, note, icon, pick } = row
+  const noted = note ? about : undefined
   return (
-    <li className="ro-row" data-row={row.key} data-held={held || undefined} data-pick={pick ? '' : undefined} style={{ translate: shift }}>
-      <button type="button" className="icon-btn ro-handle" aria-label={`Move ${row.name}`} aria-describedby={note ? about : undefined} aria-keyshortcuts="ArrowUp ArrowDown" {...handle}><MenuIcon /></button>
-      {pick
-        ? <label className="ro-pick" data-off={pick.disabled || undefined}>{icon}{text}<Checkbox aria-label={pick.label} checked={pick.on} disabled={pick.disabled} onChange={(event) => pick.onChange(event.target.checked)} /></label>
-        : <>{icon}{text}</>}
-      {/* At an end the button stays, so that the focus does. */}
-      <button type="button" className="icon-btn ro-step" aria-label={`Move ${row.name} up`} aria-disabled={first} onClick={(event) => onStep(event, -1)}><DisclosureChevronIcon /></button>
-      <button type="button" className="icon-btn ro-step" data-down aria-label={`Move ${row.name} down`} aria-disabled={last} onClick={(event) => onStep(event, 1)}><DisclosureChevronIcon /></button>
+    <li className="ro-row" data-row={row.key} data-held={held || undefined} style={{ translate: shift }}>
+      <label className="ro-pick" data-disabled={pick.disabled || undefined}>
+        <Checkbox aria-label={pick.label} aria-describedby={noted} checked={pick.on} disabled={pick.disabled} onChange={(event) => pick.onChange(event.target.checked)} />
+        {icon}
+        <span className="ro-text">
+          <span className="ro-name">{name}</span>
+          {note && <span className="ro-note" id={about}>{note}</span>}
+        </span>
+      </label>
+      <button type="button" className="icon-btn ro-handle" aria-label={`Move ${name}`} aria-describedby={noted} aria-keyshortcuts="ArrowUp ArrowDown" {...handle}><MenuIcon /></button>
+      {/* For a screen reader only, so Tab does not stop on them. At an end the button stays, so that the focus does. */}
+      <button type="button" tabIndex={-1} className="ro-step" aria-label={`Move ${name} up`} aria-disabled={first} onClick={() => onStep(-1)} />
+      <button type="button" tabIndex={-1} className="ro-step" aria-label={`Move ${name} down`} aria-disabled={last} onClick={() => onStep(1)} />
     </li>
   )
 }

@@ -12,9 +12,9 @@ afterEach(() => { cleanup(); localStorage.clear(); user = 'u1' })
 test('the layout is not known until moss answers for the person who is signed in, and says nothing about anyone else', () => {
   const { result, rerender } = renderHook(() => useHomeLayout()[0])
   expect(result.current.known).toBe(false)
-  act(() => { writeStored(PREFS_OWNER, 'u1'); writeStored(HOME_LAYOUT, { heroBanner: false, rowOrder: 'custom', customOrder: ['library:l1'] }) })
-  expect(result.current).toEqual({ known: true, heroBanner: false, continueWatching: true, rowOrder: 'custom', customOrder: ['library:l1'] })
+  act(() => { writeStored(PREFS_OWNER, 'u1'); writeStored(HOME_LAYOUT, { heroBanner: false, customOrder: ['library:l1'], shownRows: { 'row:continue': false } }) })
+  expect(result.current).toEqual({ known: true, heroBanner: false, customOrder: ['library:l1'], shownRows: { 'row:continue': false } })
   user = 'u2'
   rerender()
-  expect(result.current).toEqual({ known: false, heroBanner: true, continueWatching: true, rowOrder: 'default', customOrder: [] })
+  expect(result.current).toEqual({ known: false, heroBanner: true, customOrder: [], shownRows: {} })
 })
