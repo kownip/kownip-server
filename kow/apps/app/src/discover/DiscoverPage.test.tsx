@@ -318,3 +318,39 @@ test('the view goes with the account, and the view that is gone shows bands', as
   await screen.findByRole('region', { name: 'Mystery Shows' })
   expect(screen.getByRole('radio', { name: 'Bands' })).toBeChecked()
 })
+
+test('the rows of a new page fly in one by one, each when it is on the screen, and only once', async () => {
+  let tell: (rows: [HTMLElement, boolean][]) => void = () => {}
+  vi.stubGlobal('IntersectionObserver', class {
+    constructor(callback: IntersectionObserverCallback, options?: IntersectionObserverInit) {
+      // The one of the rows, not those of the lights.
+      if (options) tell = (rows) => callback(rows.map(([target, isIntersecting]) => ({ target, isIntersecting }) as unknown as IntersectionObserverEntry), this as unknown as IntersectionObserver)
+    }
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  })
+  const row = (name: string) => screen.getByRole('region', { name })
+  // No other test opens this page.
+  mount(PAGE, '/discover?type=movies&rating=6')
+  const first = await screen.findByRole('region', { name: 'Crime' })
+  const second = row('Noir')
+  const states = () => [first, second].map((el) => el.dataset.arrive)
+  expect(states()).toEqual(['later', 'later'])
+  tell([[second, false]])
+  expect(states()).toEqual(['later', 'later'])
+  // The upper one is first, in whatever order the browser tells of them.
+  tell([[second, true], [first, true]])
+  expect(states()).toEqual(['now', 'now'])
+  const wait = (el: HTMLElement) => Number(el.style.getPropertyValue('--dv-wait'))
+  expect(wait(second)).toBeGreaterThan(wait(first))
+  // The end of a picture in it is not its own.
+  fireEvent.animationEnd(first.querySelector('li')!)
+  expect(states()).toEqual(['now', 'now'])
+  fireEvent.animationEnd(first)
+  expect(states()).toEqual([undefined, 'now'])
+  // In the other view that row is there at once, and the one that was not done comes in.
+  fireEvent.click(screen.getByRole('radio', { name: 'Shelves' }))
+  await vi.waitFor(() => expect(row('Crime')).not.toBe(first))
+  expect([row('Crime'), row('Noir')].map((el) => el.dataset.arrive)).toEqual([undefined, 'later'])
+})
