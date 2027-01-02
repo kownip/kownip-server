@@ -3,5 +3,9 @@
 .dv-days > div { display: grid; gap: var(--space-2xs); min-width: 0; }
 .dv-days label { color: var(--muted); font-size: var(--fs-sm); }
 .dv-days input { width: 100%; min-width: 0; }
+.dv-day { position: relative; min-width: 0; }
+/* A date field without a day is blank on an iPhone and an iPad; others show "mm/dd/yyyy". */
+.dv-day-none { display: none; position: absolute; inset: 0 15px; align-items: center; color: var(--muted); font-size: var(--fs-md); pointer-events: none; }
+@supports (-webkit-touch-callout: none) { .dv-day-none { display: flex; } }
 /* Its line is always there, so that the dialog does not jump. */
 .dv-days-wrong { min-height: 1.5em; padding-top: var(--space-2xs); color: var(--warning); font-size: var(--fs-sm); }
