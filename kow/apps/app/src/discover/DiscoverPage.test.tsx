@@ -84,7 +84,12 @@ test('a title opens its details over the page', async () => {
 })
 
 const headings = () => screen.getAllByRole('region').map((row) => within(row).getByRole('heading').textContent)
-const genre = (name: string) => within(screen.getByRole('navigation', { name: 'Genres' })).getByRole('link', { name })
+const genreButton = (name: string) => screen.findByRole('button', { name: `Genre: ${name}` })
+/** Opens the menu of genres, which says what is chosen now, and takes another one. */
+const chooseGenre = async (from: string, to: string) => {
+  fireEvent.click(await genreButton(from))
+  fireEvent.click(screen.getByRole('menuitemradio', { name: to }))
+}
 
 const rowLink = (name: string) => within(screen.getByRole('region', { name })).getByRole('link', { name })
 
@@ -93,13 +98,11 @@ test('a chosen genre shows only its own titles, in every view', async () => {
   await screen.findByRole('region', { name: 'Crime' })
   expect(headings()).toEqual(['Crime', 'Noir'])
   expect(screen.getByRole('tab', { name: 'Movies' })).toHaveAttribute('aria-selected', 'true')
-  expect(genre('All')).toHaveAttribute('aria-current', 'page')
-  fireEvent.click(genre('Noir'))
+  await chooseGenre('All Genres', 'Noir')
   await screen.findByRole('region', { name: 'Most Popular' })
   expect(asked).toEqual(['?type=movies', '?type=movies&genre=noir'])
   expect(headings()).toEqual(['Most Popular'])
-  expect(genre('Noir')).toHaveAttribute('aria-current', 'page')
-  expect(genre('All')).not.toHaveAttribute('aria-current')
+  expect(await genreButton('Noir')).toBeInTheDocument()
   for (const view of ['Wall', 'Shelves']) {
     fireEvent.click(screen.getByRole('radio', { name: view }))
     await vi.waitFor(() => expect(screen.getByRole('radio', { name: view })).toBeChecked())
@@ -125,14 +128,14 @@ test('the name of a row opens its genre with the language and years that are set
   await vi.waitFor(() => expect(asked.at(-1)).toBe('?type=shows&genre=mystery'))
 })
 
-test('a genre inside anime marks Anime and says its name', async () => {
+test('the button names a genre inside anime, and the menu marks Anime', async () => {
   mount(PAGE, '/discover?type=shows&genre=adventure-anime&language=fr')
-  expect(await screen.findByRole('heading', { name: 'Adventure Anime' })).toBeInTheDocument()
   await screen.findByRole('region', { name: 'Most Popular' })
   // Anime is only Japanese, so the language goes.
   expect(asked).toEqual(['?type=shows&genre=adventure-anime'])
-  expect(genre('Anime')).toHaveAttribute('aria-current', 'true')
-  fireEvent.click(genre('Anime'))
+  fireEvent.click(await genreButton('Adventure Anime'))
+  expect(screen.getByRole('menuitemradio', { name: 'Anime' })).toBeChecked()
+  fireEvent.click(screen.getByRole('menuitemradio', { name: 'Anime' }))
   await vi.waitFor(() => expect(asked.at(-1)).toBe('?type=shows&genre=anime'))
 })
 
@@ -154,7 +157,7 @@ test('a pinned topic is a tab of its own, and a type alone cannot be pinned', as
   mount(PAGE, '/discover?type=movies')
   await screen.findByRole('region', { name: 'Crime' })
   expect(screen.queryByRole('button', { name: /Pin/ })).toBeNull()
-  fireEvent.click(genre('Noir'))
+  await chooseGenre('All Genres', 'Noir')
   fireEvent.click(await screen.findByRole('button', { name: 'Pin' }))
   expect(screen.getByRole('tab', { name: 'Noir Movies' })).toHaveAttribute('aria-selected', 'true')
   fireEvent.click(screen.getByRole('tab', { name: 'For You' }))

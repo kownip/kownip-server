@@ -6,14 +6,12 @@
 .kow-chips::-webkit-scrollbar { display: none; }
 /* The end padding of a scroller is lost in some engines; a spacer keeps the last chip off the edge when scrolled. */
 .kow-chips::after { content: ''; flex: none; width: 1px; margin-left: calc(var(--chips-bleed) - 1px - 6px); }
-.kow-chip { display: inline-flex; flex: none; align-items: center; box-sizing: border-box; height: 32px; padding: 0 var(--chip-pad, 14px); border: 1px solid transparent; border-radius: 999px; color: var(--muted); font: inherit; font-size: var(--fs-sm); font-weight: 500; text-decoration: none; white-space: nowrap; cursor: pointer; transition: background-color var(--dur-base) var(--ease-soft), color var(--dur-base) var(--ease-soft); }
+.kow-chip { flex: none; height: 32px; padding: 0 var(--chip-pad, 14px); border: 1px solid transparent; border-radius: 999px; color: var(--muted); font: inherit; font-size: var(--fs-sm); font-weight: 500; white-space: nowrap; cursor: pointer; transition: background-color var(--dur-base) var(--ease-soft), color var(--dur-base) var(--ease-soft); }
 /* At rest a chip shows no glass; the control material shows on hover and focus. Not `.quiet`: its rule in TitleDetail.css
    would also clear the chosen chip's fill. */
-.kow-chip:not([aria-selected='true'], [aria-current]):not(:hover):not(:focus-visible:where([data-input-mode="keyboard"] *)) { background: none; -webkit-backdrop-filter: none; backdrop-filter: none; border-color: transparent; box-shadow: none; }
-.kow-chip:not([aria-selected='true'], [aria-current]):is(:hover, :focus-visible:where([data-input-mode="keyboard"] *)) { color: var(--text); }
+.kow-chip:not([aria-selected='true']):not(:hover):not(:focus-visible:where([data-input-mode="keyboard"] *)) { background: none; -webkit-backdrop-filter: none; backdrop-filter: none; border-color: transparent; box-shadow: none; }
+.kow-chip:not([aria-selected='true']):is(:hover, :focus-visible:where([data-input-mode="keyboard"] *)) { color: var(--text); }
 .kow-chip[aria-selected='true'] { background: var(--text); color: var(--ground); border-color: var(--text); }
-/* A chip can be a link (the genres of Discover): the chosen one is accent, so it does not look like a second chosen tab. */
-.kow-chip[aria-current] { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); border-color: color-mix(in srgb, var(--accent) 40%, transparent); }
 .kow-chip:focus-visible:where([data-input-mode="keyboard"] *) { outline: 2px solid var(--text); --focus-ring-rest: 3px; }
 
 /* Sticky (the admin phone pages): the row sits in `.kow-chips-bar`, which takes the bleed, a hairline under the row and

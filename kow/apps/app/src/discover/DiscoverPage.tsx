@@ -9,7 +9,6 @@ import { discoverQuery, useGenres, waiting } from '../queries/discover'
 import { RequestCard } from '../search/RequestCard'
 import { Frame } from '../search/SearchPages'
 import { Band, BandSkeleton, Shelf, Wall } from './Band'
-import { Genres } from './Genres'
 import type { Item, Row } from './Tile'
 import { MAX_PINS, TYPES, VIEWS, eraName, genreName, isNarrow, languageName, outerGenre, parseTopic, topicKey, topicName, topicSearch, withGenre } from './topics'
 import { useChoices } from './useChoices'
@@ -21,21 +20,26 @@ const TWO_COLUMNS = 1560
 const COLUMN_GAP = 28
 const FOR_YOU = 'for-you'
 
-/** One choice of a topic as a button with a menu: what is chosen, or that all are. `nameOf` names it until moss has given the options. */
-function Choice({ label, all, chosen, options, nameOf, onChoose }: {
-  label: string; all: string; chosen: string | undefined; options: { id: string; name: string }[]; nameOf: (id: string) => string; onChoose: (id: string | undefined) => void
+/** A longer menu has a search. */
+const SEARCH_FROM = 12
+
+/** One choice of a topic as a button with a menu: what is chosen, or that all are. `nameOf` names one that is not an
+    option, and all of them until moss has given the options; `marked` is the option that it belongs to (Anime for Adventure Anime). */
+function Choice({ label, all, chosen, marked = chosen, options, nameOf, onChoose }: {
+  label: string; all: string; chosen: string | undefined; marked?: string | undefined; options: { id: string; name: string }[]; nameOf: (id: string) => string; onChoose: (id: string | undefined) => void
 }) {
   const items: MenuEntry[] = [
     { label: all, checked: !chosen, onSelect: () => onChoose(undefined) },
     'separator',
-    ...options.map(({ id, name }) => ({ label: name, key: id, checked: id === chosen, onSelect: () => onChoose(id) })),
+    ...options.map(({ id, name }) => ({ label: name, key: id, checked: id === marked, onSelect: () => onChoose(id) })),
   ]
   const name = options.find((option) => option.id === chosen)?.name ?? (chosen ? nameOf(chosen) : all)
-  return <Menu label={label} alignStart selection="single" items={items} triggerClassName="btn" triggerLabel={`${label}: ${name}`}>{name}<ChevronIcon /></Menu>
+  const search = options.length > SEARCH_FROM ? { label: `Search ${label.toLowerCase()}s`, none: `There is no such ${label.toLowerCase()}.` } : undefined
+  return <Menu label={label} alignStart selection="single" items={items} search={search} triggerClassName="btn" triggerLabel={`${label}: ${name}`}>{name}<ChevronIcon /></Menu>
 }
 
-/** The years and the language, behind a button: most people look for a genre only. Open from the start when one of them is set. */
-function Filters({ topic, page, onChange }: { topic: DiscoverTopic; page: DiscoverAnswer | undefined; onChange: (topic: DiscoverTopic) => void }) {
+/** The genre, and behind a button the years and the language: most people look for a genre only. Open from the start when one of those is set. */
+function Filters({ topic, page, genres, onChange }: { topic: DiscoverTopic; page: DiscoverAnswer | undefined; genres: DiscoverAnswer['genres']; onChange: (topic: DiscoverTopic) => void }) {
   const { pins, known, toggle } = useChoices()
   const id = useId()
   const set = [topic.era, topic.language].filter(Boolean).length
@@ -47,6 +51,8 @@ function Filters({ topic, page, onChange }: { topic: DiscoverTopic; page: Discov
   return (
     <div className="dv-filters">
       <div>
+        <Choice label="Genre" all="All Genres" chosen={topic.genre} marked={outerGenre(topic.genre)} options={genres} nameOf={genreName}
+          onChoose={(genre) => onChange(withGenre(topic, genre))} />
         <button type="button" className="btn" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
           <SlidersIcon /><span>More Filters</span>{' '}
           {!open && set > 0 && <span className="dv-count">{set} <span className="pb-names">set</span></span>}
@@ -96,18 +102,15 @@ export function DiscoverPage() {
   const rows = page.data?.rows ?? []
   // The name of a row opens all of it, with the language and the years that are set here.
   const more = (row: Row) => row.topic && topicSearch(withGenre({ ...topic, type: row.topic.type }, row.topic.genre))
-  const inside = topic?.genre !== outerGenre(topic?.genre)
   const services = rows.some((row) => row.kind === 'service')
   const loading = page.isPending || waiting(page.data)
   return (
     <Frame title="Discover" tools={<ViewSwitch label="View" views={VIEWS} value={view} onChange={showView} />}>
       <div className="dv sr-wide" ref={box}>
         <Chips label="Discover" tabs={tabs} value={tab} onChange={(id) => show(tabs.find((one) => one.id === id)?.topic)} />
-        {topic && <Genres topic={topic} genres={genres} />}
-        {topic && <Filters topic={topic} page={page.data} onChange={show} />}
+        {topic && <Filters topic={topic} page={page.data} genres={genres} onChange={show} />}
         <div className="dv" role="tabpanel" id={tabPanelId(tab)} aria-labelledby={`tab-${tab}`}>
           {page.isError && !page.data && <ErrorPanel error={page.error} title="Couldn't load Discover" onRetry={() => void page.refetch()} />}
-          {inside && <h2 className="dv-topic">{genreName(topic!.genre!)}</h2>}
           {loading && <p className="sr-hint" role="status">{topic ? `Looking for ${topicName(topic)}…` : 'Looking for titles you may like…'}</p>}
           {loading && <BandSkeleton width={bandWidth} />}
           {page.data?.status === 'failed' && rows.length === 0 && (

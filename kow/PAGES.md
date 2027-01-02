@@ -1394,9 +1394,9 @@ administrator too (never `all=true`): the portal's Requests page has everybody's
 person likes to watch and then what is popular on streaming services. Movies and Shows have a band for each genre, and Anime and
 Cartoons are genres of both.
 
-- **Genres first** (`Genres.tsx`): the chips under the tabs, All first. A chosen genre shows only itself, in every view, with rows
-  such as Most Popular, Highest Rated and Hidden Gems. Anime and Cartoons have a row for each genre inside them. Such an inner
-  genre ("Adventure Anime") keeps Anime marked and has its name over the rows.
+- **Genre first:** the first button under the tabs is a menu of all genres with a search. A chosen genre shows only itself, in every
+  view, with rows such as Most Popular, Highest Rated and Hidden Gems. Anime and Cartoons have a row for each genre inside them. The
+  button names such an inner genre ("Adventure Anime"), and the menu marks Anime. The language menu has a search too when it is long.
 - **The name of a row** is a link to its genre (`topic` of the row) and keeps the language and years. It opens at the top of the
   page (`state.fromTop`, which `routeScroll.tsx` reads), and Back returns to where the person was. Service rows and the rows of a
   chosen genre have no page of their own.

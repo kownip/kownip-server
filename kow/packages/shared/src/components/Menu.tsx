@@ -14,6 +14,8 @@ import {
 } from 'react'
 import type { GlassRole } from '../materials/materials'
 import { CheckIcon } from '../icons/CheckIcon'
+import { SearchIcon } from '../icons/SearchIcon'
+import { TOUCH_QUERY } from '../layoutQueries'
 import { growFrom, usePop } from '../motion/pop'
 import { isKeyboardFocus } from '../hooks/inputModality'
 import { KeyboardShortcut } from './KeyboardShortcut'
@@ -79,6 +81,8 @@ interface MenuProps {
   /** Single-choice entries are menuitemradio, multi-choice entries are menuitemcheckbox. */
   selection?: MenuSelection
   items: MenuEntry[]
+  /** A field above a long list that leaves only the entries with the typed words. `none` is said when there are none. */
+  search?: { label: string; none: string }
   /** Non-interactive block above the items (the account name). */
   header?: ReactNode
   /** Non-interactive line below the items (what the choice is doing right now). */
@@ -119,6 +123,16 @@ export const HAS_POPOVER = typeof HTMLElement !== 'undefined' && typeof HTMLElem
 
 const ITEM_SELECTOR = '[role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]'
 
+/** Letters and digits only, so that "scifi" and "sci fi" find "Sci-Fi & Fantasy". */
+const plain = (text: string): string => text.normalize('NFD').toLowerCase().replaceAll('&', 'and').replace(/[^\p{L}\p{N}]/gu, '')
+
+/** The entries with every typed word, without the lines and labels between them. */
+function matching(items: MenuEntry[], query: string): MenuEntry[] {
+  const words = query.split(/\s+/).map(plain).filter(Boolean)
+  if (words.length === 0) return items
+  return items.filter((entry) => typeof entry === 'object' && 'label' in entry && words.every((word) => plain(entry.label).includes(word)))
+}
+
 const isGroup = (entry: MenuEntry): entry is { group: string } =>
   typeof entry === 'object' && 'group' in entry
 
@@ -135,6 +149,7 @@ export function Menu({
   triggerMaterial,
   selection,
   items,
+  search,
   header,
   footer,
   phoneAlign = 'end',
@@ -164,6 +179,11 @@ export function Menu({
   const trigger = useRef<HTMLButtonElement>(null)
   const panel = useRef<HTMLDivElement>(null)
   const pending = useRef<FocusTarget>(null)
+  const field = useRef<HTMLInputElement>(null)
+  const scroller = useRef<HTMLDivElement>(null)
+  const [query, setQuery] = useState('')
+  const shown = search ? matching(items, query) : items
+  const searchable = search !== undefined
   const { present } = usePop(open, () => panel.current)
   const id = useId()
   const overlayRoot = useOverlayRoot()
@@ -191,6 +211,7 @@ export function Menu({
 
   const openWith = (target: FocusTarget) => {
     pending.current = target
+    setQuery('')
     setOpen(true)
   }
 
@@ -199,6 +220,10 @@ export function Menu({
     if (pending.current) {
       focusAt(pending.current)
       pending.current = null
+    } else if (searchable) {
+      entries().find((item) => item.getAttribute('aria-checked') === 'true')?.scrollIntoView?.({ block: 'nearest' })
+      // On a touch screen the keyboard would hide the list, so it waits for a tap on the field.
+      if (!window.matchMedia?.(TOUCH_QUERY).matches) field.current?.focus()
     }
     // By default, dismiss without activating a row or button underneath the menu.
     const onDocClick = (event: MouseEvent) => {
@@ -224,7 +249,7 @@ export function Menu({
       document.removeEventListener('click', onDocClick, true)
       document.removeEventListener('keydown', onDocKeyDown, true)
     }
-  }, [open, focusAt, close, allowOutsideClick])
+  }, [open, focusAt, close, allowOutsideClick, searchable, entries])
 
   // Open upward when a trigger near the bottom edge (the last row's ⋯) has more room above. This
   // writes the attribute before paint, so the panel never shows in the wrong place.
@@ -257,8 +282,10 @@ export function Menu({
     menu.style.left = `${Math.round(left) / zoom}px`
     menu.style.top = `${Math.round(top) / zoom}px`
     menu.dataset.drop = drop
+    // A panel over its trigger keeps its height while a search makes the list shorter: the field stays in its place.
+    if (searchable && drop === 'up') menu.style.minHeight = `${menu.offsetHeight}px`
     growFrom(menu, leader, { left, top }, zoom)
-  }, [phoneAlign, alignStart])
+  }, [phoneAlign, alignStart, searchable])
 
   useLayoutEffect(() => {
     if (!open) return
@@ -298,12 +325,25 @@ export function Menu({
       event.preventDefault()
       list[(next + list.length) % list.length]?.focus()
     }
+    const inField = event.target === field.current
+    if (inField && ['Home', 'End'].includes(event.key)) return
+    if (inField && event.key === 'Enter') {
+      event.preventDefault()
+      if (query.trim() && !event.nativeEvent.isComposing) list[0]?.click()
+      return
+    }
+    // A letter on an entry goes on with the search.
+    if (searchable && !inField && event.key.length === 1 && event.key !== ' ' && !event.metaKey && !event.ctrlKey && !event.altKey) {
+      field.current?.focus()
+      return
+    }
     if (event.key === 'ArrowDown') {
       event.preventDefault()
       if (index === -1) return focusAt('first')
       move(index + 1)
     } else if (event.key === 'ArrowUp') {
       event.preventDefault()
+      if (searchable && index === 0) { field.current?.focus(); return }
       if (returnOnFirstUp && index === 0) { trigger.current?.focus(); return }
       // ArrowUp with nothing focused lands on the last item, not the second-to-last.
       if (index === -1) return focusAt('last')
@@ -327,6 +367,43 @@ export function Menu({
     if (keep) event.currentTarget.focus()
   }
 
+  const row = (entry: MenuEntry, index: number) => {
+    if (entry === 'separator') return <div key={`sep${index}`} className="sep" role="separator" />
+    if (isGroup(entry)) {
+      return (
+        <div key={`group${index}`} className="menu-group" role="presentation">
+          {entry.group}
+        </div>
+      )
+    }
+    const role = entry.toggle
+      ? 'menuitemcheckbox'
+      : entry.checked === undefined || selection === undefined
+      ? 'menuitem'
+      : selection === 'single'
+        ? 'menuitemradio'
+        : 'menuitemcheckbox'
+    const selected = entry.checked === true && !entry.toggle
+    return (
+      <button
+        key={`${role}-${entry.key ?? entry.label}`}
+        type="button"
+        disabled={entry.disabled}
+        className={[selected && 'selected', (entry.icon || entry.toggle) && 'has-icon', entry.toggle && 'is-toggle'].filter(Boolean).join(' ') || undefined}
+        data-tone={entry.tone}
+        role={role}
+        aria-checked={role === 'menuitem' ? undefined : Boolean(entry.checked)}
+        tabIndex={-1}
+        onClick={(event) => choose(event, entry)}
+      >
+        {entry.icon}
+        {entry.icon || entry.toggle ? <span>{entry.label}</span> : entry.label}
+        {entry.toggle && <CheckIcon className="menu-check" data-on={entry.checked ? '' : undefined} />}
+        {entry.shortcut && <span className="menu-shortcut" aria-hidden="true"><KeyboardShortcut keys={entry.shortcut} /></span>}
+      </button>
+    )
+  }
+
   return (
     <div className="menu-wrap" ref={wrap} onBlur={(event) => {
       if (!openOnFocus || !open) return
@@ -341,7 +418,7 @@ export function Menu({
         data-material={triggerMaterial}
         aria-label={triggerLabel}
         title={triggerTip === undefined ? (triggerTitle ?? triggerLabel ?? label) : undefined}
-        aria-haspopup="menu"
+        aria-haspopup={search ? 'dialog' : 'menu'}
         aria-expanded={open}
         aria-controls={open ? id : undefined}
         onFocus={(event) => { if (openOnFocus && (isKeyboardFocus(event.currentTarget) || event.currentTarget.hasAttribute('data-keyboard-navigation'))) setOpen(true) }}
@@ -367,9 +444,10 @@ export function Menu({
         <div
           ref={panel}
           id={id}
-          className={`menu kow-pop${panelClassName ? ` ${panelClassName}` : ''}`}
+          className={`menu kow-pop${search ? ' has-search' : ''}${panelClassName ? ` ${panelClassName}` : ''}`}
           // A menu that goes away is no menu any more: it takes no key, no press and no focus.
-          role={open ? 'menu' : undefined}
+          // With a search it is a dialog that holds the field and the menu, because a menu may hold only entries.
+          role={open ? (search ? 'dialog' : 'menu') : undefined}
           data-closing={open ? undefined : ''}
           inert={!open}
           aria-label={label}
@@ -386,42 +464,17 @@ export function Menu({
           onDoubleClick={(event) => event.stopPropagation()}
         >
           {header}
-          {items.map((entry, index) => {
-            if (entry === 'separator') return <div key={`sep${index}`} className="sep" role="separator" />
-            if (isGroup(entry)) {
-              return (
-                <div key={`group${index}`} className="menu-group" role="presentation">
-                  {entry.group}
-                </div>
-              )
-            }
-            const role = entry.toggle
-              ? 'menuitemcheckbox'
-              : entry.checked === undefined || selection === undefined
-              ? 'menuitem'
-              : selection === 'single'
-                ? 'menuitemradio'
-                : 'menuitemcheckbox'
-            const selected = entry.checked === true && !entry.toggle
-            return (
-              <button
-                key={`${role}-${entry.key ?? entry.label}`}
-                type="button"
-                disabled={entry.disabled}
-                className={[selected && 'selected', (entry.icon || entry.toggle) && 'has-icon', entry.toggle && 'is-toggle'].filter(Boolean).join(' ') || undefined}
-                data-tone={entry.tone}
-                role={role}
-                aria-checked={role === 'menuitem' ? undefined : Boolean(entry.checked)}
-                tabIndex={-1}
-                onClick={(event) => choose(event, entry)}
-              >
-                {entry.icon}
-                {entry.icon || entry.toggle ? <span>{entry.label}</span> : entry.label}
-                {entry.toggle && <CheckIcon className="menu-check" data-on={entry.checked ? '' : undefined} />}
-                {entry.shortcut && <span className="menu-shortcut" aria-hidden="true"><KeyboardShortcut keys={entry.shortcut} /></span>}
-              </button>
-            )
-          })}
+          {search ? (
+            <>
+              <label className="menu-search">
+                <SearchIcon />
+                <input ref={field} type="search" aria-label={search.label} placeholder={search.label} value={query} autoComplete="off" spellCheck={false}
+                  onChange={(event) => { setQuery(event.target.value); scroller.current?.scrollTo?.(0, 0) }} />
+              </label>
+              <div ref={scroller} className="menu-list" role={open ? 'menu' : undefined} aria-label={label}>{shown.map(row)}</div>
+              <p className="menu-none" role="status">{shown.length === 0 && search.none}</p>
+            </>
+          ) : items.map(row)}
           {footer && <div className="menu-foot" role="presentation">{footer}</div>}
         </div>,
         container?.current ?? overlayRoot,
