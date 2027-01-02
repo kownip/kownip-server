@@ -151,6 +151,7 @@ macro_rules! error_codes {
 
 error_codes! {
     // 400
+    BODY_INCOMPLETE = "body_incomplete", BAD_REQUEST, "The request body did not arrive in full.";
     INVALID_CURSOR = "invalid_cursor", BAD_REQUEST, "The pagination cursor is malformed.";
     INVALID_JSON = "invalid_json", BAD_REQUEST, "The JSON body is malformed or has unknown fields.";
     INVALID_KIND = "invalid_kind", BAD_REQUEST, "The kind is not one of the allowed values.";

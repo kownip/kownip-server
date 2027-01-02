@@ -31,6 +31,31 @@ fn post_as(content_type: Option<&str>, body: impl Into<Body>) -> Request {
     builder.body(body.into()).unwrap()
 }
 
+struct BreaksOff;
+
+impl http_body::Body for BreaksOff {
+    type Data = axum::body::Bytes;
+    type Error = std::io::Error;
+
+    fn poll_frame(
+        self: std::pin::Pin<&mut Self>,
+        _: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Option<Result<http_body::Frame<Self::Data>, Self::Error>>> {
+        std::task::Poll::Ready(Some(Err(std::io::ErrorKind::ConnectionReset.into())))
+    }
+}
+
+/// A client that goes away while it sends is no fault of the server.
+#[tokio::test]
+async fn a_body_that_breaks_off_is_400() {
+    let body = Body::new(BreaksOff);
+    let failure = decode_json::<NameBody>(post(body)).await.unwrap_err();
+    let response = failure.into_response();
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    let body: Value = serde_json::from_slice(&body_bytes(response).await).unwrap();
+    assert_eq!(body["error"]["code"], "body_incomplete");
+}
+
 #[tokio::test]
 async fn a_body_not_sent_as_json_is_415() {
     let body = r#"{"name":"x"}"#;
