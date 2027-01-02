@@ -14,9 +14,9 @@ feature on. `acquisition.md` covers the switch; this file covers what the app sh
   Settings are checked in Advanced mode, so every setting is listed.
 - `hidden-gone` the acquisition pages of the portal (`ACQUISITION_ROUTES` in
   `kow/apps/app/src/admin/AdminRoutes.tsx`) show `Not found`, cleanly.
-- `hidden-discover` a request card link, `#/discover/<id>`, goes to Home.
-- `hidden-menus` the More menu of a movie and a series has no acquisition item and no divider left at an edge or
-  doubled. A viewer's series page has a More menu with Get Info and Report a problem (since 2026-12-17; before, it had no More button).
+- `hidden-discover` the address of a title that no library holds, `#/discover/<id>`, goes to Home.
+- `hidden-menus` the "…" of a movie and a series has no acquisition item and no divider left at an edge or
+  doubled, also for a viewer.
 - `hidden-pane` the search pane on Home has no `My Requests` chip.
 - `hidden-control` with acquisition on, the same scanner finds acquisition text on search, the series page, the
   admin navigation, Settings, the movie menu and the pane. Without it, a blind scanner would pass.
@@ -80,7 +80,7 @@ ACQUISITION=default node --no-warnings $V drive set-acquisition
   match `Download` only as a link.
 - 2026-12-11, fixed: with acquisition off, the More menu of a series ended with a divider. The `Download overview`
   toggle was its only general item, and that toggle is acquisition-only (`title/titleMore.tsx`).
-- The search pane has no ARIA role: it is `.hm-finder` (search-pane.md).
+- The search pane is the dialog `Search` (search-pane.md).
 - Bombadil's clicks skip names like Sign Out, Delete, Remove, Revoke, Restart and Reset, so that a run keeps its
   session and its data. Its typing can still change settings on this throwaway install. `stop` and `launch --fresh`
   before a run that has to start from defaults.

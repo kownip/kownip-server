@@ -7,9 +7,7 @@ const MISS = 'qzxvykw'
 export default async function searchPane({ page, app, expect, step, evidence, saveJson }) {
   // The one-time "/" tip covers the pane on a new profile. Mark it seen; the tip is checked in its own step below.
   await page.addInitScript(() => localStorage.setItem('kow.tip.slash', '1'))
-  // The pane has no ARIA role or name (Glass takes `role` as a material, not an ARIA role), so it is found by its
-  // class. Its field has a unique placeholder; Home's other "Search" names are buttons.
-  const pane = page.locator('.hm-finder')
+  const pane = page.getByRole('dialog', { name: 'Search', exact: true })
   const field = pane.getByPlaceholder('Search titles, libraries, settings')
 
   step('pane-open: "/" on Home opens the pane with the cursor in its field')
@@ -35,15 +33,13 @@ export default async function searchPane({ page, app, expect, step, evidence, sa
   // moss ranks by how well the words match before it puts held titles first, so a title no library holds (stored by an
   // earlier online search) can come first. Enter opens whatever the answer lists first.
   const first = body.items[0]
-  step(`pane-enter: Enter opens the first result, ${first.discovery ? 'the request card of' : 'the title page of'} "${first.title}"`)
+  step(`pane-enter: Enter opens the first result, ${first.discovery ? 'the page (no library holds it) of' : 'the title page of'} "${first.title}"`)
   await field.press('Enter')
   await expect(pane).toBeHidden()
   if (first.discovery) {
-    const card = page.getByRole('dialog', { name: first.title })
-    await expect(card).toBeVisible()
-    await evidence(page, 'pane-enter.card')
-    await card.getByRole('button', { name: 'Close' }).click()
-    await expect(card).toBeHidden()
+    await expect(page).toHaveURL(new RegExp(`#/discover/${first.id}`))
+    await expect(page.getByRole('region', { name: first.title, exact: true })).toBeVisible()
+    await evidence(page, 'pane-enter.found')
   } else {
     await expect(page).toHaveURL(/#\/title\/[^/?]+/)
     await expect(page.getByText(first.title).first()).toBeVisible()

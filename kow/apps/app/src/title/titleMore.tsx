@@ -1,10 +1,9 @@
 // A title's More menu (⋯): the admin title actions at the top, the general items below, and the dialogs they open.
 // The title page and the library's poster cards show the same entries, so both build them here.
-import { useEffect, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import {
   CalendarIcon, DownloadIcon, InfoIcon, MinusIcon, UserIcon, WarningIcon,
   useErrorToast, type components, type MenuEntry,
-  useLayerEntry,
 } from '@kow/shared'
 import { useQuery } from '@tanstack/react-query'
 import { continueEntryOf } from '../queries/continueWatching'
@@ -26,6 +25,7 @@ import { movieTarget, useTitleSearch, useWantedCount } from './searches'
 import { searchMovieReleases } from '../queries/releases'
 import { ReleaseSearch } from './ReleaseSearch'
 import { ReportProblemDialog } from './ReportProblemDialog'
+import { TitleDialog } from './TitleDialog'
 
 type VideoFile = components['schemas']['VideoFile']
 
@@ -41,19 +41,13 @@ export function useDownload() {
 }
 
 export function FileInfoDialog({ file, pending, label, what, onClose }: { file?: VideoFile; pending: boolean; label: string; what: string; onClose: () => void }) {
-  const [dialog, setDialog] = useState<HTMLDialogElement | null>(null)
-  useEffect(() => { if (dialog && !dialog.open) dialog.showModal() }, [dialog])
-  useLayerEntry(dialog, onClose)
   const rows = file ? fileRows(file) : []
   return (
-    <dialog ref={setDialog} className="td-info" data-material="sheet" onClose={onClose}>
-      <h3>File Info</h3>
-      <p className="td-info-sub">{label}</p>
+    <TitleDialog title="File Info" description={label} onClose={onClose}>
       {pending ? <p>Loading…</p> : !file ? <p>No file is attached to this {what}.</p> : (
         <dl className="td-kv">{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
       )}
-      <form method="dialog"><button type="submit" className="btn sm">Close</button></form>
-    </dialog>
+    </TitleDialog>
   )
 }
 

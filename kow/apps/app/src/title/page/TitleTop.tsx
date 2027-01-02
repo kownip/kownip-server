@@ -98,7 +98,7 @@ export function TitleTop({ title, hidden, top, children }: {
   const stars = (details?.cast ?? []).slice(0, MAX_STARS).map((c) => c.name)
   const rating = title.rating
   return (
-    <div ref={hero} className="tt-hero" hidden={hidden} data-plain={plain || undefined} data-ready={ready || undefined} data-still={placed || undefined}
+    <section ref={hero} aria-label={title.name || 'Loading Title'} className="tt-hero" hidden={hidden} data-plain={plain || undefined} data-ready={ready || undefined} data-still={placed || undefined}
       data-sideways={pictures.length > 1 || undefined} style={grown ? { viewTransitionName: grown } : undefined}>
       {/* The poster, blurred, until the first picture is there, and where there is none. */}
       {ambient && <div className="tt-ambient" aria-hidden="true"><i style={{ backgroundImage: `url("${ambient}")` }} /></div>}
@@ -123,7 +123,7 @@ export function TitleTop({ title, hidden, top, children }: {
         {stars.length > 0 && <Starring names={stars} />}
         <div className="tt-acts">{children}</div>
       </div>
-    </div>
+    </section>
   )
 }
 

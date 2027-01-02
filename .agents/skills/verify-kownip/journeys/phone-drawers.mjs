@@ -1,5 +1,5 @@
 // The drawers and the pages of a phone. A Continue watching card brings in the title's drawer, and then the episode's page over it from the
-// right; a swipe to the right closes the page and leaves the title, and a swipe down closes that. Edit library is a drawer with folder tabs. Set watched changes its tick. The list and the table change places.
+// right; a swipe to the right closes the page and leaves the title, and a swipe down closes that. Edit library is a drawer with folder tabs. Set Watched in the "…" changes the episode's tick. The list and the table change places.
 // Sign Out asks first. A tab of the bottom bar brings its page in from its side.
 // Run: node <skill>/bin/verify-kownip.mjs drive phone-drawers
 export default async function phoneDrawers({ open, api, app, expect, step, evidence }) {
@@ -54,12 +54,12 @@ export default async function phoneDrawers({ open, api, app, expect, step, evide
   await expect(shelf).toBeVisible()
   await page.waitForTimeout(1500)
   const title = page.locator('.td-sheet-page')
-  const episode = page.locator('.td-sheet')
+  const episode = page.locator('.ep')
   step('pd-open: the title comes in, then the episode over it from the right')
   for (let round = 0; round < 2; round++) {
     const seen = await film(() => {
       const box = (s) => document.querySelector(s)?.getBoundingClientRect()
-      return [Math.round(box('.td-sheet-page')?.top ?? -1), Math.round(box('.td-sheet')?.left ?? -1), document.querySelectorAll('.td-sheet').length]
+      return [Math.round(box('.td-sheet-page')?.top ?? -1), Math.round(box('.ep')?.left ?? -1), document.querySelectorAll('.ep').length]
     }, () => shelf.locator('.hm-open').first().click(), 1800)
     if (!round) step(JSON.stringify(seen.filter((_, i) => i % 3 === 0)))
     const lefts = seen.map(([, left]) => left).filter((left) => left >= 0)
@@ -76,22 +76,26 @@ export default async function phoneDrawers({ open, api, app, expect, step, evide
     await expect(title).toHaveCount(0)
     if (!round) await evidence(page, 'pd-home')
   }
-  step('pd-watched: one tick becomes two')
+  step('pd-watched: Set Watched in the "…" puts the tick on the episode')
   await shelf.locator('.hm-open').first().click()
   await page.waitForTimeout(1200)
-  const watched = episode.getByRole('button', { name: /watched/i }).first()
-  await expect(watched).toHaveAttribute('aria-pressed', 'false')
+  const dots = episode.getByRole('button', { name: 'More for This Episode' }).last()
+  const entry = (name) => page.getByRole('menuitem', { name, exact: true })
+  /** The tick of the page's own episode in the row of the season. */
+  const tick = episode.locator('.ep-card[aria-current]').getByRole('img', { name: 'Watched' })
+  await expect(tick).toHaveCount(0)
   await evidence(page, 'pd-watched-off')
-  await watched.click()
-  await page.waitForTimeout(130)
-  await evidence(page, 'pd-watched-mid')
+  await dots.click()
+  await entry('Set Watched').click()
+  await expect(tick).toBeVisible()
   await page.waitForTimeout(600)
-  await expect(watched).toHaveAttribute('aria-pressed', 'true')
   await evidence(page, 'pd-watched-on')
-  await watched.click()
+  await dots.click()
+  await entry('Set Unwatched').click()
+  await expect(tick).toHaveCount(0)
   await page.waitForTimeout(500)
   step('pd-back: Back slides it out to the right')
-  const out = await film(() => { const el = document.querySelector('.td-sheet'); return el ? Math.round(el.getBoundingClientRect().left) : null }, () => episode.getByRole('button', { name: 'Back' }).click())
+  const out = await film(() => { const el = document.querySelector('.ep'); return el ? Math.round(el.getBoundingClientRect().left) : null }, () => episode.getByRole('button', { name: 'Back' }).click())
   expect(out.filter((left) => left > 30).length).toBeGreaterThan(3)
   await expect(episode).toHaveCount(0)
   step('pd-view: the switch bounces, and the parts of the table open')

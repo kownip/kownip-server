@@ -114,7 +114,7 @@ export default async function playerGlass({ open, app, expect, step, evidence, s
     await expect(a.canvas).toBeVisible()
     await evidence(a.page, 'pg-corner')
     await a.page.getByRole('button', { name: 'More Actions' }).first().click()
-    await a.page.getByRole('menuitem', { name: 'Get Info' }).click()
+    await a.page.getByRole('menuitem', { name: 'File Info' }).click()
     const card = a.page.getByRole('group', { name: 'Mini Player' })
     await card.hover()
     await expect(card).toHaveAttribute('data-glass', '')

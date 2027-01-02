@@ -121,7 +121,7 @@ export default async function acquisitionHidden(t) {
     page.problems.length = 0
     await visit(page, route)
     const button = page.getByRole('button', { name: /^More/ })
-    // Since 2026-12-17 a viewer's series has a More menu too (Get Info, Report a problem): it is checked like the rest.
+    // A viewer's series has one too: it is checked like the rest. The one beside the large button and the one in the bar have the same entries.
     await button.first().click()
     const menu = page.getByRole('menu').last()
     await expect(menu.getByRole('menuitem').first()).toBeVisible()
@@ -145,8 +145,7 @@ export default async function acquisitionHidden(t) {
     await visit(page, '/')
     await page.locator('body').click({ position: { x: 5, y: 5 } })
     await page.keyboard.press('/')
-    // The pane has no ARIA role or name (search-pane.md, Gotchas): it is found by its class.
-    const pane = page.locator('.hm-finder')
+    const pane = page.getByRole('dialog', { name: 'Search', exact: true })
     await expect(pane).toBeVisible()
     await expect(pane.getByText('Titles', { exact: true }).first()).toBeVisible()
     return pane
@@ -177,7 +176,7 @@ export default async function acquisitionHidden(t) {
       }
       await evidence(page, `${who}-${device}.gone`)
     }
-    step(`hidden-discover: ${who}-${device}, a request card link (#/discover/<id>) goes to Home`)
+    step(`hidden-discover: ${who}-${device}, the address of a title that no library holds (#/discover/<id>) goes to Home`)
     await visit(page, '/discover/tmdb-movie-1')
     await expect(page).toHaveURL(/#\/$/)
     expect(acquisitionText(await visibleText(page)), `${who}-${device}: /discover/<id> acquisition text`).toEqual([])

@@ -208,8 +208,7 @@ test('390 px: a show is one page; a season swaps the episodes; the episode\'s pa
   const page = await adminPhone(browser)
   const id = await twoSeasonShow(page, { plays: true })
   await page.goto(appUrl(`/title/${id}`))
-  await expect(page.locator('.td-ph')).toBeVisible()
-  await expect(page.locator('.td .hero')).toHaveCount(0)
+  await expect(page.locator('.tt-hero')).toBeVisible()
   // A title is a sheet at phone width: a round X at its top left, no top bar.
   const titleSheet = page.locator('.td-sheet-page')
   await expect(titleSheet.locator('.drawer-head--float').getByRole('button', { name: 'Close' })).toBeVisible()
@@ -220,7 +219,7 @@ test('390 px: a show is one page; a season swaps the episodes; the episode\'s pa
 
   const before = await list.locator('.td-pep b').first().textContent()
   const otherName = (await list.locator('.td-chip[aria-pressed="false"]').first().textContent())!
-  const other = list.getByRole('button', { name: otherName, exact: true })
+  const other = list.getByRole('group', { name: 'Season' }).getByRole('button', { name: otherName, exact: true }) // a step at the foot of the list has the name too
   await other.tap()
   await expect(other).toHaveAttribute('aria-pressed', 'true')
   await expect.poll(() => list.locator('.td-pep b').first().textContent()).not.toBe(before)
@@ -229,19 +228,20 @@ test('390 px: a show is one page; a season swaps the episodes; the episode\'s pa
   const name = (await row.locator('b').textContent())!
   const openEpisode = async () => {
     await row.locator('button').tap()
-    const sheet = page.locator('.td-sheet')
-    await expect(sheet.locator('.td-sheet-title')).toHaveText(name)
+    const sheet = page.locator('.ep')
+    await expect(sheet.locator('.ep-words h3')).toHaveText(name)
     await page.waitForTimeout(600) // the page has slid in
     return sheet
   }
   const scroller = titleSheet.locator('.drawer-body')
-  await scroller.evaluate((el) => el.scrollTo(0, 120))
+  await row.scrollIntoViewIfNeeded() // now, so that the tap on it does not scroll
   const scrollBefore = await scroller.evaluate((el) => el.scrollTop)
+  expect(scrollBefore).toBeGreaterThan(0)
   let sheet = await openEpisode()
   await expect.poll(() => sheet.boundingBox(), 'an episode is a page of the whole screen').toEqual({ x: 0, y: 0, ...page.viewportSize()! })
   // The still runs to the top edge, with a round Back over its top left corner.
   const x = (await sheet.locator('.drawer-head--float').getByRole('button', { name: 'Back' }).boundingBox())!
-  const still = (await sheet.locator('.td-sheet-still').boundingBox())!
+  const still = (await sheet.locator('.ep-pic').boundingBox())!
   expect(Math.abs(still.y), 'the still starts at the top').toBeLessThanOrEqual(1)
   expect(x.y >= still.y && x.y + x.height <= still.y + still.height && x.x + x.width < 390 / 2, 'Back is over the still, at its left').toBe(true)
   // The title behind it does not scroll, a swipe down does not close the page, and a short one to the right does not either.
@@ -253,7 +253,7 @@ test('390 px: a show is one page; a season swaps the episodes; the episode\'s pa
   expect(await scroller.evaluate((el) => el.scrollTop), 'the title sheet is where it was').toBe(scrollBefore)
 
   sheet = await openEpisode()
-  await sheet.getByRole('button', { name: /^(Play|Resume · .*)$/ }).tap()
+  await sheet.getByRole('button', { name: /^(Play|Resume)/ }).first().tap()
   await expect(sheet).toHaveCount(0)
   const player = page.locator('.pl[data-mode="full"]')
   await expect(player).toBeVisible({ timeout: 20_000 })
@@ -553,7 +553,7 @@ test('390 px: the episode\'s page opens over the title sheet and closes back to 
   await page.waitForTimeout(400)
   await page.screenshot({ path: '/tmp/kow-phone-shots/title-sheet-episodes-390.png' })
   await row.locator('button').tap()
-  const episode = page.locator('.td-sheet')
+  const episode = page.locator('.ep')
   await expect(episode).toBeVisible()
   await page.waitForTimeout(700)
   await page.screenshot({ path: '/tmp/kow-phone-shots/episode-page-390.png' })
@@ -729,7 +729,7 @@ test('390 px: screenshots of the hero (wide, no clear art), a movie title sheet,
   await plain.waitForTimeout(800)
   await plain.screenshot({ path: '/tmp/kow-phone-shots/hero-no-logo-390.png' })
   await plain.context().close()
-  // A movie in the sheet: the labelled actions.
+  // A movie in the sheet: the large button and the "…", twice.
   const libs = (await (await page.context().request.get(`${servers().appUrl}/api/v1/libraries`)).json()) as { items: { id: string }[] }
   let movieId = ''
   for (const lib of libs.items) {
@@ -740,10 +740,10 @@ test('390 px: screenshots of the hero (wide, no clear art), a movie title sheet,
   if (movieId) {
     await page.goto(appUrl(`/title/${movieId}`))
     const sheet = page.locator('.td-sheet-page')
-    await expect(sheet.getByRole('group', { name: 'Title Actions' })).toBeVisible()
-    for (const act of await sheet.locator('.td-ph .la-act').all()) await expect(act.locator('.la-label')).toBeVisible()
+    await expect(sheet.locator('.tt-acts').getByRole('button', { name: /^(Play|Resume)/ })).toBeVisible()
+    await expect(sheet.getByRole('button', { name: 'More Actions' }), 'in the bar and beside Play').toHaveCount(2)
     await page.waitForTimeout(800)
-    await page.screenshot({ path: '/tmp/kow-phone-shots/title-movie-labelled-actions-390.png' })
+    await page.screenshot({ path: '/tmp/kow-phone-shots/title-movie-390.png' })
   }
   await page.goto(appUrl('/admin/library'))
   await expect(page.locator('.library-card-header').first()).toBeVisible()

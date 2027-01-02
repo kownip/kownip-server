@@ -7,10 +7,10 @@ when it comes. A finger or a mouse drags it in any direction. The title that pla
 ## Sub-features
 
 - `mpd-play` Play on the title page or sheet opens the full player.
-- `mpd-back` the browser's Back: the card is over the title sheet (phone) or over Get Info (desktop), and the film plays.
+- `mpd-back` the browser's Back: the card is over the title sheet (phone) or over File Info (desktop), and the film plays.
 - `mpd-pause` Pause and Play on the card.
 - `mpd-drag` a drag straight up or down moves the card, not the sheet.
-- `mpd-nested` (phone) Get Info over the title sheet: the card is on Get Info, and on the sheet again after Escape.
+- `mpd-nested` (phone) File Info over the title sheet: the card is on File Info, and on the sheet again after Escape.
 - `mpd-escape` Escape with focus on the card closes the dialog. The card is on the page.
 - `mpd-minimise` `Minimise to a small window` in place of Back gives the same result.
 - `mpd-dismiss` the sheet is dragged down (desktop: closed by its X). The card stays all the time.
@@ -20,7 +20,7 @@ when it comes. A finger or a mouse drags it in any direction. The title that pla
 ## How to get to it (user POV)
 
 - On a phone, open a title, press Play, then go back or minimise.
-- On a desktop, open a title, press Play, go back, then open `More actions`, `Get Info`.
+- On a desktop, open a title, press Play, go back, then open `More Actions`, `File Info`.
 
 ## Driving it with verify-kownip
 

@@ -1,6 +1,7 @@
 /* The top of a title's page (TitleTop.tsx): its pictures from edge to edge, with the words and the buttons low on them. It runs under the top
-   bar, and is as tall as the window less the head of what comes first under it. */
-.tt-hero { --tt-over: calc(var(--bar-h) + var(--gap)); position: relative; isolation: isolate; display: flex; align-items: flex-end; box-sizing: border-box; min-height: clamp(520px, 100dvh - 150px, 190vw); margin: calc(-1 * var(--tt-over)) calc(-1 * var(--page-x)) 30px; padding: calc(var(--tt-over) + 60px) var(--tt-x) 0; overflow: clip; }
+   bar, and is as tall as the window less the head of what comes first under it: the seasons and the switch of the list end above the bug
+   button, which floats in the corner (BugReports.css). */
+.tt-hero { --tt-over: calc(var(--bar-h) + var(--gap)); position: relative; isolation: isolate; display: flex; align-items: flex-end; box-sizing: border-box; min-height: clamp(440px, 100dvh - 194px - env(safe-area-inset-bottom, 0px), 190vw); margin: calc(-1 * var(--tt-over)) calc(-1 * var(--page-x)) 30px; padding: calc(var(--tt-over) + 60px) var(--tt-x) 0; overflow: clip; }
 .tt-hero[hidden] { display: none; }
 .td--phone .tt-hero { --tt-over: 0px; }
 /* A page of its own at phone width: under the floating Back button. */
@@ -67,7 +68,7 @@
 .tt-error[data-tone='quiet'] { color: var(--meta); }
 
 /* No picture: the poster beside the words, over itself blurred, and the top is as tall as what is in it. */
-.tt-hero[data-plain] { align-items: center; gap: 36px; min-height: 0; }
+.tt-hero[data-plain] { align-items: center; gap: 36px; min-height: 0; padding-top: calc(var(--tt-over) + 64px); }
 .tt-hero[data-plain] .tt-bars { display: none; }
 .tt-hero[data-plain] .tt-shade { background: color-mix(in srgb, var(--ground) 50%, transparent); -webkit-mask-image: linear-gradient(#000 54%, transparent); mask-image: linear-gradient(#000 54%, transparent); }
 .tt-poster { position: relative; display: grid; flex: none; place-items: center; width: 220px; aspect-ratio: 2 / 3; overflow: hidden; border-radius: var(--radius-nested); background: var(--surface); box-shadow: var(--shadow-float); }
@@ -94,12 +95,15 @@
   .tt-stars { display: none; }
   .tt-acts { margin-top: 18px; }
 }
+/* No room for the poster beside the words. */
+@media (max-width: 760px) {
+  .tt-hero[data-plain] { flex-direction: column; align-items: stretch; gap: 20px; }
+  .tt-poster { width: 148px; }
+}
 @media (--phone) {
   .tt-line { --tt-dot: 6px; font-size: var(--fs-sm); }
   .tt-match { font-size: var(--fs-xs); }
   .tt-story { font-size: var(--fs-sm); }
   .tt-copy h1 img { max-height: 104px; }
   .tt-facts dl { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 20px; }
-  .tt-hero[data-plain] { flex-direction: column; align-items: stretch; gap: 20px; }
-  .tt-poster { width: 148px; }
 }

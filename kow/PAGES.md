@@ -1612,7 +1612,7 @@ At 760px and below, and on a touch tablet held either way, every client page has
   none holds (`#/discover/:id`) have the same page, from Home, the Library, Discover, search, My Requests and the admin's Requests. There is no
   details window. `page/useTitle.ts` is the one model of what is known about it. After a request the page stays, and becomes the page of the
   library's title when that is there.
-  - **Top** (`TitleTop.tsx`): up to five pictures from edge to edge (`scenes` of `GET /metadata/{id}/details`), which take turns (MOTION.md, "The
+  - **Top** (`TitleTop.tsx`): as tall as the window less the head of the next part, so that the seasons and the switch of the list end above the floating bug button. It has up to five pictures from edge to edge (`scenes` of `GET /metadata/{id}/details`), which take turns (MOTION.md, "The
     pictures of a title's page"); a swipe to the left or right turns them. Low at the left: the logo or the title, one line of facts, the match
     line when Discover gave a match (the number only from 70%), two lines of the story with More, and the buttons. The bars of the pictures are at
     the right, level with the logo. A wide window has three names of the cast under them. The pictures are asked of TMDB for the width of the

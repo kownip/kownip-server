@@ -178,10 +178,6 @@ html[data-reduced-motion] .td-disc { scale: none !important; }
 .td-kebab svg { width: 20px; height: 20px; }
 
 /* ---- the file-info dialog ---- */
-.td-info { width: min(520px, calc(100vw - 32px)); padding: 22px; border: 0; color: var(--text); }
-.td-info::backdrop { background: var(--scrim); }
-.td-info h3 { margin: 0 0 4px; font-size: var(--fs-lg); }
-.td-info-sub { margin: 0 0 16px; color: var(--muted); font-size: var(--fs-sm); }
 .td-kv { display: grid; gap: 6px; margin: 0 0 18px; }
 .td-kv div { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 12px; font-size: var(--fs-sm); }
 .td-kv dt { color: var(--muted); }
@@ -316,7 +312,7 @@ html[data-reduced-motion] .td-disc { scale: none !important; }
 
 
 /* The poster row starts on the same left edge as the text above it. */
-.td-sec .hm-row { padding-left: calc(var(--row-bleed) + var(--td-inset)); scroll-padding-left: calc(var(--row-bleed) + var(--td-inset)); }
+.td-sec .hm-row { padding-left: calc(var(--row-bleed) + var(--td-inset) / var(--z)); scroll-padding-left: calc(var(--row-bleed) + var(--td-inset) / var(--z)); }
 
 
 /* Keep the episode focus ring aligned with the row's rounded corners. */
@@ -327,7 +323,7 @@ html[data-reduced-motion] .td-disc { scale: none !important; }
 @media (min-width: 821px) {
   /* Everything but the top bar and the pictures grows with the window. */
   .td:not(.td--sheet, .td--phone) { --z: var(--hero-scale, 1); --td-stick: calc(var(--bar-h) / var(--z) + 20px); }
-  .td:not(.td--sheet, .td--phone) :is(.td-list, .td-sec, .shelf, .tt-facts, .tt-none, .trailer-head, .trailer-list, .tt-copy, .tt-back, .tt-poster) { zoom: var(--z); }
+  .td:not(.td--sheet, .td--phone) :is(.td-list, .td-sec, .shelf, .tt-facts, .tt-none, .trailer-head, .trailer .trailer-list, .tt-copy, .tt-back, .tt-poster) { zoom: var(--z); }
   .td:not(.td--sheet, .td--phone) .td-chip { height: 40px; padding: 0 18px; font-size: var(--fs-md); }
   .td:not(.td--sheet, .td--phone) .td-count { font-size: var(--fs-md); }
 }
