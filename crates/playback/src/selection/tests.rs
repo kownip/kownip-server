@@ -619,6 +619,54 @@ async fn select_direct_when_container_and_tracks_fit() {
     assert!(got.unavailable.is_empty(), "{:?}", got.unavailable);
 }
 
+/// The automatic choice takes only a track that the client says it shows, in
+/// its language or not at all. A client with no list shows every format, and a
+/// track that is asked for by number is never taken away.
+#[tokio::test]
+async fn the_subtitle_choice_follows_the_formats_of_the_client() {
+    let judge = |_: &MediaInfo, _: &Target| {
+        Ok(Verdict {
+            ok: true,
+            ..Verdict::default()
+        })
+    };
+    let pgs = h264_aac_with_pgs();
+    let mut both = h264_aac_with_pgs();
+    let mut text = track(3, 2, TRACK_SUBTITLE, "ass", "eng");
+    text.subtitle_format = "ass".to_string();
+    both.tracks.push(text);
+    // (the file, the client's formats, the track asked for, the track chosen)
+    for (info, formats, asked, want) in [
+        (&pgs, &[][..], 0, 1),
+        (&pgs, &["vtt", "ass", "pgs"], 0, 1),
+        (&pgs, &["webvtt"], 0, 0),
+        (&pgs, &["webvtt"], 1, 1),
+        (&both, &["webvtt"], 0, 2),
+        (&both, &["ASS"], 0, 2),
+        (&both, &["pgs"], 0, 1),
+    ] {
+        let got = select(
+            info,
+            &transcode_caps(),
+            &ClientProfile {
+                subtitle_formats: formats.iter().map(|f| f.to_string()).collect(),
+                ..test_profile()
+            },
+            Preferences {
+                subtitle_mode: "on".to_string(),
+                subtitle_languages: vec!["en".to_string()],
+                subtitle_track: asked,
+                ..Preferences::default()
+            },
+            QUALITY_ORIGINAL,
+            0,
+            &judge,
+        )
+        .expect("a stream");
+        assert_eq!(got.subtitle, want, "{formats:?}, asked for {asked}");
+    }
+}
+
 /// vod serves PGS from Matroska and WebM. A probe stored while a whole `.sup`
 /// document was named (`raw_subtitle`) says the same as a new one.
 #[test]
