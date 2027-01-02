@@ -29,7 +29,7 @@ vars, UI strings, the website) says kownip.
 | `kownip-android/` | kownip apps for Android phones, tablets and Android TV. GitHub `kownip/kownip-android` (private). | Kotlin, Compose, Gradle |
 | `kownip-credits-cnn/` | Dataset builder for the credits-detection CNN (see its `README.md`; no `AGENTS.md`). | Python, uv |
 
-When the user says "work in `<name>`", read that project's `AGENTS.md` (and its `TODO.md` and `README.md` as
+When the user says "work in `<name>`", read that project's `AGENTS.md` (and its open issues and `README.md` as
 the task needs), not the whole tree. Project `CLAUDE.md` files are normally just `@AGENTS.md`; edit `AGENTS.md`.
 
 ## Rules for all kownip projects
@@ -112,12 +112,11 @@ the task needs), not the whole tree. Project `CLAUDE.md` files are normally just
 - **Big decision? Write it down before you merge.** When the user picks between options, turns something down or sets a lasting
   rule, use the skill `record-decision`, and name the number in the pull request ("decision 41"). Small choices only need their
   reason in the pull request. Not sure? Ask in one line.
-- **Claim your work in `TODO.md` first.** Before you start work, the project's
-  `TODO.md` must have an item for it that names your branch and worktree. Other
-  agents read it to see who works on what, so they do not change the same code.
-  Do feature work in its own worktree, unless the user says otherwise. When the
-  work is committed and merged into local `main`, delete the item (not before).
-  Format and steps: `.agents/notes/git-and-flow.md`.
+- **Claim your work in a GitHub issue first.** Before you start, find the issue in the project's repo or file one (title
+  "Area: task", and how it is checked). Assign it, and name your branch in a comment. Other agents read the open issues to
+  see who works on what, so they do not change the same code. Do feature work in its own worktree, unless the user says
+  otherwise. The pull request closes the issue ("Closes #12"). Nothing new goes into `TODO.md`: it only holds old items.
+  Steps: `.agents/notes/git-and-flow.md`.
 - **Commits:** finished work is committed and merged without asking (the alpha flow below). To commit, merge or push, spawn a Sonnet subagent to do it (see `.agents/notes/git-and-flow.md`). Format and the rest are there too.
 - **Alpha flow (the user, 2027-01-01): a quick build check, a pull request, a merge. The full tests run about once a week,
   when the user asks for them.** Bugs may reach `main` in between; that is accepted. They are found in the weekly run and
@@ -136,7 +135,7 @@ the task needs), not the whole tree. Project `CLAUDE.md` files are normally just
   `.agents/notes/delegation.md` before you spawn a subagent, write a brief, or use a profile or a browser tool
   (web research on sites that block search uses the web-reader profile listed there);
   `.agents/notes/git-and-flow.md` before you start work, create a worktree, commit, push, or change
-  `TODO.md` or `docs/backlog.md`.
+  an issue.
 
 ## Rules that bite
 
@@ -174,7 +173,7 @@ so when it is broken again, build its check in the same change.
 
 ## Work queue
 
-`TODO.md` and `docs/backlog.md` (flow in the git notes). `docs/design-rules.md` keeps the API
+The open GitHub issues of the repo (flow in the git notes). `TODO.md` and `docs/backlog.md` hold older items that have no issue yet. `docs/design-rules.md` keeps the API
 and storage rules that outlive any task. Most `*.md` files are git-ignored (internal
 docs stay local). `.gitignore` lists the ones that are tracked, this file included.
 
