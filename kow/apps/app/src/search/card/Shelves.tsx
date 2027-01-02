@@ -4,6 +4,7 @@ import { useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Avatar, Select, SkeletonBar, getConfig, imageWidthFor, posterSrc, similarTitlesQuery, titleSeasonQuery, type SearchHit, type components } from '@kow/shared'
 import { readHeroScale } from '../../cardSize'
+import { SideScroll } from '../../SideScroll'
 import { CrewFolds } from '../../title/EpisodeFacts'
 import { episodeCredits } from '../../title/episodeCredits'
 import { seasonFacts, seasonName } from '../requests'
@@ -60,7 +61,7 @@ export function EpisodeShelf({ id, seasons, heldOf }: { id: string; seasons: Sea
         <div className="rqs-none" role={answer.isError ? 'alert' : undefined}>
           {answer.isError ? <>The episodes could not be loaded. <button type="button" className="btn sm" onClick={() => void answer.refetch()}>Try Again</button></> : 'The episodes are not known yet.'}
         </div>
-      ) : <ul key={season.number} className="rqs-row">{episodes ? episodes.map((e) => <li key={e.number}><EpisodeCard episode={e} /></li>) : EPISODES_WAIT}</ul>}
+      ) : <SideScroll key={season.number} name={name} className="rqs-row">{episodes ? episodes.map((e) => <li key={e.number}><EpisodeCard episode={e} /></li>) : EPISODES_WAIT}</SideScroll>}
     </Shelf>
   )
 }
@@ -85,7 +86,7 @@ export function SimilarShelf({ id, onOpen }: { id: string; onOpen: (hit: SearchH
   if (!answer.data?.items.length) return null
   return (
     <Shelf name="More Like This">
-      <ul className="rqs-row">{answer.data.items.map((hit) => <li key={hit.id}><PosterCard hit={hit} onOpen={() => onOpen(hit)} /></li>)}</ul>
+      <SideScroll name="More Like This" className="rqs-row">{answer.data.items.map((hit) => <li key={hit.id}><PosterCard hit={hit} onOpen={() => onOpen(hit)} /></li>)}</SideScroll>
     </Shelf>
   )
 }
@@ -99,9 +100,9 @@ export function PeopleShelf({ details }: { details: Details }) {
   if (people.length === 0) return null
   return (
     <Shelf name="Cast & Crew">
-      <ul className="rqs-row rqs-people">
+      <SideScroll name="Cast & Crew" className="rqs-row rqs-people">
         {people.map((p, i) => <li key={`${p.id} ${i}`}><Avatar name={p.name} src={posterSrc(p.photo, getConfig().apiBase, 320)} /><b>{p.name}</b>{p.role && <span>{p.role}</span>}</li>)}
-      </ul>
+      </SideScroll>
       <CrewFolds credits={details} />
     </Shelf>
   )

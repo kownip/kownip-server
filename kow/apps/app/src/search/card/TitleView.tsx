@@ -21,12 +21,15 @@ const MAX_GENRES = 2
 const LONG_NAME = 32
 const MAX_STARS = 3
 
+/** A lower match is not shown as a number: it says why the title is here, and "55% match" would speak against it. */
+const LEAST_MATCH = 70
+
 /** "91% match  Because you watched Monster and Sherlock". */
 function MatchLine({ match }: { match: NonNullable<Shown['match']> }) {
   const names = new Intl.ListFormat('en', { type: 'conjunction' }).formatToParts(match.because)
   return (
     <p className="rqc-match">
-      <b>{match.percent}% match</b>{' '}
+      {match.percent >= LEAST_MATCH && <><b>{match.percent}% match</b>{' '}</>}
       {names.length > 0 && <span>Because you watched {names.map((part, i) => (part.type === 'element' ? <strong key={i}>{part.value}</strong> : part.value))}</span>}
     </p>
   )

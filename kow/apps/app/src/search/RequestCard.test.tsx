@@ -329,7 +329,7 @@ test('the logo, the rating and the trailers of the provider; YouTube is asked on
   await waitFor(() => expect(document.querySelector('.rqc-text h2 img')).toHaveAttribute('src', expect.stringContaining('logo.png')))
   expect(screen.getByRole('heading', { level: 2, name: 'Night Train' })).toBeInTheDocument()
   const youtube = () => [...document.querySelectorAll('iframe, img')].filter((el) => /youtube|ytimg/.test(el.getAttribute('src') ?? ''))
-  expect(within(screen.getByRole('region', { name: 'Trailers' })).getAllByRole('button')).toHaveLength(2)
+  expect(within(screen.getByRole('region', { name: 'Trailers' })).getAllByRole('listitem')).toHaveLength(2)
   expect(youtube()).toEqual([])
   fireEvent.click(watch)
   expect(screen.getByTitle('Official Trailer')).toHaveAttribute('src', expect.stringContaining('youtube-nocookie.com/embed/abcdefghijk'))

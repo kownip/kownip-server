@@ -2,7 +2,7 @@
 import { Link } from 'react-router'
 import { ChevronIcon } from '@kow/shared'
 import { becauseText } from './because'
-import { SideScroll } from './SideScroll'
+import { SideScroll } from '../SideScroll'
 import { TitleTile, useTiles, type Item, type Row } from './Tile'
 import { bandFor, placed, seedOf, sizeFor, type Tile } from './tiling'
 import './Band.css'
