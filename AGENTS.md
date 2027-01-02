@@ -3,7 +3,7 @@
 This host's local setup (folder layout, `.data` and the seed, keys, `./dev` presets and ports, worktree disk rule) is in `../AGENTS.md`, the folder above this repo.
 
 This is the one kownip repo: moss (Cargo workspace: the top crate at the root plus `crates/`, see `README.md`),
-the vod engine in `crates/vod/`, and the web app in `kow/`. `kow/` and `crates/vod/` have their own `AGENTS.md`. Agent skills, notes and profiles are in
+the vod engine in `crates/vod/`, and the web app in `kow/`. `kow/` has its own `AGENTS.md`. Agent skills, notes and profiles are in
 `.agents/`. Build and test with
 cargo; before a merge only a quick build check runs, and the full checks (`make check`, kow's checks) run about once a week (see "How to work"). `./dev` (at the root; helpers in `scripts/dev/`) runs the stack on
 the data in the parent folder.
@@ -38,7 +38,8 @@ the task needs), not the whole tree. Project `CLAUDE.md` files are normally just
   notes and can be stale or wrong. Trust the code and its tests.
 - Repos are often on a feature branch with a dirty tree. Check `git status` before
   you assume a clean `main`.
-- `crates/vod/reference/` is a pinned nginx-vod-module checkout. Do not modify.
+- `crates/vod/reference/` is a pinned nginx-vod-module checkout. Do not modify. It is a source to read, not a target to match.
+- `crates/vod/tests/goldens/` holds snapshots of vod's own output. Change them only on purpose, with the reason in the commit.
 - **Development mode.** Pre-alpha, no versions, no downstream users. Rewrite
   whole sections when that is cleanest. No API version bumps. Do not weigh
   downstream effects. The database is the exception: see "Database migrations are on".
