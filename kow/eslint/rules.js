@@ -92,6 +92,31 @@ const disableReason = {
   }),
 }
 
+// What the press (packages/shared/src/motion/pressable.ts) finds by itself: these elements, and an element with one of these roles.
+const PRESSED_TAGS = new Set(['a', 'button', 'summary', 'input', 'select', 'textarea', 'label'])
+const PRESSED_ROLES = new Set(['button', 'link', 'tab', 'switch', 'checkbox', 'radio', 'option', 'menuitem', 'menuitemradio', 'menuitemcheckbox'])
+
+const pressOnClick = {
+  meta: {
+    type: 'problem',
+    schema: [],
+    messages: {
+      none: 'A click on this <{{tag}}> shows no press. Use a <button>, or add `data-press` (the element is pressed in), `data-press="parent"` (the '
+        + 'element around it is) or `data-press="none"` (a backdrop, a picture: nothing to press). See "The press" in MOTION.md.',
+    },
+  },
+  create: (context) => ({
+    JSXOpeningElement(node) {
+      const tag = node.name.type === 'JSXIdentifier' ? node.name.name : ''
+      if (!/^[a-z]/.test(tag) || PRESSED_TAGS.has(tag)) return
+      const find = (name) => node.attributes.find((a) => a.type === 'JSXAttribute' && a.name.name === name)
+      if (!find('onClick') && !find('onDoubleClick')) return
+      if (find('data-press') || PRESSED_ROLES.has(find('role')?.value?.value)) return
+      context.report({ node, messageId: 'none', data: { tag } })
+    },
+  }),
+}
+
 // Where the text is a title: a heading, the name of a field or a column, a button, a choice, and these props and keys.
 const TITLE_TAGS = /^(h[1-6]|label|legend|dt|th|option|button|summary|a|Link|HeroButton|Tip|FoldToggle|Crumb|Pill|Arrow)$/
 const TITLE_PROPS = new Set(['aria-label', 'name', 'options', 'term', 'cancelLabel', 'title', 'label', 'heading', 'header', 'confirmLabel', 'triggerLabel', 'linkLabel'])
@@ -222,4 +247,4 @@ const titleCaseRule = {
   },
 }
 
-export default { rules: { 'title-case': titleCaseRule, 'no-raw-timer': noRawTimer, 'label-before-icon': labelBeforeIcon, 'whole-background': wholeBackground, 'disable-reason': disableReason } }
+export default { rules: { 'press-on-click': pressOnClick, 'title-case': titleCaseRule, 'no-raw-timer': noRawTimer, 'label-before-icon': labelBeforeIcon, 'whole-background': wholeBackground, 'disable-reason': disableReason } }

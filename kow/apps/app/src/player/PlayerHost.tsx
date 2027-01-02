@@ -767,7 +767,7 @@ function Player({ session, full, stage, asked, onMinimize, onStop, onBack, onExp
       style={mode === 'mini' ? mini.style : undefined} onPointerDown={mode === 'mini' ? mini.start : undefined}
       onPointerMove={large ? (e) => { if (e.pointerType === 'mouse') wake() } : undefined} onFocus={large ? onFocus : undefined} onKeyDown={onKeyDown} onKeyUp={full ? spaceUp : undefined} tabIndex={-1} aria-label="Player">
       {/* eslint-disable-next-line jsx-a11y/media-has-caption -- the page draws the subtitles in its own layer */}
-      <video ref={video} className="pl-video" playsInline preload="auto"
+      <video ref={video} className="pl-video" data-press="none" playsInline preload="auto"
         // A speed from outside the page (the phone's own full screen player has a menu for it) is the viewer's choice too.
         onRateChange={(e) => { const r = e.currentTarget.playbackRate; if (solo && r > 0 && r !== speed) keepAlso({ speed: r }) }}
         onPointerDown={large ? pictureTap.onPointerDown : undefined}
@@ -910,7 +910,7 @@ function Player({ session, full, stage, asked, onMinimize, onStop, onBack, onExp
       {!over && errorEl}
       {over && createPortal(
         // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions, jsx-a11y/click-events-have-key-events -- the picture's click, as on the video; the keyboard has the Open player button
-        <div ref={overControls} className="pl pl-over" popover={HAS_POPOVER ? 'manual' : undefined} role="group" aria-label="Mini Player" {...looks} style={mini.style}
+        <div ref={overControls} className="pl pl-over" data-press="none" popover={HAS_POPOVER ? 'manual' : undefined} role="group" aria-label="Mini Player" {...looks} style={mini.style}
           onClick={(e) => { if (e.target === e.currentTarget && !mini.moved.current) openPage() }}>
           {cornerEl}
           {errorEl}

@@ -32,9 +32,8 @@
 .td-hero-toggle[aria-expanded='false'] svg { rotate: 180deg; }
 .td-hero-toggle-glass { position: absolute; inset: 0; opacity: 0; pointer-events: none; }
 @media (hover: hover) and (pointer: fine) {
-  .td-hero-toggle-glass { transition: opacity var(--dur-fast) var(--ease-soft), scale var(--dur-fast) var(--ease-elastic); }
+  .td-hero-toggle-glass { transition: opacity var(--dur-fast) var(--ease-soft); }
   .td-hero-toggle:hover .td-hero-toggle-glass { opacity: 1; }
-  .td-hero-toggle:hover:active .td-hero-toggle-glass { scale: 0.92; }
 }
 .td-hero-summary { display: grid; flex: none; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; column-gap: var(--gap); margin: 0 var(--td-row-inset) 8px; padding-block: 10px 8px; }
 .td-hero-summary-heading { display: flex; align-items: center; gap: var(--gap); min-width: 0; }
@@ -132,10 +131,8 @@
 .td-chips { display: flex; flex: 1 1 0; min-width: 0; gap: 14px; padding: 16px; margin: -16px; overflow-x: auto; scrollbar-width: none; }
 .td-chip { flex: none; height: 32px; padding: 0 14px; white-space: nowrap; border: 1px solid transparent; color: var(--muted); font: inherit; font-size: var(--fs-sm); }
 /* The chosen chip's fill is its slot's ::before and simply fades in or out; the chip's text fades to dark with it. A press
-   squeezes the slot, and on release it springs back past its size (the overshoot curve) for a small bounce. */
-.td-chip-slot { position: relative; display: flex; flex: none; isolation: isolate; transition: scale 0.38s var(--ease-press); }
-.td-chip-slot:has(.td-chip:active) { scale: 0.92; transition-duration: 0.1s; transition-timing-function: ease-out; }
-html[data-reduced-motion] .td-chip-slot { scale: none !important; }
+   moves the slot (data-press="parent"), so the fill goes with the chip. */
+.td-chip-slot { position: relative; display: flex; flex: none; isolation: isolate; }
 .td-chip-slot::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: 999px; background: var(--text); pointer-events: none;
   opacity: 0; transition: opacity 0.2s ease; }
 .td-chip-slot[data-on]::before { opacity: 1; }
@@ -634,10 +631,7 @@ html[data-reduced-motion] .td-disc { scale: none !important; }
 .td-ph-peek[data-gone] { opacity: 0; }
 .td-ph-title { --hero-title-lines: 3; position: relative; display: grid; place-items: end center; width: min(70vw, 260px); max-height: 110px; margin: 0 0 8px; overflow: hidden; font-size: var(--fs-title); line-height: 1.1; font-weight: 700; text-align: center; overflow-wrap: anywhere; }
 .td-ph-title img { display: block; max-width: 100%; max-height: 110px; object-fit: contain; }
-/* A tap on the title presses it in and it springs back (useTapPress), as the clear art of Home's hero does. */
-.td-ph-title .hero-title-btn { transform-origin: center; transition: scale var(--dur-slow) var(--ease-press); }
-.td-ph-title .hero-title-btn:active { scale: none; }
-.td-ph-title .hero-title-btn[data-pressed] { scale: 0.96; transition: scale var(--dur-instant) var(--ease-out); }
+.td-ph-title .hero-title-btn { transform-origin: center; }
 .td-ph-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; padding: 0 var(--gap); text-align: center; }
 .td-ph-facts { margin: 0; color: var(--muted); font-size: var(--fs-sm); }
 /* Why there is no Play: in the hero over the actions, on a phone in the Play row's place. */

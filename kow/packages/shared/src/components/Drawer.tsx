@@ -128,7 +128,7 @@ export function Drawer({ title, onClose: onClosed, unsaved = false, children, cl
     >
       {/* The backdrop is a pointer shortcut; Escape and the close button are the keyboard paths. */}
       {/* Only a tap that starts and ends on it closes: a drag (one that moved, or that began on the sheet) does not. */}
-      <div className="drawer-backdrop" aria-hidden="true"
+      <div className="drawer-backdrop" data-press="none" aria-hidden="true"
         onPointerDown={(e) => { press.current = { x: e.clientX, y: e.clientY, moved: false } }}
         onPointerMove={(e) => { const p = press.current; if (p && Math.hypot(e.clientX - p.x, e.clientY - p.y) > TAP_SLOP) p.moved = true }}
         onClick={() => { const p = press.current; press.current = null; if (p && !p.moved && !page) onClose() }} />

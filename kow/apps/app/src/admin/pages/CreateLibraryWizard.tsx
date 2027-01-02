@@ -495,6 +495,7 @@ export function CreateLibraryWizard({ onClose }: CreateLibraryWizardProps) {
                           data-off={r.selected ? undefined : ''}
                           data-selected={r.selected ? '' : undefined}
                           data-pickable={c.existing_library ? undefined : ''}
+                          data-press={c.existing_library ? undefined : ''}
                           // The type rail picks the row when pressed (never drops it). The name field only edits; typing in it picks the row too.
                           onPointerDown={(e) => {
                             const t = e.target as HTMLElement

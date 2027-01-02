@@ -27,8 +27,6 @@
 :root[data-sheen] .lp-card .lp-art[data-material="tile"]::after { --sheen-light: var(--sheen-rim-poster); }
 :root[data-input-mode="keyboard"] .lp-card .lp-art[data-material="tile"]::after { opacity: 0; }
 :root:not([data-input-mode="keyboard"]) .lp-item:hover :is(.lp-art, .lp-card-more) { transform: translateY(-2px); }
-.lp-card:active .lp-art, .lp-item:has(.lp-card:active) .lp-card-more { transform: scale(0.97); transition-duration: var(--dur-fast); }
-.lp-card:not(:active) .lp-art, .lp-item:not(:has(.lp-card:active)) .lp-card-more { transition-timing-function: var(--ease-elastic); }
 html[data-reduced-motion] .lp-item :is(.lp-art, .lp-card-more) { transform: none !important; }
 .lp-ph { position: absolute; inset: 0; display: grid; grid-template-columns: minmax(0, 1fr); place-content: center; justify-items: center; gap: 6px; padding: 16px; text-align: center; text-wrap: balance; }
 .lp-ph b { display: -webkit-box; max-width: 100%; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; font-size: var(--fs-lg); font-weight: 600; line-height: 1.2; text-shadow: 0 1px 8px var(--scrim); }

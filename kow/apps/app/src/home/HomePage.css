@@ -49,7 +49,7 @@
 }
 /* The page has drawn a new bar (`useArrival`): the glass fades in there. */
 [data-arrived] .hm-nav-btn[aria-current='page']::before { animation: glass-in var(--dur-base) var(--ease-soft); --reduced-animation: var(--reduced-fade); } /* glass-in is in Shell.css */
-.hm-nav .hm-nav-btn { position: relative; width: auto; min-width: 44px; height: var(--control-height); margin: 0; padding: 0 14px; border-radius: var(--radius-control); font: inherit; font-size: var(--fs-sm); white-space: nowrap; transition: color var(--dur-base) var(--ease-soft), scale var(--dur-slow) var(--ease-elastic), background-color var(--dur-fast) var(--ease-soft); }
+.hm-nav .hm-nav-btn { position: relative; width: auto; min-width: 44px; height: var(--control-height); margin: 0; padding: 0 14px; border-radius: var(--radius-control); font: inherit; font-size: var(--fs-sm); white-space: nowrap; transition: color var(--dur-base) var(--ease-soft), background-color var(--dur-fast) var(--ease-soft); }
 .hm-nav-btn[aria-current="page"] .browse-icon-box, .hm-nav-btn[aria-expanded="true"] .browse-icon-box { fill: currentColor; }
 .hm-nav-btn[aria-current="page"] .browse-icon-play, .hm-nav-btn[aria-expanded="true"] .browse-icon-play { display: none; }
 .hm-nav .hm-nav-btn svg { width: var(--icon); height: var(--icon); transform: none; }
@@ -326,16 +326,6 @@ html[data-reduced-motion] .hm-disc { scale: none !important; }
 :root[data-input-mode="keyboard"] .hm-disc::after,
 :root[data-input-mode="keyboard"] .hm-card .hm-art[data-material="tile"]::after { opacity: 0; }
 .hm-card--wide .hm-art { aspect-ratio: 16 / 9; }
-/* Pointer presses give way briefly and return smoothly without moving keyboard focus. */
-.hm .hero-actions .btn { transition: background-color var(--dur-fast) var(--ease-soft), transform var(--dur-fast) var(--ease-soft), scale var(--dur-fast) var(--ease-out); }
-.hm .hm-round, .hm .hm-card--all, .hm .hm-open, .hm .hm-hero-title { transition: scale var(--dur-fast) var(--ease-out); }
-:root:not([data-input-mode="keyboard"]) .hm .hero-actions .btn:active,
-:root:not([data-input-mode="keyboard"]) .hm .hm-round:active,
-:root:not([data-input-mode="keyboard"]) .hm .hm-nav .hm-nav-btn:active,
-:root:not([data-input-mode="keyboard"]) .hm .hm-card--all:active,
-:root:not([data-input-mode="keyboard"]) .hm .hm-open:active,
-:root:not([data-input-mode="keyboard"]) .hm .hm-hero-title:active { scale: 0.97; }
-:root:not([data-input-mode="keyboard"]) .hm .hm-disc:active { scale: 0.96; transition-duration: var(--dur-fast); }
 /* A title with no picture: set like a poster on its own tint. It must not look like loading: the picture may never come. */
 .hm-ph { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: flex-end; gap: 4px; padding: 14px; text-align: left; text-wrap: balance; background: linear-gradient(160deg, oklch(var(--title-tint) var(--title-hue)), oklch(var(--title-tint-deep) var(--title-hue))); }
 .hm-art .hm-ph b { position: static; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; font-size: var(--fs-lg); font-weight: 600; line-height: 1.2; text-shadow: none; }

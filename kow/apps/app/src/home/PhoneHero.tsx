@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { HeroButton, HeroIconButton, InfoIcon, PlayIcon, reducedMotion, useTapPress } from '@kow/shared'
+import { HeroButton, HeroIconButton, InfoIcon, PlayIcon, reducedMotion } from '@kow/shared'
 import { playVerb, wash, type Title } from './model'
 import { heroBackdropSrc, heroLogoSrc, heroReadyQuery } from './heroReady'
 import { useHeroSwipe } from './heroSwipe'
@@ -108,8 +108,6 @@ function Page({ t, current, wrap, onPlay, onReading }: { t: Title; current: bool
   // the clear art is not mounted again when the page becomes current.
   const skip = current ? undefined : -1
   // The link stretches over the page, so a tap anywhere that opens the title presses the clear art.
-  const name = useRef<HTMLAnchorElement>(null)
-  useTapPress(name, '.ph-name-box')
   // The overview shows two lines; a tap opens the whole text and a second tap closes it. A page that slides away closes.
   const [open, setOpen] = useState(false)
   // The blurred copy of the picture is added on the first open and then stays, so it can also fade out.
@@ -132,8 +130,8 @@ function Page({ t, current, wrap, onPlay, onReading }: { t: Title; current: bool
         <div className="ph-scrim" />
       </div>
       <div className="ph-copy">
-        <Link ref={name} className="ph-name" to={`/title/${t.id}`} tabIndex={skip}>
-          <h1 className="ph-name-box">
+        <Link className="ph-name" to={`/title/${t.id}`} tabIndex={skip}>
+          <h1 className="ph-name-box" data-press-part>
             {logo ? <img className="ph-logo" src={logo} alt={t.title} draggable={false} onError={() => setLogoFailed(true)} /> : <span className="ph-name-text">{t.title}</span>}
           </h1>
         </Link>

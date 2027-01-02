@@ -77,7 +77,7 @@ export function EpisodeRow({ ep, progress, eyebrow, selected, marked = false, on
       <span className="td-n">{ep.number}</span>
       {/* The picture selects the episode like the rest of the row; only the play button in its middle plays. */}
       {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- the title button beside it is the keyboard way to select */}
-      <div className="td-th" data-material="tile" style={{ background: art(ep.id, thumb) }} onClick={onSelect}>
+      <div className="td-th" data-press="parent" data-material="tile" style={{ background: art(ep.id, thumb) }} onClick={onSelect}>
         {/* The number on the still, for the narrow layout, which has no number column (as the phone rows). */}
         <span className="td-th-n" aria-hidden="true">E{ep.number}</span>
         {partial && <i className="td-prog"><i style={{ width: `${(progress.position_ms / progress.duration_ms) * 100}%` }} /></i>}
@@ -156,7 +156,7 @@ export function MissingRow({ ep, eyebrow, selected, marked = false, onSelect, on
     <li id={`episode-${key}`} className={`td-ep is-missing${selected ? ' is-sel' : ''}${marked ? ' is-marked' : ''}${monitor?.unmonitored ? ' is-unmonitored' : ''}${acq ? ' has-acq' : ''}`} data-ep={key}>
       <span className="td-n">{ep.number}</span>
       {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- the title button beside it is the keyboard way to select */}
-      <div className="td-th" data-material="tile" style={{ background: art(`${ep.season_number}-${ep.number}`, thumbSrc(ep.thumb_url)) }} onClick={onSelect} />
+      <div className="td-th" data-press="parent" data-material="tile" style={{ background: art(`${ep.season_number}-${ep.number}`, thumbSrc(ep.thumb_url)) }} onClick={onSelect} />
       <div className="td-txt">
         <button type="button" className="td-pick" aria-expanded={selected} onMouseDown={holdOnTitle} onClick={(event) => titleClick(event, onSelect, onDetails)} onFocus={onFocus} onKeyDown={(event) => { if (event.key === ' ' && selected) { event.preventDefault(); onDetails() } }}>
           {aired && <span className="td-eyebrow">{ep.availability === 'unaired' ? 'Airs' : 'Aired'} {aired}</span>}

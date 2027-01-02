@@ -250,12 +250,12 @@ export function Hero({ label, art, hue = 0, top, sectionRef, transitionName, sti
       {carouselNext && <div className="hero-carousel-neighbor hero-carousel-next" aria-hidden="true">{carouselNext}</div>}
       {onPrevious && (
         <button type="button" className="hero-next hero-previous" aria-label={previousLabel ?? 'Previous'} onClick={onPrevious}>
-          <span className="hero-next-disc" data-material="control"><ChevronIcon /></span>
+          <span className="hero-next-disc" data-press-part data-material="control"><ChevronIcon /></span>
         </button>
       )}
       {onNext && (
         <button type="button" className="hero-next" aria-label={nextLabel ?? 'Next'} onClick={onNext}>
-          <span className="hero-next-disc" data-material="control"><ChevronIcon /></span>
+          <span className="hero-next-disc" data-press-part data-material="control"><ChevronIcon /></span>
         </button>
       )}
     </section>

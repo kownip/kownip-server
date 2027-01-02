@@ -28,11 +28,10 @@
 .settings-page .set-choice + .set-choice { border-top: 1px solid var(--surface-line); }
 /* The chevron sits bare on the panel (no glass on glass): `data-material="edge"` gives it only the lit edge, so it shimmers
    under the pointer like any glass control. It points down while folded and up while open, and bounces the way it points
-   on hover; a press squeezes it in and it springs back. */
-.settings-page .set-more-toggle { --dir: 1; justify-self: center; display: inline-grid; place-items: center; width: 44px; height: 26px; margin-top: 8px; padding: 0; border: 0; background: transparent; color: var(--muted); cursor: pointer; transition: scale var(--dur-base) var(--ease-elastic), color var(--dur-fast) var(--ease-soft), background-color var(--dur-fast) var(--ease-soft); }
+   on hover. */
+.settings-page .set-more-toggle { --dir: 1; justify-self: center; display: inline-grid; place-items: center; width: 44px; height: 26px; margin-top: 8px; padding: 0; border: 0; background: transparent; color: var(--muted); cursor: pointer; transition: color var(--dur-fast) var(--ease-soft), background-color var(--dur-fast) var(--ease-soft); }
 .settings-page .set-more-toggle[aria-expanded='true'] { --dir: -1; }
 .settings-page .set-more-toggle:hover { background: var(--active); color: var(--text); }
-.settings-page .set-more-toggle:active { scale: 0.82; }
 .settings-page .set-more-toggle:focus-visible:where([data-input-mode="keyboard"] *) { outline: 2px solid var(--accent); --focus-ring-rest: 2px; }
 .settings-page .set-more-toggle svg { width: 16px; height: 16px; rotate: 180deg; transition: rotate var(--dur-slow) var(--ease-overshoot); }
 .settings-page .set-more-toggle[aria-expanded='true'] svg { rotate: 0deg; }

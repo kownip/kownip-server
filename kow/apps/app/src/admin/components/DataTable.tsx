@@ -478,6 +478,7 @@ export function DataTable<Row, Id extends string = string>({
                   {column.resizable !== false && (
                     <span
                       className="resize"
+                      data-press="none"
                       data-active={drag?.id === column.id || undefined}
                       role="separator"
                       aria-orientation="vertical"
@@ -524,6 +525,7 @@ export function DataTable<Row, Id extends string = string>({
                 className={rowClassName?.(row)}
                 data-selected={isSelected ? '' : undefined}
                 data-interactive={interactive ? '' : undefined}
+                data-press={interactive ? '' : undefined}
                 tabIndex={interactive ? 0 : undefined}
                 onPointerDown={(event) => startHold(event, id)}
                 onPointerMove={moveHold}

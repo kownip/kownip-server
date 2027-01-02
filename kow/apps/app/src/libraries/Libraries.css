@@ -30,14 +30,11 @@
 .lb-actions { display: flex; align-items: center; flex: none; }
 .lb-open { height: 32px; margin-right: 6px; border-radius: 999px; font-size: var(--fs-sm); font-weight: 500; text-decoration: none; }
 .lb-open svg { width: 16px; height: 16px; }
-/* The press: Open squeezes quickly while held and springs back on release, its chevron leaning forward (hover too). */
-.lb-open { transition: background-color var(--dur-fast) var(--ease-soft), scale var(--dur-slow) var(--ease-elastic); }
+/* The chevron of Open leans forward under the pointer, and further while it is pressed. */
 .lb-open svg { transition: translate var(--dur-slow) var(--ease-elastic); }
 .lb-open:hover svg { translate: 2px 0; }
-.lb-open:active { transform: none; scale: 0.93; transition: background-color var(--dur-fast) var(--ease-soft), scale var(--dur-fast) var(--ease-out); }
-.lb-open:active svg { translate: 4px 0; transition: translate var(--dur-fast) var(--ease-out); }
+.lb-open[data-pressed] svg { translate: 4px 0; transition: translate var(--dur-fast) var(--ease-out); }
 html[data-reduced-motion] .lb-open svg { translate: none !important; }
-html[data-reduced-motion] .lb-open:active { transform: none !important; }
 .lb-actions .icon-btn { width: 32px; height: 32px; margin: 0; }
 .lb-actions .icon-btn[aria-pressed="true"] { color: var(--text); }
 .lb-actions .icon-btn[aria-pressed="true"] svg { fill: currentColor; }

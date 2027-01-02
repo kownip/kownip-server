@@ -43,7 +43,7 @@ function TitleCard({ t, width }: { t: Title; width: number }) {
   const facts = { ...t.badges, content_rating: t.content_rating }
   return (
     <div className="lp-item" onPointerEnter={want} onFocus={want}>
-      <Link to={`/title/${t.id}`} state={t.kind === 'series' ? { collapseHero: true } : undefined} className="lp-card" data-letter={letterOf(t.title)}>
+      <Link to={`/title/${t.id}`} state={t.kind === 'series' ? { collapseHero: true } : undefined} className="lp-card" data-press="parent" data-letter={letterOf(t.title)}>
         <span className="lp-art" data-material="tile" style={{ ...tint(t.title), ...style }}>
           {t.available === false && <span className="poster-flag">Requested</span>}
           {!art && <span className="lp-ph"><b>{t.title}</b>{t.year ? <small>{t.year}</small> : null}</span>}

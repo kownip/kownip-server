@@ -30,7 +30,7 @@ Spring, Overshoot families), stored as tokens in `packages/shared/src/tokens/kow
 | `--ease-soft` | `0.33, 1, 0.68, 1` | Quiet changes: tooltips, hover colour, exits |
 | `--ease-overshoot` | `0.34, 1.56, 0.64, 1` | A small pop: toggles snapping on, a lock closing, badges appearing |
 | `--ease-elastic` | `0.32, 1.4, 0.5, 1` | Lively scale: icon growth, press release |
-| `--ease-press` | `0.34, 1.8, 0.5, 1` | The release of a press that squeezes a whole button: the brand, the bottom tabs, the profile button, the clear art of a title on a phone |
+| `--ease-press` | `0.34, 1.8, 0.5, 1` | The release of a press (`installPress` draws it for everything that can be clicked) |
 | `--ease-spring` | `linear()` spring | Rare hero moments that should visibly wobble. Max one per screen |
 
 | Token | Value | Use for |
@@ -43,7 +43,7 @@ Spring, Overshoot families), stored as tokens in `packages/shared/src/tokens/kow
 | `--dur-swing` | 260ms | Half a swing of a widget that wiggles in edit mode, with `--ease-drift` |
 | `--dur-loop` | 1100ms | One turn of a loading indicator that repeats while something is awaited, with `--ease-in-out` so it surges and settles instead of spinning at one speed |
 | `--dur-loop-slow` | 1800ms | One pass of a slow sweep across a progress bar (the highlight on a running job), with `--ease-in-out` |
-| `--dur-instant` | 70ms | An answer to a press, before anything else moves (the logo that is pressed in) |
+| `--dur-instant` | 70ms | The way in of a press, before anything else moves |
 | `--stagger-step` | 120ms | The step between rows of a loading list that pulse one after another (a delay, written `calc(var(--stagger-step) * n)`) |
 | `--dur-wash` | 900ms | A colour change across the whole screen (the backdrop moving to a new scheme), with `--ease-soft` |
 
@@ -60,9 +60,7 @@ put a Bézier fallback on the line before it.
 - Moving a thing from A to B → `--ease-in-out`.
 - Toggling or confirming something small → `--ease-overshoot`.
 - Scaling in response to the pointer → `--ease-elastic`.
-- The clear art that opens something on a phone or a tablet (Home's hero, the title's header) is pressed in to 0.96 in `--dur-instant` and springs
-  back in `--dur-slow` with `--ease-press`. `useTapPress` marks it with `data-pressed`, and not `:active`: a quick tap goes all the way in too,
-  and a scroll or a swipe that starts on it is no press.
+- A press → nothing to write. See "The press" below.
 - Colour and opacity only → `--ease-soft` at `--dur-fast`. No overshoot on colour: it can't
   overshoot visibly and looks like a flicker.
 - A chart that arrives (`Charts.css`): the columns grow from the baseline (`--dur-slow`, `--ease-out`), lines, bars and cells fade
@@ -74,9 +72,8 @@ put a Bézier fallback on the line before it.
   `--dur-base` and `--ease-soft`. No glass moves between items (see PAGES.md). One glass does: a `Segmented` with icons
   (the list and table switch) has one glass that jumps on `SPRING.bouncy`. Two are not glass and
   slide on `SPRING.travel`: the line of `LineTabs`, and the open tab of a phone folder (`FolderTabs`).
-- A tile of Discover is pressed in to 0.95 the same way (`useTapPress`), with a mouse too, and springs back behind the details that open.
-- Turning a page of a table (`DataTable`): the new rows slide in from the side the page lies on; the pressed arrow is
-  squeezed and its chevron pushed that way, and both spring back (`Pagination.css`).
+- Turning a page of a table (`DataTable`): the new rows slide in from the side the page lies on; the chevron of the pressed
+  arrow is pushed that way and springs back (`Pagination.css`).
 - Keep overshoot to roughly 10% past the target (scale 1 → 1.1 at most for UI). More reads as a toy.
 - Pointer-tracking motion (scrub, drag) has no transition while the pointer is down; the
   transition returns on release.
@@ -143,6 +140,30 @@ Keep a menu under 300 ms. Do not put the opacity on a parent of the glass: the g
 
 Set watched, Monitor, Pin and Copy use `useStateChange(state)`: the icon is squeezed and springs back, and new words come up.
 `WatchedIcon` draws one tick, and a second one beside it when the thing is watched. Nothing moves when the button first shows.
+
+## The press
+
+Everything that can be clicked is pressed in while the pointer is down, and springs back when it goes up. `installPress()`
+(`packages/shared/src/motion/pressable.ts`) does this for the whole page. A new button, link, title, row or card has it with no code.
+
+- In: `--dur-instant` with `--ease-out`. Out: `--dur-slow` with `--ease-press`. A quick click goes all the way in first.
+- Size: 8% smaller, and never more than 10px, so a wide row does not jump.
+- A finger must rest for 90ms, or lift, before the press shows. A scroll or a swipe shows none.
+- A link in the middle of a text cannot change its size. It dims.
+- A link whose `::after` covers its card presses the card.
+- A disabled control, a text field and a slider have no press. Reduced motion has none.
+
+**Do not write a press in CSS.** `press.css.test.ts` fails on `:active` with `scale`, `translate`, `rotate` or `transform`, and on `[data-pressed]` with `scale`. Colour on `:active` is
+fine. To move a second part with the press, such as a chevron, use `[data-pressed]`, which is on the element while it is pressed.
+
+Say what is pressed only when it is not the clicked element itself:
+
+| Attribute | Meaning |
+|---|---|
+| `data-press` | An element with `onClick` that is no button or link (a table row). The lint rule `kow/press-on-click` asks for it |
+| `data-press="parent"` | The element around it is pressed (a season chip and the fill behind it) |
+| `data-press="none"` | No press: a backdrop, the video, a grip |
+| `data-press-part` | On a part inside a button: only this part is pressed (the disc of a hero arrow) |
 
 ## Changing the page with the phone's bottom bar
 

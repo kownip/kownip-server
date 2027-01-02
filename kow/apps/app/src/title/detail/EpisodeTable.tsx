@@ -131,7 +131,7 @@ function TableRow({ ep, marked, onMark, progress, eyebrow, play, monitor, adminE
     : [...adminEntries, ...(adminEntries.length ? ['separator' as const] : []), { label: 'Details', onSelect: onDetails }]
   const subBadges = subs.length > 0 && <>{subs.slice(0, SUBS_SHOWN).map((code) => <span key={code} className="td-badge">{code}</span>)}{subs.length > SUBS_SHOWN && <span className="td-badge td-badge-more">+{subs.length - SUBS_SHOWN}</span>}</>
   return (
-    <tr className={`td-tr${marked ? ' is-marked' : ''}${!owned ? ' is-missing' : ''}${dim ? ' is-unmonitored' : ''}`} data-ep={key} aria-selected={marked}
+    <tr className={`td-tr${marked ? ' is-marked' : ''}${!owned ? ' is-missing' : ''}${dim ? ' is-unmonitored' : ''}`} data-ep={key} data-press aria-selected={marked}
       onMouseDown={(event) => { if (event.shiftKey || event.detail > 1) event.preventDefault() }}
       onClick={(event) => onMark(key, event.shiftKey ? 'range' : 'toggle')} onDoubleClick={onDetails}>
       <td className="td-tc-lead">
@@ -181,7 +181,7 @@ function TableRow({ ep, marked, onMark, progress, eyebrow, play, monitor, adminE
         <span className="td-tmeta-txt">{[airDate(ep.air_date), res, video?.codec && videoCodecName(video.codec)].filter(Boolean).join(' · ')}</span>
         {subs.length > 0 && <span className="td-tmeta-subs"><span className="td-badge">{subs[0]}</span>{subs.length > 1 && <span className="td-badge td-badge-more">+{subs.length - 1}</span>}</span>}
       </td>
-      <td className="td-tc-act" onClick={(event) => event.stopPropagation()}>
+      <td className="td-tc-act" data-press="none" onClick={(event) => event.stopPropagation()}>
         <Menu label={`Actions for ${label}`} items={entries} triggerClassName="td-tmenu quiet" triggerLabel={`Actions for ${label}`}><DotsIcon /></Menu>
         {reporting && owned && <ReportProblemDialog kind="episode" id={ep.id} name={`${eyebrow} · ${label}`} onClose={() => setReporting(false)} />}
       </td>

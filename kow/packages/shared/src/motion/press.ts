@@ -1,12 +1,13 @@
 import { useLayoutEffect, type RefObject } from 'react'
+import { pressedScale } from './pressable'
 import { reducedMotion } from './reducedMotion'
 import { tokenMs } from './time'
 
 let released: { key: string; at: number } | undefined
 
 /** A press that springs back after the page changed. A tap on a bar's button opens a page that draws the bar again, so the
-    new button takes over the release of the old one, from where it was. `key` names the button. The press itself is CSS
-    (`:active`, and `scale` with `--ease-press`). `selector` picks the buttons in `box`; without it `box` is the button.
+    new button takes over the release of the old one, from where it was. `key` names the button. The press itself is
+    the one of every button (pressable.ts). `selector` picks the buttons in `box`; without it `box` is the button.
     `part` names the piece of the button that the press shrinks, when it is not the whole button. */
 export function usePressSpring(box: RefObject<HTMLElement | null>, key: (el: HTMLElement) => string | undefined, selector?: string, part?: string) {
   useLayoutEffect(() => {
@@ -21,7 +22,7 @@ export function usePressSpring(box: RefObject<HTMLElement | null>, key: (el: HTM
       const duration = tokenMs('--dur-slow')
       const moved = (part && same.querySelector<HTMLElement>(part)) || same
       if (since < duration && !reducedMotion() && typeof moved.animate === 'function') {
-        moved.animate([{ scale: '0.9' }, { scale: '1' }], { duration, easing: style.getPropertyValue('--ease-press').trim() || 'ease-out' }).currentTime = since
+        moved.animate([{ scale: String(pressedScale(moved)) }, { scale: '1' }], { duration, easing: style.getPropertyValue('--ease-press').trim() || 'ease-out' }).currentTime = since
       }
     }
     const onClick = (event: MouseEvent) => {

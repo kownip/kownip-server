@@ -8,6 +8,8 @@ Curves are the `--ease-out`, `--ease-in-out`, and `--ease-drawer` tokens defined
 
 ## Button press
 
+**Not in kow.** There `installPress()` presses in everything that can be clicked, and a check refuses a press in CSS (`kow/MOTION.md`, "The press").
+
 Any pressable element. Instant feedback that the interface heard the user.
 
 ```css

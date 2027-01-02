@@ -236,7 +236,7 @@ export function PlaybackMenu({ ref, categories, container, onOpenChange }: Playb
           data-closing={open ? undefined : ''}
           inert={!open}
           aria-label="Playback Settings"
-          data-material="menu"
+          data-material="menu" data-press="none"
           popover={HAS_POPOVER ? 'manual' : undefined}
           onKeyDown={onPanelKeyDown}
           onClick={(event) => event.stopPropagation()}

@@ -443,7 +443,7 @@ export function SeasonList({ series, progress, progressPending, play, onCurrent,
             return (
               <span key={s.number} className="td-chip-slot" data-on={on || undefined}>
                 {/* The chosen chip opens the season's details. */}
-                <button type="button" className={`td-chip quiet${count ? ' acq-chip' : ''}`} data-material="control" aria-pressed={on}
+                <button type="button" data-press="parent" className={`td-chip quiet${count ? ' acq-chip' : ''}`} data-material="control" aria-pressed={on}
                   aria-label={count ? `${seasonLabel(s.number)}, ${count.owned} of ${count.total}` : undefined}
                   aria-haspopup={on ? 'dialog' : undefined} data-tip={on ? 'Click for season info' : undefined} data-tip-side="top"
                   onClick={() => (on ? setSeasonInfo(s.number) : chooseSeason(s.number))}>

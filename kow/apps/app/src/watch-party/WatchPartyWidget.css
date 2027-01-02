@@ -181,9 +181,8 @@ html[data-reduced-motion] .wp-marq { display: block; overflow: hidden; text-over
 .wp-room .wp-main { gap: 4px; }
 .wp-room .wp-main b { font-size: var(--fs-md); }
 /* Join: the same glass text button as "Join with code" below the list, small enough to sit beside the title. */
-.btn.wp-room-join { flex: none; gap: 6px; height: var(--control-height); padding: 0 14px 0 12px; font-size: var(--fs-sm); transition: scale var(--dur-base) var(--ease-elastic), background-color var(--dur-fast) var(--ease-soft); }
+.btn.wp-room-join { flex: none; gap: 6px; height: var(--control-height); padding: 0 14px 0 12px; font-size: var(--fs-sm); transition: background-color var(--dur-fast) var(--ease-soft); }
 .btn.wp-room-join svg { width: 16px; height: 16px; }
-.btn.wp-room-join:active:not(:disabled) { scale: 0.95; transform: none; transition-duration: var(--dur-fast); }
 .btn.wp-room-join:disabled { opacity: 0.4; cursor: default; }
 .wp-main .wp-room-title { color: var(--text); font-size: var(--fs-sm); }
 .wp-main .wp-room-title[data-none] { color: var(--faint); font-style: italic; }
@@ -224,8 +223,7 @@ html[data-reduced-motion] .wp-marq { display: block; overflow: hidden; text-over
 .btn.wp-start svg { width: 16px; height: 16px; }
 /* Two equal halves. Where a label does not fit its half (a 320px phone), each button takes a row of its own. */
 .wp-pair { display: flex; flex-wrap: wrap; gap: 8px; }
-.wp-pair .btn.wp-start { flex: 1 0 calc(50% - 4px); padding: 0 12px; white-space: nowrap; transition: scale var(--dur-base) var(--ease-elastic), background-color var(--dur-fast) var(--ease-soft); }
-.wp-pair .btn.wp-start:active { scale: 0.95; transform: none; transition-duration: var(--dur-fast); }
+.wp-pair .btn.wp-start { flex: 1 0 calc(50% - 4px); padding: 0 12px; white-space: nowrap; transition: background-color var(--dur-fast) var(--ease-soft); }
 /* The field grows out of the button that opened it (left half: join, right half: create); its buttons pop in after. */
 /* The swap between the two buttons and a field is one quick fade with a small rise. It runs on each child, not on the
    row: the glass buttons would lose their blur while a parent fades (see .wp-glass). */
@@ -356,7 +354,6 @@ html[data-reduced-motion] .wp-marq { display: block; overflow: hidden; text-over
 .wp-launch-play svg { width: 22px; height: 22px; fill: currentColor; translate: 1px 0; }
 .wp-launch-play:hover, .wp-launch-play:focus-visible:where([data-input-mode="keyboard"] *) { background: color-mix(in srgb, var(--ground) 35%, transparent); }
 .wp-launch-play:hover > span, .wp-launch-play:focus-visible:where([data-input-mode="keyboard"] *) > span { opacity: 1; scale: 1; }
-.wp-launch-play:active > span { scale: 0.94; transition-duration: var(--dur-fast); }
 .wp-launch-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; border-radius: 0; }
 .wp-launch-avs .avatar-disc { width: 26px; height: 26px; font-size: var(--fs-2xs); }
 .wp-launch-avs .wp-av + .wp-av { margin-left: -8px; }
