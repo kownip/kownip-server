@@ -65,8 +65,8 @@ At the repository root, `make check` runs these tests with the rest of the
 workspace, and `make vod-check` runs the heavy gate.
 
 `tests/README.md` describes the harness. The pinned media corpus is local; it
-is not available in CI. Work to do is in `TODO.md`; deferred work in
-`docs/backlog.md`.
+is not available in CI. Work to do is in the GitHub issues of
+`kownip/kownip-server`; `TODO.md` only holds older items.
 
 ## Documentation
 
