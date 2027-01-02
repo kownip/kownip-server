@@ -804,6 +804,38 @@ async fn a_title_marked_watched_counts_and_is_left_out() {
     assert!(!anime.iter().any(|t| t == "Anime 1" || t == "Anime 2"));
 }
 
+/// The rows of a title go some time after its files. The history then still
+/// knows it.
+#[tokio::test]
+async fn a_title_that_was_watched_and_deleted_is_not_suggested_again() {
+    let setup = Setup::new().await;
+    for id in [1, 3, 4] {
+        let kept = setup.series(id).await;
+        for user in ["ann", "bob"] {
+            setup.played(user, &kept, 30, 1).await;
+        }
+    }
+    let gone = setup.series(2).await;
+    setup.played("ann", &gone, 30, 2).await;
+    let db = setup.env.db.db();
+    db.query("UPDATE playback_history SET tmdb_id = '2' WHERE series_id = ?")
+        .bind(gone.as_str())
+        .execute(db)
+        .await
+        .expect("history");
+    db.query("DELETE FROM series WHERE id = ?")
+        .bind(gone.as_str())
+        .execute(db)
+        .await
+        .expect("delete");
+    let router = setup.router(Lets::Requests, &[&setup.shows]).await;
+    // Who has not seen it still gets it.
+    for (user, suggested) in [("ann", false), ("bob", true)] {
+        let anime = items(&page(&router, user).await, "Adventure Anime");
+        assert_eq!(anime.contains(&"Anime 2".to_string()), suggested, "{user}");
+    }
+}
+
 /// Without TMDB the page is made of what the libraries hold.
 #[tokio::test]
 async fn a_server_without_tmdb_suggests_from_its_libraries() {

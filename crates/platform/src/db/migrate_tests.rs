@@ -131,6 +131,14 @@ const FROZEN: &[(&str, &str)] = &[
         "0028_grab_title_check",
         "094f2bdc066228fee2dc2ee71c6ee33647554d054ad8dc4d197519f2bb488741",
     ),
+    (
+        "0029_history_tmdb_id",
+        "bb24dc559550a5a455b5baf251062c2aceb0985fe0fe7686a597450b867a98df",
+    ),
+    (
+        "0030_title_order_indexes",
+        "e0bb58cf513d06556013fef792cb10bb8b1de1e41dbc2f14c217218ec41dbab6",
+    ),
 ];
 
 type Migrations = Vec<(&'static str, &'static str)>;
@@ -2016,4 +2024,57 @@ async fn the_home_rows_migration_keeps_what_each_person_sees() {
         assert_eq!(&value, after, "{user}");
         assert_eq!(row.get::<i64>("updated_at").unwrap(), 7, "{user}");
     }
+}
+
+/// `0029_history_tmdb_id` gives each history row the TMDB id of its film or
+/// series, from the library row or from its metadata, and keeps a row whose
+/// title is gone.
+#[tokio::test]
+async fn the_history_gets_the_tmdb_id_of_what_was_played() {
+    let test = dbtest::open_empty_db().await;
+    let db = test.db();
+    let at = MIGRATIONS
+        .iter()
+        .position(|(version, _)| *version == "0029_history_tmdb_id")
+        .expect("0029_history_tmdb_id is registered");
+    migrate_with(db, &MIGRATIONS[..at]).await.unwrap();
+    for sql in [
+        "INSERT INTO libraries (id, name, kind, root_path, created_at, updated_at) VALUES ('l', 'L', 'movies', '/l', 1, 1)",
+        "INSERT INTO titles_metadata (id, kind, provider, provider_id, title, fetched_at) \
+         VALUES ('t1', 'movie', 'tmdb', '11', 'A', 1)",
+        "INSERT INTO movies (id, library_id, title, sort_title, metadata_id, added_at, updated_at) \
+         VALUES ('m1', 'l', 'A', 'a', 't1', 1, 1)",
+        "INSERT INTO external_ids (owner_kind, owner_id, provider, external_id) \
+         VALUES ('series', 's1', 'tmdb', '22'), ('movie', 's1', 'tmdb', '99')",
+    ] {
+        exec(db, sql).await;
+    }
+    for (id, kind, owner, series) in [
+        ("h1", "movie", "m1", "NULL"),
+        ("h2", "episode", "e1", "'s1'"),
+        ("h3", "movie", "gone", "NULL"),
+    ] {
+        exec(
+            db,
+            &format!(
+                "INSERT INTO playback_history (session_id, user_id, owner_kind, owner_id, \
+                 series_id, library_id, file_id, client_name, mode, transcode_reason, video_codec, \
+                 video_width, video_height, duration_ms, started_at, last_seen_at, \
+                 start_position_ms, end_position_ms, watch_ms, bytes) VALUES ('{id}', 'u', \
+                 '{kind}', '{owner}', {series}, 'l', 'f', '', 'direct', '', '', 0, 0, 0, 1, 1, 0, \
+                 0, 0, 0)"
+            ),
+        )
+        .await;
+    }
+
+    migrate_with(db, MIGRATIONS).await.unwrap();
+
+    let rows = db
+        .query("SELECT tmdb_id FROM playback_history ORDER BY session_id")
+        .fetch_all(db)
+        .await
+        .unwrap();
+    let ids: Vec<Option<String>> = rows.iter().map(|r| r.get("tmdb_id").unwrap()).collect();
+    assert_eq!(ids, [Some("11".to_string()), Some("22".to_string()), None]);
 }
