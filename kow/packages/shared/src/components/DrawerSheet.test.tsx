@@ -187,9 +187,9 @@ test.each([
   vi.useRealTimers()
 })
 
-test('a mouse press on a link in the grab area leaves the pointer to the link; only a drag takes it', async () => {
+test('a mouse press on a link in the header leaves the pointer to the link; only a drag takes it', async () => {
   const onClose = vi.fn()
-  render(<Drawer variant="bottom" title="Film" onClose={onClose}><div data-drawer-grab=""><a href="#/title/1">Open</a><p>Name</p></div></Drawer>)
+  render(<Drawer variant="bottom" title="Name" actions={<a href="#/title/1">Open</a>} onClose={onClose}><p>Body</p></Drawer>)
   const panel = document.querySelector<HTMLElement>('.drawer-bottom')!
   Object.defineProperty(panel, 'offsetHeight', { value: 400 })
   let held = false

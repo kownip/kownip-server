@@ -1,6 +1,6 @@
 // One title in the window: the hero over its scenes, and the shelves under it.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { getConfig, imageWidthFor, posterSrc, usePhoneLayout, type SearchHit } from '@kow/shared'
+import { getConfig, imageWidthFor, posterSrc, type SearchHit } from '@kow/shared'
 import { logoSrc } from '../../title/titleImages'
 import { TrailerCards, TrailerPlayer, type Trailer } from '../Trailer'
 import { Actions } from './Actions'
@@ -71,7 +71,6 @@ export function TitleView({ shown, hidden, onSimilar, onGranular, onOpen }: {
   onGranular: (id: string, name: string) => void
   onOpen: () => void
 }) {
-  const phone = usePhoneLayout()
   const title = useTitle(shown)
   const { hit, match } = shown
   const { id, row, details, series, settled, seasons } = title
@@ -107,7 +106,7 @@ export function TitleView({ shown, hidden, onSimilar, onGranular, onOpen }: {
   return (
     <div className="rqc" hidden={hidden}>
       {playing && <TrailerPlayer trailers={trailers} playing={playing} onPlay={setPlaying} onClose={() => { closed.current = true; setPlaying(null) }} />}
-      <div ref={hero} className="rqc-hero" hidden={!!playing} data-drawer-grab={phone || undefined} data-plain={plain || undefined} data-ready={ready || undefined}>
+      <div ref={hero} className="rqc-hero" hidden={!!playing} data-plain={plain || undefined} data-ready={ready || undefined}>
         {/* The poster, blurred, until the first scene is there, and where there is none. */}
         {poster && <div className="rqc-ambient" aria-hidden="true" style={{ backgroundImage: `url("${poster}")` }} />}
         <ReelScenes reel={reel} paused={paused} />

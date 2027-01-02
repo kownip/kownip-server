@@ -163,7 +163,7 @@ export function SeasonDetails({ series, seasons, number, episodes, progress, pla
     <Drawer variant={phone ? 'bottom' : 'modal'} fade={!phone} head="float" title={`${series.title} · ${name}`} onClose={onClose} actions={phone ? undefined : actions} className="td-details-panel td-season-panel">
       <div className="td-season" style={tint ? { '--season-tint': tint } as CSSProperties : undefined}>
       {season.number > 0 && <span className="td-season-num" aria-hidden="true">{season.number}</span>}
-      <div className="td-hero" data-drawer-grab={phone || undefined}>
+      <div className="td-hero">
         <div className="td-hero-art"><div className="td-hero-img" data-poster={season.poster_url ? true : undefined} style={{ background: art(series.id, backdrop) }} /></div>
         <div className="td-hero-txt">
           <p className="td-hero-place">{name === seasonLabel(number) ? series.title : `${series.title} · ${seasonLabel(number)}`}</p>

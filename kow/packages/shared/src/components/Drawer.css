@@ -74,7 +74,7 @@
    (as an iOS sheet), with a thin strip of the page showing above it; its body scrolls. Every bottom sheet has this
    height, so they all match the title sheet. A grab bar sits on top, then a header: the close X (or a back
    arrow) on the left, the title in the middle, the view's action on the right; a hairline shows under it once the body
-   scrolls. Dragging it down (by the grab bar, the header, a `[data-drawer-grab]` element, or the body while it is
+   scrolls. Dragging it down (by the grab bar, the header, or the body while it is
    scrolled to the top) moves the sheet with the finger; a release past 30% of its height or a fast flick slides it out (`data-closing`),
    otherwise it springs back. sheetMotion.ts moves it, by `translate`. The `transform` moves nothing: it keeps the sheet the
    containing block of the fixed layers in it. */
@@ -87,7 +87,6 @@
 html[data-reduced-motion] .drawer.drawer-bottom { scale: none; }
 .drawer-grab { display: grid; place-items: center; flex: none; height: 22px; touch-action: none; cursor: grab; }
 .drawer-grab i { width: 36px; height: 5px; border-radius: var(--radius-control); background: var(--glass-line); }
-.drawer-bottom [data-drawer-grab] { touch-action: none; }
 .drawer-bottom .drawer-body { overscroll-behavior: contain; }
 .drawer-layer:has(.drawer-bottom) .drawer-backdrop { touch-action: none; }
 .drawer-bottom .drawer-head--sheet { display: grid; grid-template-columns: 48px minmax(0, 1fr) 48px; align-items: center; gap: 4px; min-height: 48px; padding: 0 4px; border-bottom: 1px solid transparent; touch-action: none; transition: border-color var(--dur-fast) var(--ease-soft); }
