@@ -38,8 +38,8 @@ export const searchCatalog = ({ q, kinds, libraryId, limit, cursor }: SearchPara
     ? api.get('/api/v1/search', { query: { q: searchText(q), kind: kinds?.length ? [kinds.join(',')] : undefined, library_id: libraryId || undefined, limit: limit || undefined, cursor: cursor || undefined } })
     : Promise.resolve({ items: [], next_cursor: null })
 
-/** A poster URL a page can load: moss paths get the API base, provider URLs (discovery hits) stay as they are. With
-    `width`, a moss picture is asked for at that width (see images.ts). */
+/** A poster URL a page can load: moss paths get the API base, provider URLs (discovery hits) stay on their host. With
+    `width`, the picture is asked for at that width (see images.ts). */
 export function posterSrc(url: string | undefined, apiBase: string, width?: number): string | undefined {
   if (!url) return undefined
   const src = /^https?:\/\//.test(url) ? url : `${apiBase}${url}`

@@ -1652,7 +1652,8 @@ At 760px and below, and on a touch tablet held either way, every client page has
     `GET /metadata/{id}/details`) and take turns (MOTION.md, "The scenes of a title's window"). Low at the left: the logo or the title,
     one line of facts, the match line when Discover gave a match, two lines of the overview with More, the buttons and the
     quiet line. Low at the right of a wide window: three names and a bar for each scene. A phone has no names, and its bars are centred
-    under the buttons. One picture has no bars. Without a picture the poster stands beside the words, over itself blurred.
+    under the buttons. A scene is asked of TMDB 1280 wide, and as the original only for a large window on a dense screen
+    (`sceneWidth` in `title/titleImages.ts`; `images.ts` in shared knows TMDB's sizes). One picture has no bars. Without a picture the poster stands beside the words, over itself blurred.
   - **Buttons** (`Actions.tsx`): one large pill. It says Request (sends only `metadata_id`), Requested, Request More…, or Open when
     a library has something to play. Beside it: Trailer, then Choose Seasons and Quality (a film: Choose Quality), which opens the
     Request dialog, or Request More… where the pill is something else (on a phone both are the same round button, so nothing moves at the press).

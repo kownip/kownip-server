@@ -6,9 +6,15 @@ import { readHeroScale } from '../cardSize'
 
 /** A backdrop or a full-width still: the hero. */
 export const heroSrc = (url?: string) => posterSrc(url, getConfig().apiBase, backdropImageWidth())
-/** The clear art over the hero (at most 640px wide, times the window's scale: TitleDetail.css zooms the hero's text by
+/** The width of a scene in a title's window, which is at most 1600px wide (--modal-w-title). A picture of 1280 still looks clear drawn half as
+    wide again, and the next size is the original, with ten times the bytes: only a large window on a dense screen asks for it. */
+export const sceneWidth = () => {
+  const px = Math.min(window.innerWidth, 1600) * (window.devicePixelRatio || 1)
+  return px > 1920 ? 1920 : 1280
+}
+/** The clear art over the hero (at most 640px wide and no wider than the window, times the window's scale: TitleDetail.css zooms the hero's text by
     --hero-scale, as Home does). */
-export const logoSrc = (url?: string) => posterSrc(url, getConfig().apiBase, imageWidthFor(640 * readHeroScale()))
+export const logoSrc = (url?: string) => posterSrc(url, getConfig().apiBase, imageWidthFor(Math.min(window.innerWidth, 640 * readHeroScale())))
 /** An episode's thumbnail in a list: 168px wide at its widest. */
 export const thumbSrc = (url?: string) => posterSrc(url, getConfig().apiBase, imageWidthFor(168))
 /** The still at the top of the episode details, as wide as the details (at most 640px). */

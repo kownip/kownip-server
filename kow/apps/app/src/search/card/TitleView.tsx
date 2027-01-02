@@ -14,6 +14,8 @@ import './TitleView.css'
 
 /** The poster's widest drawn width (px). */
 const POSTER_W = 168
+/** The card of a trailer (px). */
+const TRAILER_W = 216
 const MAX_GENRES = 2
 /** A name with more letters than this is drawn smaller. */
 const LONG_NAME = 32
@@ -130,7 +132,7 @@ export function TitleView({ shown, hidden, onSimilar, onGranular, onOpen }: {
         {id && seasons.length > 0 && <EpisodeShelf id={id} seasons={seasons} heldOf={title.heldOf} />}
         {trailers.length > 1 && !playing && (
           // A scene, not YouTube's still: YouTube hears nothing before a trailer plays.
-          <Shelf name="Trailers"><TrailerCards trailers={trailers} picture={(_, i) => reel.scenes[(i + 1) % reel.scenes.length]} onPlay={setPlaying} /></Shelf>
+          <Shelf name="Trailers"><TrailerCards trailers={trailers} picture={(_, i) => posterSrc(reel.scenes[(i + 1) % reel.scenes.length], getConfig().apiBase, imageWidthFor(TRAILER_W))} onPlay={setPlaying} /></Shelf>
         )}
         {!settled && <SimilarWait />}
         {id && details && <SimilarShelf id={id} onOpen={(similar) => { setPlaying(null); onSimilar(similar) }} />}

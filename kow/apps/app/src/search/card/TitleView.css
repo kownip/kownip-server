@@ -28,7 +28,8 @@
 .rqc-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 0; margin: 0; font-size: var(--fs-sm); font-weight: 600; }
 .rqc-line span:has(+ span:not(.rqc-rated))::after { content: '·'; margin: 0 var(--rqc-dot, 9px); color: var(--text); opacity: 0.5; }
 .rqc-rating { color: var(--gold); }
-.rqc-rated { margin-left: 9px; padding: 0 5px; border: 1px solid color-mix(in srgb, var(--text) 50%, transparent); border-radius: 4px; font-size: var(--fs-2xs); line-height: 17px; }
+.rqc-line span:has(+ .rqc-rated) { margin-right: var(--rqc-dot, 9px); }
+.rqc-rated { padding: 0 5px; border: 1px solid color-mix(in srgb, var(--text) 50%, transparent); border-radius: 4px; font-size: var(--fs-2xs); line-height: 17px; }
 .rqc-match { margin: 6px 0 0; color: var(--meta); font-size: 14px; }
 .rqc-match > b { margin-right: 7px; color: var(--accent); font-weight: 700; }
 .rqc-match strong { color: var(--text); font-weight: 600; }
@@ -72,7 +73,6 @@
   .rqc-text h2:not([data-long]) { font-size: 30px; }
   .rqc-text h2 img { max-height: 104px; }
   .rqc-line { --rqc-dot: 6px; font-size: 13.5px; }
-  .rqc-rated { margin-left: 6px; }
   .rqc-match { font-size: 12.5px; }
   .rqc-side { justify-self: center; }
   .rqc-stars { display: none; }

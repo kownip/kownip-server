@@ -213,6 +213,18 @@ test('details that fail leave the stored row, with a note', async () => {
 const SCENES = ['https://img.example/a.jpg', 'https://img.example/b.jpg', 'https://img.example/c.jpg']
 const withScenes = (scenes: string[]) => server({ 'GET /api/v1/metadata/m1/details': [200, details(meta('m1', 'movie'), { backdrop_url: scenes[0], scenes })] })
 
+test('scenes: each is asked of TMDB at the size it is drawn, and the picture that loads is the one that shows', async () => {
+  const at = (size: string, name: string) => `https://image.tmdb.org/t/p/${size}/${name}.jpg`
+  withScenes([at('original', 'a'), at('original', 'b')])
+  mount(<RequestCard hit={FILM_HIT} onClose={vi.fn()} />)
+  await waitFor(() => expect(sceneName('next')).toBe(at('w1280', 'a')))
+  const first = scene('next')
+  sceneLoads()
+  expect(scene('shown')).toBe(first)
+  expect(sceneName('shown')).toBe(at('w1280', 'a'))
+  expect(sceneName('next')).toBe(at('w1280', 'b'))
+})
+
 test('scenes: the next one comes when the time of the first is over, and never before its picture is there', async () => {
   withScenes(SCENES)
   mount(<RequestCard hit={FILM_HIT} onClose={vi.fn()} />)

@@ -1,3 +1,6 @@
+import { useState } from 'react'
+import { getConfig, posterSrc } from '@kow/shared'
+import { sceneWidth } from '../../title/titleImages'
 import type { Reel } from './useReel'
 import './Reel.css'
 
@@ -8,11 +11,13 @@ export function ReelScenes({ reel, paused }: { reel: Reel; paused: boolean }) {
   const { shown, under, next } = reel
   const layers = [...new Set([under, shown, next])].filter((url): url is string => !!url)
   const faded = isEnd('rqr-in')
+  // One width while the window is open: a resize must not load the scenes again.
+  const [width] = useState(sceneWidth)
   return (
     <div className="rqr" aria-hidden="true" data-paused={paused || undefined}>
       {layers.map((url) => (
         <img
-          key={url} src={url} alt="" decoding="async"
+          key={url} src={posterSrc(url, getConfig().apiBase, width)} alt="" decoding="async"
           data-scene={url === shown ? 'shown' : url === under ? 'under' : 'next'}
           onLoad={() => reel.onLoaded(url)} onError={() => reel.onFailed(url)}
           onAnimationEnd={(e) => { if (url === shown && faded(e)) reel.onFaded() }}

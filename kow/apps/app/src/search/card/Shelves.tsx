@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Avatar, Select, SkeletonBar, getConfig, imageWidthFor, posterSrc, similarTitlesQuery, titleSeasonQuery, type SearchHit, type components } from '@kow/shared'
+import { readHeroScale } from '../../cardSize'
 import { CrewFolds } from '../../title/EpisodeFacts'
 import { episodeCredits } from '../../title/episodeCredits'
 import { seasonFacts, seasonName } from '../requests'
@@ -13,8 +14,9 @@ import './Shelves.css'
 type Season = components['schemas']['TitleSeason']
 type Episode = components['schemas']['TitleSeasonEpisodes']['episodes'][number]
 
-/** The widest a poster (px) is drawn. */
+/** The widest a poster and the picture of an episode (px) are drawn. */
 const POSTER_W = 158
+const EPISODE_W = 310
 
 /** A heading, and a row under it that scrolls sideways to the edges of the window. */
 export function Shelf({ name, heading, note, busy, children }: { name: string; heading?: ReactNode; note?: ReactNode; busy?: boolean; children: ReactNode }) {
@@ -33,7 +35,7 @@ const PEOPLE_WAIT = some(12, <><i className="avatar-disc" /><b><SkeletonBar widt
 
 function EpisodeCard({ episode }: { episode: Episode }) {
   const [broken, setBroken] = useState(false)
-  const still = !broken && episode.still_url
+  const still = broken ? undefined : posterSrc(episode.still_url, getConfig().apiBase, imageWidthFor(EPISODE_W * readHeroScale()))
   return (
     <div className="rqs-ep" data-plain={!still || undefined}>
       {still && <img src={still} alt="" loading="lazy" decoding="async" onError={() => setBroken(true)} />}
