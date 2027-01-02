@@ -483,8 +483,8 @@ test('the problems tab shows issues and failed starts, and links the recent issu
     range: range(),
     summary: { reported: 3, open: 2, failed_starts: 4, sessions: 40, refused_starts: 5 },
     series: [{ start: '2026-12-12T00:00:00Z', reported: 1, failed_starts: 2 }, { start: '2026-12-13T00:00:00Z', reported: 2, failed_starts: 2 }],
-    codes: [{ name: 'playback_failed', count: 3 }],
-    recent: [{ id: 'i1', code: 'playback_failed', title: 'The video stopped', reporter: 'Ada', status: 'open', created_at: '2026-12-13T20:00:00Z' }],
+    codes: [{ name: 'client_error', count: 3 }],
+    recent: [{ id: 'i1', code: 'client_error', title: 'The video stopped', reporter: 'Ada', status: 'open', created_at: '2026-12-13T20:00:00Z' }],
     failed_starts: [{ user: 'Bob', title: 'Severance S1E2', client_name: 'Safari', mode: 'transcode', play_method: 'transcode', started_at: '2026-12-13T21:00:00Z' }],
     end_reasons: [{ name: 'idle', count: 9 }, { name: 'stopped', count: 4 }, { name: 'replaced', count: 1 }],
     transcode_reasons: [{ name: 'audio_codec', count: 3 }],
@@ -495,10 +495,10 @@ test('the problems tab shows issues and failed starts, and links the recent issu
     },
     player_reports: {
       reports: 6, without_first_frame: 2, with_error: 2, stalls: 7, stalled_ms: 4_000, median_first_frame_ms: 1_500,
-      errors: [{ name: 'decode_error', count: 2 }],
+      errors: [{ name: 'player_failed', count: 2 }],
       recent: [{
         session_id: 'x1', user: 'Bob', client_name: 'Safari', reported_at: '2026-12-13T21:05:00Z', first_frame: false, first_frame_ms: null,
-        error_code: 'decode_error', error_message: 'the decoder gave up', stall_count: 1, stall_ms: 800, played_ms: 5_000,
+        error_code: 'player_failed', error_message: 'the decoder gave up', stall_count: 1, stall_ms: 800, played_ms: 5_000,
       }],
     },
   }
@@ -523,12 +523,15 @@ test('the problems tab shows issues and failed starts, and links the recent issu
   expect(within(tile('Never showed a picture')).getByText('2')).toBeInTheDocument()
   expect(within(tile('Time to First Picture')).getByText('1,500 ms')).toBeInTheDocument()
   expect(within(tile('Stalls')).getByText('7')).toBeInTheDocument()
-  expect(within(screen.getByRole('list', { name: 'Player Reports By Error Code' })).getByText('decode_error')).toBeInTheDocument()
+  expect(within(screen.getByRole('list', { name: 'Player Reports By Error Code' })).getByText('The player stopped with an error')).toBeInTheDocument()
   const reports = screen.getByRole('list', { name: 'Recent Player Reports' })
   expect(within(reports).getByText('Bob · Safari · the decoder gave up')).toBeInTheDocument()
   expect(within(reports).getByText('No Picture')).toBeInTheDocument()
   expect(screen.getByRole('figure', { name: 'Issues reported and failed starts per day' })).toBeInTheDocument()
+  expect(within(reports).getByText('The player stopped with an error')).toBeInTheDocument()
+  expect(within(screen.getByRole('list', { name: 'Reported Issues By Error Code' })).getByText('A problem in the app')).toBeInTheDocument()
   const recent = screen.getByRole('list', { name: 'Recent Issues' })
+  expect(within(recent).getByText(/A problem in the app/)).toBeInTheDocument()
   expect(within(recent).getByRole('link', { name: 'The video stopped' })).toHaveAttribute('href', '/admin/requests/issues')
   expect(within(recent).getByText('Open')).toBeInTheDocument()
   const failed = screen.getByRole('list', { name: 'Recent Failed Starts' })

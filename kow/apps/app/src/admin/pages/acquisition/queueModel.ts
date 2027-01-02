@@ -1,5 +1,5 @@
 import { type Grab, type QueueEntry } from '../../api/queries/downloads'
-import { clock, daysAgo } from '../../dates'
+import { clock, dayNear, daysAgo } from '../../dates'
 import { PROVIDER_WAIT_STEP, TURN_WAIT_STEPS, WORK_STEPS } from '../../../title/acquisition'
 import { formatBytes, formatBytesOf } from '../../../bytes'
 
@@ -203,16 +203,14 @@ export function historySummary(items: Grab[]): { total: number; imported: number
   return { total: items.length, imported: count('imported'), failed: count('failed', 'import_failed'), removed: count('removed'), lost: count('lost') }
 }
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-
-/** The Date of a download table row, in Sonarr's order: `11:11 AM` today, `Yesterday`, else `Dec 12 2021`. The clock is
-    the browser's. The cell's hover text has the whole date and time. */
+/** The Date of a download table row, in Sonarr's order: `11:11 AM` today, `Yesterday`, else `Dec 12`, with the year
+    when it is not this one. The cell's hover text has the whole date and time. */
 export function rowDate(iso: string, now = new Date()): string {
   const d = new Date(iso)
   const days = daysAgo(d, now)
   if (days === 0) return clock(d)
   if (days === 1) return 'Yesterday'
-  return `${MONTHS[d.getMonth()]} ${d.getDate()} ${d.getFullYear()}`
+  return dayNear(d, now)
 }
 
 /** The title page of the library row the grab was started from, with the hero open. Null when the target names no

@@ -9,7 +9,7 @@ export interface Chrome {
   /** The floating header strip. */
   Bar: (p: { children: ReactNode }) => ReactNode
   /** A floating panel (search, menus). */
-  Pane: (p: { children: ReactNode; label: string; wide?: boolean }) => ReactNode
+  Pane: (p: { children: ReactNode; wide?: boolean }) => ReactNode
   /** A round icon button. */
   Round: (p: { children: ReactNode; label: string; onClick?: () => void; expanded?: boolean; dot?: boolean }) => ReactNode
 }

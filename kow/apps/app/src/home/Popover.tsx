@@ -11,10 +11,10 @@ interface PopoverProps {
   align?: 'start' | 'end'
   /** Where the panel goes: under the trigger, floating over the page (`screen`: centred near the top of the
       viewport, outside the header, so the panel can be dragged about with `panelStyle`), or beside the trigger in front of the
-      page and kept inside the window (`float`: for a trigger in a box that cuts what leaves it). A `float` panel is a dialog: it
-      takes the focus, and gives it back to the trigger on Escape. It needs a `label`. */
+      page and kept inside the window (`float`: for a trigger in a box that cuts what leaves it). Both floating panels are dialogs
+      and need a `label`. A `float` panel takes the focus, and gives it back to the trigger on Escape. */
   anchor?: 'trigger' | 'screen' | 'float'
-  /** The name of a `float` panel. */
+  /** The name of a `screen` or `float` panel. */
   label?: string
   /** Extra style for the panel, e.g. the custom properties that move a `screen` panel. */
   panelStyle?: CSSProperties
@@ -98,7 +98,7 @@ export function Popover({ trigger, children, align = 'start', anchor = 'trigger'
   }, [open, floats])
 
   const body = (open || present) && (
-    <div ref={panel} className={`hm-pop-panel hm-pop-panel--${anchor === 'trigger' ? align : anchor}`} style={panelStyle} {...(floats && { role: open ? 'dialog' : undefined, 'aria-label': label, tabIndex: -1, inert: !open, 'data-closing': open ? undefined : '' })}>{children(() => setOpen(false))}</div>
+    <div ref={panel} className={`hm-pop-panel hm-pop-panel--${anchor === 'trigger' ? align : anchor}`} style={panelStyle} {...(anchor !== 'trigger' && { role: open ? 'dialog' : undefined, 'aria-label': label })} {...(floats && { tabIndex: -1, inert: !open, 'data-closing': open ? undefined : '' })}>{children(() => setOpen(false))}</div>
   )
   return (
     <div className="hm-pop" ref={wrap} onBlur={(event) => {

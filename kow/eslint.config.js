@@ -66,6 +66,7 @@ export default tseslint.config(
         'CallExpression[callee.property.name=/^toLocale(Date|Time)String$/]',
         "CallExpression[callee.property.name='toLocaleString'][callee.object.type='NewExpression'][callee.object.callee.name='Date']",
         "MemberExpression[object.name='Intl'][property.name='DateTimeFormat']",
+        'TemplateLiteral CallExpression[callee.property.name=/^get(UTC)?(Month|Date|FullYear|Hours|Minutes)$/]',
       ].map((selector) => ({ selector, message: 'Write a date or a time with admin/dates.ts.' }))],
     },
   },

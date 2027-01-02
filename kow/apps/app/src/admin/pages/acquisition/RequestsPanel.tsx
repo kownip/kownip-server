@@ -63,19 +63,20 @@ export function RequestsPanel({ states, label }: { states: readonly RequestState
   const libraryName = (id: string) => librariesQ.data?.items.find((l) => l.id === id)?.name ?? ''
 
   const columns: DataTableColumn<TitleRequest, RequestColumn>[] = [
-    { id: 'what', header: 'Title', render: (r) => <RequestTitleLink r={r} />, cellTitle: requestTitle, sortValue: requestTitle, minWidth: 180 },
+    { id: 'what', header: 'Title', render: (r) => <RequestTitleLink r={r} />, cellTitle: requestTitle, sortValue: requestTitle, minWidth: 142 },
     // Its own column, so a long title never hides the season.
-    { id: 'asked', header: 'Asked for', defaultWidth: 180, minWidth: 140, render: requestScope, cellTitle: requestScope, sortValue: requestScope },
+    { id: 'asked', header: 'Asked for', defaultWidth: 180, minWidth: 124, render: requestScope, cellTitle: requestScope, sortValue: requestScope },
     { id: 'by', header: 'Requested By', defaultWidth: 150, minWidth: 130, render: (r) => r.requested_by ?? '', sortValue: (r) => r.requested_by ?? '' },
-    { id: 'library', header: 'Library', defaultWidth: 160, minWidth: 110, render: (r) => libraryName(r.library_id), sortValue: (r) => libraryName(r.library_id) },
+    { id: 'library', header: 'Library', defaultWidth: 160, minWidth: 90, render: (r) => libraryName(r.library_id), cellTitle: (r) => libraryName(r.library_id), sortValue: (r) => libraryName(r.library_id) },
     ...(waiting
       ? []
       : [
           { id: 'state', header: 'State', defaultWidth: 190, minWidth: 148, render: (r: TitleRequest) => <RequestStatePill r={r} />, cellTitle: requestLabel, sortValue: requestLabel },
-          { id: 'episodes', header: 'Episodes', defaultWidth: 170, minWidth: 165, render: (r: TitleRequest) => episodesLine(r), sortValue: (r: TitleRequest) => r.episodes_total ?? -1 },
-          { id: 'reason', header: 'Last Result', render: (r: TitleRequest) => r.reason ?? '', cellTitle: (r: TitleRequest) => r.reason ?? '', defaultWidth: 200, minWidth: 140 },
+          { id: 'episodes', header: 'Episodes', defaultWidth: 130, minWidth: 118, render: (r: TitleRequest) => episodesLine(r).replace(/ episodes?$/, ''), cellTitle: episodesLine, sortValue: (r: TitleRequest) => r.episodes_total ?? -1 },
+          // Most lists have no reason at all, and the width is then better used for the dates.
+          ...(items.some((r) => r.reason) ? [{ id: 'reason', header: 'Last Result', render: (r: TitleRequest) => r.reason ?? '', cellTitle: (r: TitleRequest) => r.reason ?? '', defaultWidth: 200, minWidth: 140 } as const] : []),
         ] satisfies DataTableColumn<TitleRequest, RequestColumn>[]),
-    { id: 'when', header: 'Asked', defaultWidth: 140, minWidth: 130, render: (r) => rowDate(r.created_at), cellTitle: (r) => momentText(r.created_at), sortValue: (r) => r.created_at },
+    { id: 'when', header: 'Asked', defaultWidth: 140, minWidth: 140, render: (r) => rowDate(r.created_at), cellTitle: (r) => momentText(r.created_at), sortValue: (r) => r.created_at },
     {
       id: 'actions',
       header: 'Actions',

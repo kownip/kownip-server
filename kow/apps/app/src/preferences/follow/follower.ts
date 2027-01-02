@@ -14,6 +14,8 @@ export class PreferenceFollower {
   private readonly seen = new Map<string, Map<string, string>>()
   /** Fields changed on this device whose save has not begun. Every answer of moss is older than them, so a pull does not replace them. */
   private readonly unsaved = new Map<string, Set<string>>()
+  /** Fields that another tab changed, which that tab saves. A read that is on its way can be older, so it does not replace them. */
+  private readonly elsewhere = new Map<string, Set<string>>()
   private readonly lastPull = new Map<string, number>()
   private counter = 0
   private connectedAt = 0
@@ -42,7 +44,7 @@ export class PreferenceFollower {
     this.claim()
     for (const doc of this.docs) {
       this.seen.set(doc.key, snapshot(doc))
-      for (const local of doc.locals) this.unsubscribe.push(subscribeStored(local, () => this.localChanged(doc)))
+      for (const local of doc.locals) this.unsubscribe.push(subscribeStored(local, (elsewhere) => (elsewhere ? this.changedElsewhere(doc) : this.localChanged(doc))))
     }
   }
 
@@ -61,18 +63,24 @@ export class PreferenceFollower {
   reset(reason: 'connected' | 'overflow'): void {
     for (const doc of this.docs) {
       if (reason === 'connected' && (this.lastPull.get(doc.key) ?? 0) > this.connectedAt) continue
-      this.pull(doc)
+      this.pullNewer(doc)
     }
   }
 
   /** `change` of kind `preference`: the keys in `ids`. A key that kow does not follow is not read. */
   changed(ids: readonly string[]): void {
-    for (const doc of this.docs) if (ids.includes(doc.key)) this.pull(doc)
+    for (const doc of this.docs) if (ids.includes(doc.key)) this.pullNewer(doc)
   }
 
   /** Reads every followed document. */
   pullAll(): void {
     for (const doc of this.docs) this.pull(doc)
+  }
+
+  /** moss has something newer than what the other tabs wrote so far, so the read that starts now may replace that. */
+  private pullNewer(doc: FollowedDoc): void {
+    this.elsewhere.delete(doc.key)
+    this.pull(doc)
   }
 
   private pull(doc: FollowedDoc): void {
@@ -82,7 +90,7 @@ export class PreferenceFollower {
       let stored: StoredDoc | undefined
       try {
         stored = await doc.pull(
-          () => { theirs = this.unheard(doc); this.applying = true; return new Set([...this.unsavedOf(doc), ...theirs]) },
+          () => { theirs = this.unheard(doc); this.applying = true; return new Set([...this.unsavedOf(doc), ...(this.elsewhere.get(doc.key) ?? []), ...theirs]) },
           () => { this.applying = false },
         )
       } catch (error) {
@@ -121,7 +129,7 @@ export class PreferenceFollower {
     return names
   }
 
-  /** The fields that another tab wrote a moment ago: its storage event is still on the way, and marks them as unsaved here. */
+  /** The fields that another tab wrote a moment ago: its storage event is still on the way. */
   private unheard(doc: FollowedDoc): Set<string> {
     return changes(this.seen.get(doc.key), snapshot(doc))
   }
@@ -152,6 +160,18 @@ export class PreferenceFollower {
   private markSeeded(key: string): void {
     const known = readStored(this.seededKey)
     if (!known.includes(key)) writeStored(this.seededKey, [...known, key])
+  }
+
+  /** Another tab of this browser wrote a local key: a choice made there, or what it read from moss. It saves the choice itself, and
+      takes it back when the save fails. */
+  private changedElsewhere(doc: FollowedDoc): void {
+    if (this.stopped) return
+    const now = snapshot(doc)
+    const names = changes(this.seen.get(doc.key), now)
+    this.seen.set(doc.key, now)
+    if (names.size === 0) return
+    this.elsewhere.set(doc.key, new Set([...(this.elsewhere.get(doc.key) ?? []), ...names]))
+    if (doc.exact) saveStarted(doc.key)
   }
 
   private localChanged(doc: FollowedDoc): void {

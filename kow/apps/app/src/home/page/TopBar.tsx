@@ -1,6 +1,7 @@
 import { useEffect, useState, type ButtonHTMLAttributes, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router'
-import { AccountMenu, BrowseIcon, CalendarIcon, DiscoverIcon, HomeIcon, Keycap, KownipMark, KownipWordmark, SearchIcon, useAuth, type SearchHit } from '@kow/shared'
+import { AccountMenu, BrowseIcon, CalendarIcon, DiscoverIcon, HomeIcon, Keycap, KownipMark, KownipWordmark, SearchIcon, useAuth } from '@kow/shared'
+import type { CardHit } from '../../search/card/useTitle'
 import { useChrome } from '../chrome'
 import { Popover } from '../Popover'
 import { FINDER_SCALE, LARGE_LIST, useLarge, useSpot } from '../finderSpot'
@@ -55,8 +56,8 @@ export function TopNav({ current = 'home' }: { current?: NavPage | null }) {
   const [searching, setSearching] = useState(false)
   // The request card of a title picked in the search. It belongs to the page it opened on, so going elsewhere closes it.
   const { pathname } = useLocation()
-  const [card, setCard] = useState<{ hit: SearchHit; on: string } | null>(null)
-  const openCard = (hit: SearchHit) => {
+  const [card, setCard] = useState<{ hit: CardHit; on: string } | null>(null)
+  const openCard = (hit: CardHit) => {
     // The search panel goes as the card opens: the button it came from is what the card gives focus back to.
     document.querySelector<HTMLElement>('.hm-nav-btn[aria-label="Search"]')?.focus()
     setCard({ hit, on: pathname })
@@ -78,7 +79,7 @@ export function TopNav({ current = 'home' }: { current?: NavPage | null }) {
         <NavBtn label="Home" icon={<HomeIcon />} goKey="H" aria-current={current === 'home' ? 'page' : undefined} onClick={pathname === '/' ? undefined : () => navigate('/')} />
         <NavBtn label="Browse Libraries" icon={<BrowseIcon />} goKey="L" aria-current={current === 'browse' ? 'page' : undefined} onClick={pathname === '/library' ? undefined : () => navigate('/library')} />
         <NavBtn label="Discover" icon={<DiscoverIcon />} goKey="D" aria-current={current === 'discover' ? 'page' : undefined} onClick={current === 'discover' ? undefined : () => navigate('/discover')} />
-        <Popover anchor="screen" open={searching} onOpenChange={setSearching} panelStyle={{ '--dx': `${spot.x}px`, '--dy': `${spot.y}px`, '--finder-w': large ? '880px' : '620px', '--finder-h': large ? `${LARGE_LIST}px` : '52vh', '--finder-s': large ? FINDER_SCALE : 1 } as CSSProperties} trigger={({ toggle, open }) => <NavBtn label="Search" icon={<SearchIcon />} aria-haspopup="dialog" aria-expanded={open} aria-current={current === 'search' ? 'page' : undefined} onClick={toggle} />}>
+        <Popover anchor="screen" label="Search" open={searching} onOpenChange={setSearching} panelStyle={{ '--dx': `${spot.x}px`, '--dy': `${spot.y}px`, '--finder-w': large ? '880px' : '620px', '--finder-h': large ? `${LARGE_LIST}px` : '52vh', '--finder-s': large ? FINDER_SCALE : 1 } as CSSProperties} trigger={({ toggle, open }) => <NavBtn label="Search" icon={<SearchIcon />} aria-haspopup="dialog" aria-expanded={open} aria-current={current === 'search' ? 'page' : undefined} onClick={toggle} />}>
           {(close) => <Finder close={close} onRequest={openCard} />}
         </Popover>
         {calendar && <NavBtn label="Calendar" icon={<CalendarIcon />} goKey="C" aria-current={current === 'calendar' ? 'page' : undefined} onClick={current === 'calendar' ? undefined : () => navigate('/calendar')} />}

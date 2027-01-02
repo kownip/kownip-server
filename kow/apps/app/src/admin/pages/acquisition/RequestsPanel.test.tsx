@@ -26,3 +26,21 @@ test('the season has its own column, so a long title cannot hide it', async () =
   expect(within(table).getByRole('columnheader', { name: /Asked for/ })).toBeInTheDocument()
   expect(within(table).queryByText(/season 3/)).not.toBeInTheDocument()
 })
+
+test('the episodes are short under their heading with the full text as a tip, and Last Result shows only when a request has one', async () => {
+  const show = (items: object[]) => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => new Response(JSON.stringify(
+      url.startsWith('/api/v1/requests') ? { items, next_cursor: null, total: items.length } : url.startsWith('/api/v1/libraries') ? { items: [] } : {}), { status: 200 })))
+    return render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <AuthProvider><ToastProvider><MemoryRouter><RequestsPanel states={['wanted']} label="In Progress" /></MemoryRouter></ToastProvider></AuthProvider>
+      </QueryClientProvider>,
+    )
+  }
+  const { unmount } = show([{ ...request, episodes_covered: 10 }])
+  expect(await screen.findByRole('cell', { name: '10 of 10' })).toHaveAttribute('title', '10 of 10 episodes')
+  expect(screen.queryByRole('columnheader', { name: /Last Result/ })).toBeNull()
+  unmount()
+  show([{ ...request, episodes_covered: 4, reason: 'No release was found' }])
+  expect(await screen.findByRole('cell', { name: 'No release was found' })).toBeInTheDocument()
+})
