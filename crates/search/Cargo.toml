@@ -19,6 +19,7 @@ serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
+tokio-util.workspace = true
 tracing.workspace = true
 unicode-normalization.workspace = true
 
@@ -31,5 +32,4 @@ moss-platform = { workspace = true, features = ["testing"] }
 moss-jobs = { workspace = true, features = ["testing"] }
 tempfile.workspace = true
 tokio = { workspace = true, features = ["test-util"] }
-tokio-util.workspace = true
 tower.workspace = true

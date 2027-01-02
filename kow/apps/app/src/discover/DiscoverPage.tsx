@@ -9,8 +9,9 @@ import { discoverQuery, useGenres, useStudios, waiting } from '../queries/discov
 import { RequestCard } from '../search/RequestCard'
 import { Frame } from '../search/SearchPages'
 import { Band, RowsSkeleton, Shelf } from './Band'
+import { DaysDialog } from './DaysDialog'
 import type { Item, Row } from './Tile'
-import { MAX_PINS, RATINGS, TYPES, VIEWS, eraName, genreName, isNarrow, languageName, outerGenre, parseTopic, studioName, topicKey, topicName, topicSearch, withGenre } from './topics'
+import { MAX_PINS, RATINGS, TYPES, VIEWS, daysOf, eraName, genreName, isNarrow, languageName, outerGenre, parseTopic, studioName, topicKey, topicName, topicSearch, withGenre } from './topics'
 import { useChoices } from './useChoices'
 import { useWidth } from './useWidth'
 import './DiscoverPage.css'
@@ -26,12 +27,13 @@ const SEARCH_FROM = 12
 interface Option { id: string; name: string }
 
 /** One choice of a topic as a button with a menu: what is chosen, or that all are. `options` are in groups, with a line between
-    them. `nameOf` names one that is not an option, and all of them until moss has given the options; `marked` is the option that it belongs to (Anime for Adventure Anime). */
-function Choice({ label, all, chosen, marked = chosen, options, nameOf, onChoose }: {
-  label: string; all: string; chosen: string | undefined; marked?: string | undefined; options: Option[][]; nameOf: (id: string) => string; onChoose: (id: string | undefined) => void
+    them. `nameOf` names one that is not an option, and all of them until moss has given the options; `also` stands under the first entry; `marked` is the option that it belongs to (Anime for Adventure Anime). */
+function Choice({ label, all, chosen, marked = chosen, options, also, nameOf, onChoose }: {
+  label: string; all: string; chosen: string | undefined; marked?: string | undefined; options: Option[][]; also?: MenuEntry; nameOf: (id: string) => string; onChoose: (id: string | undefined) => void
 }) {
   const items: MenuEntry[] = [
     { label: all, checked: !chosen, onSelect: () => onChoose(undefined) },
+    ...(also ? [also] : []),
     ...options.filter((group) => group.length > 0).flatMap((group): MenuEntry[] => [
       'separator', ...group.map(({ id, name }) => ({ label: name, key: id, checked: id === marked, onSelect: () => onChoose(id) })),
     ]),
@@ -47,14 +49,17 @@ function Filters({ topic, page, genres, studios, onChange }: { topic: DiscoverTo
   const pinned = pins.some((pin) => topicKey(pin) === topicKey(topic))
   const languages = (page?.languages ?? []).map(({ code, name }) => ({ id: code, name }))
   const eras = page?.eras ?? []
-  const isYears = ({ id }: Option) => /^\d|^before/.test(id)
+  const [setsDays, setSetsDays] = useState(false)
+  const days = daysOf(topic.era)
+  const stepOf = ({ id }: Option) => (/^\d+$/.test(id) ? 'year' : /^\d|^before/.test(id) ? 'decade' : 'season')
   return (
     <div className="dv-filters">
       <Choice label="Genre" all="All Genres" chosen={topic.genre} marked={outerGenre(topic.genre)} options={[genres]} nameOf={genreName}
         onChoose={(genre) => onChange(withGenre(topic, genre))} />
       {topic.genre && <Choice label="Studio" all="All Studios" chosen={topic.studio} options={[studios]} nameOf={studioName} onChoose={(studio) => onChange({ ...topic, studio })} />}
-      <Choice label="Released" all="Any Time" chosen={topic.era} options={[eras.filter((era) => !isYears(era)), eras.filter(isYears)]} nameOf={eraName}
-        onChoose={(era) => onChange({ ...topic, era })} />
+      <Choice label="Released" all="Any Time" chosen={topic.era} options={['season', 'year', 'decade'].map((step) => eras.filter((era) => stepOf(era) === step))} nameOf={eraName}
+        also={{ label: 'Custom Range…', checked: days !== undefined, onSelect: () => setSetsDays(true) }} onChoose={(era) => onChange({ ...topic, era })} />
+      {setsDays && <DaysDialog days={days} onClose={() => setSetsDays(false)} onChoose={(era) => { setSetsDays(false); onChange({ ...topic, era }) }} />}
       <Choice label="Rating" all="Any Rating" chosen={topic.rating?.toString()} options={[RATINGS.map((rating) => ({ id: String(rating), name: `Rated ${rating}+` }))]} nameOf={(id) => `Rated ${id}+`}
         onChoose={(id) => onChange({ ...topic, rating: RATINGS.find((rating) => String(rating) === id) })} />
       {outerGenre(topic.genre) !== 'anime' && (

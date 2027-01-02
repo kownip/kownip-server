@@ -1,0 +1,7 @@
+/* The two days of a time of the person's own (DaysDialog.tsx), beside each other where both fit. */
+.dv-days { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--space-sm); }
+.dv-days > div { display: grid; gap: var(--space-2xs); min-width: 0; }
+.dv-days label { color: var(--muted); font-size: var(--fs-sm); }
+.dv-days input { width: 100%; min-width: 0; }
+/* Its line is always there, so that the dialog does not jump. */
+.dv-days-wrong { min-height: 1.5em; padding-top: var(--space-2xs); color: var(--warning); font-size: var(--fs-sm); }

@@ -37,6 +37,8 @@ struct Setup {
     films: Library,
     /// The scheduler of the last router.
     scheduler: tokio::sync::Mutex<Option<Arc<Scheduler>>>,
+    /// Between two questions for pages that nobody waits for.
+    pause: std::sync::Mutex<StdDuration>,
 }
 
 /// What the server lets a user look for.
@@ -127,6 +129,7 @@ impl Setup {
             shows,
             films,
             scheduler: tokio::sync::Mutex::new(None),
+            pause: std::sync::Mutex::new(StdDuration::ZERO),
         }
     }
 
@@ -200,7 +203,10 @@ impl Setup {
         ));
         let store = Arc::clone(&self.env.store) as Arc<dyn OnlineStore>;
         let client = Arc::new(client);
-        let discover = Arc::new(Discover::new(db, store, client, Arc::clone(&scheduler)));
+        let mut discover = Discover::new(db, store, client, Arc::clone(&scheduler));
+        discover.pause = *self.pause.lock().expect("pause");
+        discover.patience = StdDuration::ZERO;
+        let discover = Arc::new(discover);
         discover.register().expect("register");
         let runs = Arc::clone(&scheduler);
         tokio::spawn(async move { runs.run(CancellationToken::new()).await });
@@ -703,6 +709,37 @@ async fn an_empty_page_without_tmdb_has_failed() {
     assert_eq!(bob["rows"], serde_json::json!([]));
 }
 
+/// A page of two days has what came out between them, both included.
+#[tokio::test]
+async fn a_page_keeps_to_the_days_that_someone_sets() {
+    let film = |(id, date): (i64, &str)| Title {
+        date: date.to_string(),
+        votes: Some(if id == 606 { 3 } else { 900 }),
+        ..listed(id, "movie", &format!("Film {id}"), &["Horror"], "en")
+    };
+    let films = [
+        (606, "2019-06-01"),
+        (601, "2019-02-28"),
+        (602, "2019-03-01"),
+        (603, "2020-01-15"),
+        (604, "2020-02-29"),
+        (605, "2020-03-01"),
+    ];
+    let s = Setup::with(films.map(film).to_vec()).await;
+    let router = s.router(Lets::Requests, &[&s.films]).await;
+    let query = "?type=movies&genre=horror&era=2019-03-01..2020-02-29";
+    let page = page_of(&router, "ann", query).await;
+    let mut shown = items(&page, "Most Popular");
+    shown.sort();
+    assert_eq!(
+        shown,
+        ["Film 602", "Film 603", "Film 604"],
+        "606 has 3 votes"
+    );
+    let (status, _) = ask(&router, "ann", "?type=movies&era=2020-03-01..2019-03-01").await;
+    assert_eq!(status, 400, "the last day is before the first");
+}
+
 /// The lists are shared and kept, and a page is made again once it is old.
 #[tokio::test]
 async fn lists_are_asked_once_and_old_pages_made_again() {
@@ -729,19 +766,17 @@ async fn lists_are_asked_once_and_old_pages_made_again() {
             .bind(at)
             .execute(s.env.db.db())
     };
-    // An hour old, and nothing played since.
-    age(1).await.expect("age");
-    assert_eq!(get(&router, "ann").await["status"], "ready");
-    // Something played since: the old page is answered while a new one is made.
+    // Something played since does not make a page old: that takes a day.
+    age(23).await.expect("age");
     let series = s.series(104).await;
     s.played("ann", &series, 20, 0).await;
+    assert_eq!(get(&router, "ann").await["status"], "ready");
+    // Then the old page is answered while a new one is made.
+    age(25).await.expect("age");
     let old = get(&router, "ann").await;
     assert_eq!(old["status"], "building");
     assert!(!old["rows"].as_array().expect("rows").is_empty());
     assert_ne!(page(&router, "ann").await["built_at"], old["built_at"]);
-    // A day old.
-    age(25).await.expect("age");
-    assert_eq!(get(&router, "bob").await["status"], "building");
 }
 
 /// A title marked watched without playing it here counts a little, and is not
@@ -832,8 +867,9 @@ async fn a_page_is_made_by_a_job() {
     assert_eq!(get(&router, "gone").await["status"], "failed");
 }
 
-/// The timer makes the page of every user who can sign in, as that user may see
-/// it: it is there when they first open it. A page that is new is left alone.
+/// The timer makes the pages of every user who can sign in, as that user may see
+/// them, one at each look: they are there when they first open them. A page that is
+/// new is left alone.
 #[tokio::test]
 async fn pages_are_made_before_anyone_opens_them() {
     let s = Setup::new().await;
@@ -849,13 +885,24 @@ async fn pages_are_made_before_anyone_opens_them() {
     let scheduler = s.scheduler.lock().await.clone().expect("scheduler");
     let store = scheduler.store();
 
-    handler.make_old_pages().await;
-    for user in ["ann", "admin"] {
-        let job = store.active_job(super::JOB, user).await.expect("jobs");
-        if let Some(job) = job {
-            assert_eq!(job.priority, tasks::Priority::Normal, "nobody waits for it");
-            scheduler.until_job_done(&job.id).await;
+    let count = || async {
+        let rows = db.fetch_all("SELECT 1 FROM discover_pages").await;
+        rows.expect("pages").len()
+    };
+    // For You, Movies and Shows of two users.
+    for look in 1..=6 {
+        handler.make_old_pages().await;
+        for key in ["ann", "admin"]
+            .map(|user| ["", "/movies", "/shows"].map(|of| format!("{user}{of}")))
+            .concat()
+        {
+            let job = store.active_job(super::JOB, &key).await.expect("jobs");
+            if let Some(job) = job {
+                assert_eq!(job.priority, tasks::Priority::Normal, "nobody waits for it");
+                scheduler.until_job_done(&job.id).await;
+            }
         }
+        assert_eq!(count().await, look, "one page at each look");
     }
     let router = routes(&handler);
     for user in ["ann", "admin"] {
@@ -882,6 +929,69 @@ async fn pages_are_made_before_anyone_opens_them() {
         assert!(job.is_none(), "the page of {user} is new");
     }
     assert_eq!(made().await, first);
+}
+
+/// A page that nobody waits for asks TMDB slowly, until its user opens it.
+#[tokio::test]
+async fn a_page_hurries_only_for_someone_who_waits() {
+    let s = Setup::new().await;
+    for id in 1..=3 {
+        let series = s.series(id).await;
+        s.played("ann", &series, 20, 1).await;
+    }
+    *s.pause.lock().expect("pause") = StdDuration::from_secs(3600);
+    let handler = s.handler(Lets::Requests, &[&s.shows]).await;
+    let off = "UPDATE users SET disabled = ? WHERE id <> 'ann'";
+    let db = s.env.db.db();
+    db.query(off).bind(true).execute(db).await.expect("disable");
+    handler.make_old_pages().await;
+    let scheduler = s.scheduler.lock().await.clone().expect("scheduler");
+    let job = scheduler.store().active_job(super::JOB, "ann").await;
+    let job = job.expect("jobs").expect("a job for the page");
+    tokio::time::sleep(StdDuration::from_millis(300)).await;
+    let calls = s.stub.calls("/tv/1/recommendations") + s.stub.calls("/discover/*");
+    assert!(calls <= 1, "{calls} questions in the first pause");
+    let store = scheduler.store();
+    let same = store.active_job(super::JOB, "ann").await.expect("jobs");
+    assert_eq!(same.map(|job| job.id), Some(job.id), "it still waits");
+    assert_eq!(page(&routes(&handler), "ann").await["status"], "ready");
+}
+
+/// While something else asks TMDB, a page that nobody waits for is put off. That is
+/// no failure, and its user still gets it when they open it.
+#[tokio::test]
+async fn a_page_gives_way_to_other_questions() {
+    let s = Setup::new().await;
+    for id in 1..=3 {
+        let series = s.series(id).await;
+        s.played("ann", &series, 20, 1).await;
+    }
+    let limiter = Arc::new(moss_metadata::tmdb::Limiter::new(Default::default()));
+    let client = moss_metadata::tmdb::Client::new(moss_metadata::tmdb::Config {
+        api_key: moss_platform::secrets::Secret::new("stub"),
+        base_url: s.stub.url().to_string(),
+        limiter: Some(Arc::clone(&limiter)),
+        ..Default::default()
+    });
+    let db = s.env.db.db();
+    let off = "UPDATE users SET disabled = ? WHERE id <> 'ann'";
+    db.query(off).bind(true).execute(db).await.expect("disable");
+    let client = client.expect("client");
+    let handler = s.handler_with(client, Lets::Requests, &[&s.shows]).await;
+    limiter.wait(false).await.expect("a search");
+
+    handler.make_old_pages().await;
+    let scheduler = s.scheduler.lock().await.clone().expect("scheduler");
+    let store = scheduler.store();
+    if let Some(job) = store.active_job(super::JOB, "ann").await.expect("jobs") {
+        scheduler.until_job_done(&job.id).await;
+    }
+    let pages = db.fetch_all("SELECT 1 FROM discover_pages").await;
+    assert!(pages.expect("pages").is_empty(), "it is put off");
+    assert_eq!(s.stub.calls("/discover/*"), 0);
+    let failed = store.latest_job(super::JOB, "ann").await.expect("jobs");
+    assert!(failed.is_none(), "and has not failed");
+    assert_eq!(page(&routes(&handler), "ann").await["status"], "ready");
 }
 
 /// A page that an admin cancels is not started again by the next look at it.
@@ -1071,7 +1181,7 @@ async fn a_rating_narrows_every_page() {
     ];
     let s = Setup::with(films.map(film).to_vec()).await;
     let router = s.router(Lets::Requests, &[&s.shows, &s.films]).await;
-    for era in ["", "&era=fall-2026", "&era=2020s"] {
+    for era in ["", "&era=fall-2026", "&era=2026", "&era=2020s"] {
         let query = format!("?type=movies&genre=horror&rating=8{era}");
         let page = page_of(&router, "ann", &query).await;
         let mut shown = items(&page, "Most Popular");

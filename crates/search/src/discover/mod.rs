@@ -4,10 +4,11 @@
 //! A page is made by a task of the scheduler, from the watch history, the libraries the
 //! user sees and TMDB's lists, and stored as `titles_metadata` ids. A request
 //! answers the stored page and turns its ids into hits, so what a library holds
-//! and what the user may see are always current. A page that is old, or older
-//! than the last thing the user played, is made again: [`timer`] looks at the
-//! pages of all users, so that one is there before its user opens it. A request
-//! that finds none (a user of the last hour) or an old one has it made too.
+//! and what the user may see are always current. A page is made again once a day,
+//! whatever its user plays meanwhile. TMDB limits how often a server may ask, and
+//! search needs that more: so [`timer`] has one page after the other made over the
+//! day, and a page that nobody waits for asks slowly ([`Discover::pace`]). A
+//! request that finds no page or an old one has it made too.
 //!
 //! Not `moss-discovery`, which finds servers on the network.
 
@@ -23,17 +24,20 @@ mod topic;
 #[cfg(test)]
 mod tests;
 
-use std::collections::{BTreeMap, HashMap};
-use std::sync::{Arc, Mutex};
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration as StdDuration;
 
 use moss_jobs::tasks::{self, JobSpec, Kind, NewTask, Priority, Scheduler, Task, TaskFailure};
 use moss_jobs::timer::{First, Timer, When};
 use moss_metadata::tmdb::{self, Showcase};
 use moss_platform::db::Db;
 use moss_platform::identity;
-use moss_platform::timestamp::{Duration, Timestamp, DAY, HOUR, MINUTE};
+use moss_platform::timestamp::{Duration, Timestamp, DAY, HOUR, MINUTE, SECOND};
 use serde::{Deserialize, Serialize};
 use tokio::sync::OnceCell;
+use tokio::time::Instant;
+use tokio_util::sync::CancellationToken;
 
 use self::topic::Topic;
 use super::online::OnlineStore;
@@ -50,20 +54,41 @@ pub const KIND: &str = "discover.page";
 
 /// A page this old is made again.
 const MAX_AGE: Duration = Duration(24 * HOUR.0);
-/// A page is made again after the user plays something, but not more often.
-const AFTER_PLAY: Duration = Duration(30 * MINUTE.0);
 /// A page that misses some of TMDB's lists is tried again after this, and so is
 /// one that could not be made at all.
 const RETRY: Duration = Duration(5 * MINUTE.0);
-/// How often the pages of all users are looked at.
-const LOOK_EVERY: Duration = HOUR;
+/// How often the page that has waited longest is made.
+const LOOK_EVERY: Duration = Duration(15 * MINUTE.0);
+/// The looks in the time that a page is used.
+const LOOKS: usize = (MAX_AGE.0 / LOOK_EVERY.0) as usize;
+/// The time between two questions to TMDB for pages that nobody waits for, all of
+/// them together: a tenth of what TMDB allows.
+const PAUSE: StdDuration = StdDuration::from_millis(250);
 /// A page that takes longer than this has failed.
 const TIMEOUT: Duration = Duration(10 * MINUTE.0);
 /// A list nothing has asked for in this time is deleted.
 const LIST_KEPT: Duration = Duration(30 * DAY.0);
 
+/// TMDB is quiet when nothing else asked it in this time.
+const QUIET: Duration = Duration(10 * SECOND.0);
+/// A page that waits this long for a quiet TMDB is put off to a later look.
+const PATIENCE: StdDuration = StdDuration::from_secs(60);
+
+/// The page that a task makes.
+struct Making {
+    /// Its [`Reader::key`].
+    key: String,
+    /// Ends the task without a page: a later look starts it again, and finds the
+    /// lists that are there by then.
+    put_off: CancellationToken,
+}
+
+tokio::task_local! {
+    static MAKING: Arc<Making>;
+}
+
 /// When [`crate::Handler::make_old_pages`] runs: soon after the start of the
-/// server, then every hour. The Schedules page does not list it: each page it
+/// server, then every [`LOOK_EVERY`]. The Schedules page does not list it: each page it
 /// has made is a job of its own.
 pub fn timer() -> Timer {
     Timer::new("", When::Every(LOOK_EVERY.std()))
@@ -193,6 +218,12 @@ pub struct Discover {
     scheduler: Arc<Scheduler>,
     /// When making a page last failed, by [`Reader::key`].
     failed: Mutex<HashMap<String, Timestamp>>,
+    /// The pages that someone waits for, by [`Reader::key`].
+    awaited: Mutex<HashSet<String>>,
+    /// When the next question for a page that nobody waits for may go.
+    next: Mutex<Instant>,
+    pause: StdDuration,
+    patience: StdDuration,
     /// TMDB's genre ids by name, when the metadata is not in English.
     genre_ids: OnceCell<HashMap<String, i64>>,
 }
@@ -218,12 +249,50 @@ impl Discover {
             tmdb,
             scheduler,
             failed: Mutex::new(HashMap::new()),
+            awaited: Mutex::new(HashSet::new()),
+            next: Mutex::new(Instant::now()),
+            pause: PAUSE,
+            patience: PATIENCE,
             genre_ids: OnceCell::new(),
         }
     }
 
-    fn failed(&self) -> std::sync::MutexGuard<'_, HashMap<String, Timestamp>> {
+    fn failed(&self) -> MutexGuard<'_, HashMap<String, Timestamp>> {
         self.failed.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn awaited(&self) -> MutexGuard<'_, HashSet<String>> {
+        self.awaited.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Waits for the turn of a question to TMDB. Only the task of a page that
+    /// nobody waits for does: it gives way while anything else asks TMDB, and puts
+    /// the page off when that takes long. As soon as someone opens the page, the
+    /// rest goes at once.
+    async fn pace(&self) {
+        let Ok(making) = MAKING.try_with(Arc::clone) else {
+            return;
+        };
+        let hurries = || self.awaited().contains(&making.key);
+        if hurries() {
+            return;
+        }
+        let turn = {
+            let mut next = self.next.lock().unwrap_or_else(|e| e.into_inner());
+            let turn = (*next).max(Instant::now());
+            *next = turn + self.pause;
+            turn
+        };
+        while Instant::now() < turn && !hurries() {
+            tokio::time::sleep_until(turn.min(Instant::now() + PAUSE)).await;
+        }
+        let mut busy_since = None;
+        while self.tmdb.is_busy(QUIET) && !hurries() {
+            if busy_since.get_or_insert_with(Instant::now).elapsed() >= self.patience {
+                making.put_off.cancel();
+            }
+            tokio::time::sleep(PAUSE).await;
+        }
     }
 
     /// The users who can sign in.
@@ -285,31 +354,11 @@ impl Discover {
     }
 
     /// Whether the page made at `at` should be made again.
-    async fn is_old(&self, reader: &Reader, page: &Page, at: Timestamp) -> Result<bool> {
-        let now = Timestamp::now();
-        let older_than = |age: Duration| at <= now.sub(age);
-        if page.beyond_libraries != reader.beyond_libraries
+    fn is_old(reader: &Reader, page: &Page, at: Timestamp) -> bool {
+        let older_than = |age: Duration| at <= Timestamp::now().sub(age);
+        page.beyond_libraries != reader.beyond_libraries
             || older_than(MAX_AGE)
             || (!page.complete && older_than(RETRY))
-        {
-            return Ok(true);
-        }
-        // A topic has the same genres whatever the user plays next, so its page
-        // waits for the day.
-        if reader.topic.is_some() || !older_than(AFTER_PLAY) {
-            return Ok(false);
-        }
-        let played = self
-            .db
-            .query(
-                "SELECT 1 AS played FROM playback_history \
-                 WHERE user_id = ? AND last_seen_at > ? LIMIT 1",
-            )
-            .bind(reader.user_id.as_str())
-            .bind(at.0)
-            .fetch_optional(&self.db)
-            .await?;
-        Ok(played.is_some())
     }
 
     /// Adds the [`KIND`] of task to the scheduler. Call it before that runs.
@@ -337,6 +386,10 @@ impl Discover {
         let failed = self.failed().get(&key).copied();
         if failed.is_some_and(|at| at > Timestamp::now().sub(RETRY)) {
             return Ok(Work::Failed);
+        }
+        if waits {
+            // Also when the task runs already, slowly.
+            self.awaited().insert(key.clone());
         }
         let failure = |e: tasks::Error| super::context("start a page", e);
         let active = self.scheduler.store().active_job(JOB, &key).await;
@@ -374,16 +427,17 @@ impl Discover {
         Ok(Work::Running)
     }
 
-    /// Has the page of `reader` made when there is none or it is old.
-    async fn refresh(&self, reader: &Reader, name: &str) -> Result<()> {
-        let old = match self.stored(reader).await? {
-            Some((page, at)) => self.is_old(reader, &page, at).await?,
-            None => true,
+    /// Since when the page of `reader` waits to be made: when it was made or
+    /// last failed, and the beginning of time when neither. None: it is not old.
+    async fn waits_since(&self, reader: &Reader) -> Result<Option<Timestamp>> {
+        let made = match self.stored(reader).await? {
+            Some((page, at)) if !Self::is_old(reader, &page, at) => return Ok(None),
+            Some((_, at)) => at,
+            None => Timestamp::ZERO,
         };
-        if old {
-            self.start(reader, name, false).await?;
-        }
-        Ok(())
+        // One that always fails goes behind the others.
+        let failed = self.failed().get(&reader.key()).copied();
+        Ok(Some(failed.map_or(made, |at| at.max(made))))
     }
 
     async fn run(&self, task: Task, rt: tasks::Runtime) -> std::result::Result<(), TaskFailure> {
@@ -394,16 +448,23 @@ impl Discover {
         let stop = rt.cancel_token();
         // The lists take the share of the TMDB limit that background work has,
         // so a search or a match never waits for a page.
-        let made = moss_metadata::task_traffic(moss_metadata::with_cancel(
+        let put_off = CancellationToken::new();
+        let making = Arc::new(Making {
+            key: reader.key(),
+            put_off: put_off.clone(),
+        });
+        let made = moss_metadata::yielding_traffic(moss_metadata::with_cancel(
             stop.clone(),
-            self.make(&reader),
+            MAKING.scope(making, self.make(&reader)),
         ));
         // One that is stopped (it took too long, or an admin cancelled it) is
         // as failed as another, or the next look at the page starts it again.
         let made = tokio::select! {
             _ = stop.cancelled() => Err(super::Error::Message("it was stopped".to_string())),
+            _ = put_off.cancelled() => Ok(()),
             made = made => made,
         };
+        self.awaited().remove(&reader.key());
         let mut failed = self.failed();
         match made {
             Ok(()) => {
